@@ -218,6 +218,13 @@ export class PremiumApiClient {
     return payload as T;
   }
 
+  requestPasswordReset(email: string): Promise<{ message: string }> {
+    return this.request("POST", "/v1/auth/password-reset/request", {
+      body: { email },
+      token: null,
+    });
+  }
+
   login(email: string, password: string): Promise<AuthResponse> {
     return this.request("POST", "/v1/auth/login", {
       body: { email, password },

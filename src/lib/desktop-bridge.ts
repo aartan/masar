@@ -1,5 +1,6 @@
 import type {
   AccountDeletionResult,
+  PasswordResetRequestResult,
   PremiumCredentials,
   PremiumRegistration,
   PremiumStatus,
@@ -22,6 +23,8 @@ export interface MasarDesktopBridge {
   getPremiumStatus(): Promise<PremiumStatus>;
   login(input: PremiumCredentials): Promise<PremiumStatus>;
   register(input: PremiumRegistration): Promise<PremiumStatus>;
+  /** Request a generic password reset email; never reveals account existence. */
+  requestPasswordReset(email: string): Promise<PasswordResetRequestResult>;
   logout(): Promise<PremiumStatus>;
   /** Permanently delete the premium account after exact phrase confirmation. */
   deleteAccount(confirmation: string): Promise<AccountDeletionResult>;

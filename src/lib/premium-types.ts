@@ -51,6 +51,11 @@ export interface PremiumStatus {
   error: string | null;
 }
 
+export interface PasswordResetRequestResult {
+  /** Deliberately generic so the UI cannot reveal whether an account exists. */
+  message: string;
+}
+
 export interface AccountDeletionResult {
   /** Always the disconnected status after a successful remote deletion. */
   status: PremiumStatus;

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 import type {
   AccountDeletionResult,
+  PasswordResetRequestResult,
   PremiumCredentials,
   PremiumRegistration,
   PremiumStatus,
@@ -30,6 +31,11 @@ contextBridge.exposeInMainWorld("masarDesktop", {
     invoke<PremiumStatus>("masar:premium-login", input),
   register: (input: PremiumRegistration) =>
     invoke<PremiumStatus>("masar:premium-register", input),
+  requestPasswordReset: (email: string) =>
+    invoke<PasswordResetRequestResult>(
+      "masar:premium-request-password-reset",
+      email,
+    ),
   logout: () => invoke<PremiumStatus>("masar:premium-logout"),
   deleteAccount: (confirmation: string) =>
     invoke<AccountDeletionResult>("masar:premium-delete-account", confirmation),

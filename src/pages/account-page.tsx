@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Loader2,
   LogOut,
+  Mail,
   RefreshCw,
   TriangleAlert,
 } from "lucide-react";
@@ -38,7 +39,7 @@ import {
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import type { PremiumStatus } from "@/lib/premium-types";
 
-type AuthMode = "login" | "register";
+type AuthMode = "login" | "register" | "forgot";
 
 export function AccountPage() {
   const bridge = window.masarDesktop;
@@ -53,6 +54,8 @@ export function AccountPage() {
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [resetRequested, setResetRequested] = React.useState(false);
+  const [resetMessage, setResetMessage] = React.useState<string | null>(null);
   const showSkeleton = useDelayedLoading(loading || !premium);
 
   React.useEffect(() => {
@@ -109,6 +112,45 @@ export function AccountPage() {
         caught instanceof Error ? caught.message : "The action could not be completed.",
       );
       return null;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function changeMode(next: AuthMode) {
+    setMode(next);
+    setError(null);
+    setNotice(null);
+    setResetRequested(false);
+    setResetMessage(null);
+  }
+
+  async function submitPasswordReset(event: React.FormEvent) {
+    event.preventDefault();
+    if (!bridge || busy) return;
+    if (!email.trim()) {
+      setError("Enter your email address.");
+      return;
+    }
+
+    setBusy("forgot");
+    setError(null);
+    setNotice(null);
+    setResetRequested(false);
+    setResetMessage(null);
+    try {
+      const result = await bridge.requestPasswordReset(email.trim());
+      setResetRequested(true);
+      setResetMessage(result.message);
+      toast.success("Check your email", {
+        description: result.message,
+      });
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not request a password reset.",
+      );
     } finally {
       setBusy(null);
     }
@@ -295,84 +337,185 @@ export function AccountPage() {
               <CardHeader>
                 <div className="flex items-center justify-between gap-3">
                   <CardTitle>
-                    {mode === "login" ? "Sign in" : "Create an account"}
+                    {mode === "login"
+                      ? "Sign in"
+                      : mode === "register"
+                        ? "Create an account"
+                        : "Reset password"}
                   </CardTitle>
-                  <div className="flex rounded-lg border border-border/80 bg-muted/30 p-0.5 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setMode("login")}
-                      className={
-                        mode === "login"
-                          ? "rounded-md bg-background px-2.5 py-1 font-medium shadow-sm"
-                          : "px-2.5 py-1 text-muted-foreground"
-                      }
-                    >
-                      Sign in
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMode("register")}
-                      className={
-                        mode === "register"
-                          ? "rounded-md bg-background px-2.5 py-1 font-medium shadow-sm"
-                          : "px-2.5 py-1 text-muted-foreground"
-                      }
-                    >
-                      Register
-                    </button>
-                  </div>
+                  {mode !== "forgot" && (
+                    <div className="flex rounded-lg border border-border/80 bg-muted/30 p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => changeMode("login")}
+                        className={
+                          mode === "login"
+                            ? "rounded-md bg-background px-2.5 py-1 font-medium shadow-sm"
+                            : "px-2.5 py-1 text-muted-foreground"
+                        }
+                      >
+                        Sign in
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => changeMode("register")}
+                        className={
+                          mode === "register"
+                            ? "rounded-md bg-background px-2.5 py-1 font-medium shadow-sm"
+                            : "px-2.5 py-1 text-muted-foreground"
+                        }
+                      >
+                        Register
+                      </button>
+                    </div>
+                  )}
                 </div>
               </CardHeader>
               <CardContent>
-                <form onSubmit={submitAuth} className="space-y-4">
-                  {mode === "register" && (
+                {mode === "forgot" ? (
+                  resetRequested ? (
+                    <div className="space-y-4">
+                      <div
+                        role="status"
+                        className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3"
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
+                          <div>
+                            <p className="text-[12.5px] font-medium text-foreground">
+                              Check your email
+                            </p>
+                            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+                              {resetMessage ??
+                                "If an account exists for that email, we've sent password reset instructions."}
+                            </p>
+                            <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">
+                              The link expires after a short time. Check your
+                              spam folder if you don't see it.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full"
+                        onClick={() => changeMode("login")}
+                      >
+                        Back to sign in
+                      </Button>
+                    </div>
+                  ) : (
+                    <form onSubmit={submitPasswordReset} className="space-y-4">
+                      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+                        Enter the email address for your Masar account and we'll
+                        send a secure password reset link.
+                      </p>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="reset-email">Email</Label>
+                        <Input
+                          id="reset-email"
+                          type="email"
+                          value={email}
+                          onChange={(event) => setEmail(event.target.value)}
+                          autoComplete="email"
+                          placeholder="you@example.com"
+                          disabled={busy !== null}
+                          autoFocus
+                        />
+                      </div>
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={busy !== null}
+                      >
+                        {busy === "forgot" ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <Mail className="size-4" />
+                        )}
+                        Send reset link
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="w-full"
+                        onClick={() => changeMode("login")}
+                        disabled={busy !== null}
+                      >
+                        Back to sign in
+                      </Button>
+                    </form>
+                  )
+                ) : (
+                  <form onSubmit={submitAuth} className="space-y-4">
+                    {mode === "register" && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="account-name">Name</Label>
+                        <Input
+                          id="account-name"
+                          value={name}
+                          onChange={(event) => setName(event.target.value)}
+                          autoComplete="name"
+                          placeholder="Your name"
+                          disabled={busy !== null}
+                        />
+                      </div>
+                    )}
                     <div className="space-y-1.5">
-                      <Label htmlFor="account-name">Name</Label>
+                      <Label htmlFor="account-email">Email</Label>
                       <Input
-                        id="account-name"
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        autoComplete="name"
-                        placeholder="Your name"
+                        id="account-email"
+                        type="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        autoComplete="email"
+                        placeholder="you@example.com"
                         disabled={busy !== null}
                       />
                     </div>
-                  )}
-                  <div className="space-y-1.5">
-                    <Label htmlFor="account-email">Email</Label>
-                    <Input
-                      id="account-email"
-                      type="email"
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      autoComplete="email"
-                      placeholder="you@example.com"
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-3">
+                        <Label htmlFor="account-password">Password</Label>
+                        {mode === "login" && (
+                          <button
+                            type="button"
+                            onClick={() => changeMode("forgot")}
+                            className="text-[11.5px] font-medium text-primary transition-colors hover:text-primary/80 hover:underline disabled:opacity-50"
+                            disabled={busy !== null}
+                          >
+                            Forgot password?
+                          </button>
+                        )}
+                      </div>
+                      <Input
+                        id="account-password"
+                        type="password"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        autoComplete={
+                          mode === "register"
+                            ? "new-password"
+                            : "current-password"
+                        }
+                        placeholder="At least 8 characters"
+                        disabled={busy !== null}
+                      />
+                    </div>
+                    <Button
+                      type="submit"
+                      className="w-full"
                       disabled={busy !== null}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="account-password">Password</Label>
-                    <Input
-                      id="account-password"
-                      type="password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      autoComplete={
-                        mode === "register" ? "new-password" : "current-password"
-                      }
-                      placeholder="At least 8 characters"
-                      disabled={busy !== null}
-                    />
-                  </div>
-                  <Button type="submit" className="w-full" disabled={busy !== null}>
-                    {busy === "login" || busy === "register" ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Cloud className="size-4" />
-                    )}
-                    {mode === "login" ? "Sign in" : "Create account"}
-                  </Button>
-                </form>
+                    >
+                      {busy === "login" || busy === "register" ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <Cloud className="size-4" />
+                      )}
+                      {mode === "login" ? "Sign in" : "Create account"}
+                    </Button>
+                  </form>
+                )}
               </CardContent>
             </Card>
           </div>

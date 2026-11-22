@@ -761,13 +761,18 @@ function requireString(
   return trimmed;
 }
 
-function parseCredentials(input: unknown): PremiumCredentials {
-  if (!input || typeof input !== "object") throw new Error("Invalid credentials.");
-  const record = input as Record<string, unknown>;
-  const email = requireString(record.email, "Email", 254);
+function parseEmail(value: unknown): string {
+  const email = requireString(value, "Email", 254);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("Enter a valid email address.");
   }
+  return email;
+}
+
+function parseCredentials(input: unknown): PremiumCredentials {
+  if (!input || typeof input !== "object") throw new Error("Invalid credentials.");
+  const record = input as Record<string, unknown>;
+  const email = parseEmail(record.email);
   const password = requireString(record.password, "Password", 128);
   return { email, password };
 }
@@ -826,6 +831,15 @@ function registerIpc(): void {
     void syncEngine.syncNow("register");
     return getPremiumStatus();
   });
+
+  ipcMain.handle(
+    "masar:premium-request-password-reset",
+    async (_event, input: unknown) => {
+      const email = parseEmail(input);
+      const client = new PremiumApiClient(activeApiUrl, null);
+      return client.requestPasswordReset(email);
+    },
+  );
 
   ipcMain.handle("masar:premium-logout", async () => {
     await disconnectSession();

@@ -1,6 +1,6 @@
 # Masar
 
-Masar is a project management app for organising work across projects and spaces. Group related work into projects, choose a Kanban space, a whiteboard, or a note for each space, and keep tasks, due dates, and progress in one place.
+Masar is a project management tool for organising work across projects and spaces. Group related work into projects, choose a Kanban space, a whiteboard, or a note for each space, and keep tasks, due dates, and progress in one place.
 
 ## Projects and spaces
 

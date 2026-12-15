@@ -14,11 +14,14 @@ import path from "node:path";
 import { DELETE_ACCOUNT_PHRASE } from "../../src/lib/premium-types";
 import type {
   AccountDeletionResult,
-  PremiumCredentials,
-  PremiumRegistration,
   PremiumStatus,
   SyncStatus,
 } from "../../src/lib/premium-types";
+import {
+  parseCredentials,
+  parseEmail,
+  parseRegistration,
+} from "../../src/lib/premium-credentials";
 import type { DesktopState, ThemePreference } from "../../src/lib/desktop-bridge";
 import { buildMenu } from "./menu";
 import { registerLifecycle } from "./lifecycle";
@@ -759,31 +762,6 @@ function requireString(
   if (!trimmed) throw new Error(`${field} is required.`);
   if (trimmed.length > max) throw new Error(`${field} is too long.`);
   return trimmed;
-}
-
-function parseEmail(value: unknown): string {
-  const email = requireString(value, "Email", 254);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new Error("Enter a valid email address.");
-  }
-  return email;
-}
-
-function parseCredentials(input: unknown): PremiumCredentials {
-  if (!input || typeof input !== "object") throw new Error("Invalid credentials.");
-  const record = input as Record<string, unknown>;
-  const email = parseEmail(record.email);
-  const password = requireString(record.password, "Password", 128);
-  return { email, password };
-}
-
-function parseRegistration(input: unknown): PremiumRegistration {
-  const credentials = parseCredentials(input);
-  const record = input as Record<string, unknown>;
-  return {
-    ...credentials,
-    name: requireString(record.name, "Name", 80),
-  };
 }
 
 function registerIpc(): void {

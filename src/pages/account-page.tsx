@@ -159,7 +159,10 @@ export function AccountPage() {
   async function submitAuth(event: React.FormEvent) {
     event.preventDefault();
     if (!bridge) return;
-    if (!email.trim() || password.length < 8) {
+    if (
+      !email.trim() ||
+      (mode === "register" ? password.trim().length : password.length) < 8
+    ) {
       setError("Enter a valid email and a password of at least 8 characters.");
       return;
     }

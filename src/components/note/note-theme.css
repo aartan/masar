@@ -118,6 +118,23 @@
   background-color: var(--popover);
 }
 
+/*
+ * Syntax highlighting (Shiki) decorates every token with `--shiki-light`
+ * and `--shiki-dark` color variables. Resolve each token against the theme
+ * matching the app's active color scheme: the editor root's
+ * `data-color-scheme` attribute follows the `theme` prop BlockNoteView gets
+ * from the app, so forced themes and system changes both apply. Tokens
+ * without a theme color inherit the panel's foreground, which already
+ * adapts per theme.
+ */
+.masar-note .bn-editor .shiki {
+  color: var(--shiki-light);
+}
+
+.masar-note [data-color-scheme="dark"] .shiki {
+  color: var(--shiki-dark);
+}
+
 /* Blocks render on the page surface; keep their spacing writing-focused. */
 .masar-note .bn-editor [data-content-type="blockContainer"] {
   margin-block: 0.2em;

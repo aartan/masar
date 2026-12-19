@@ -19,6 +19,11 @@ import { NoteEditorSession } from "@/components/note/note-editor-session";
 import { NoteHeader } from "@/components/note/note-header";
 import { api, errorMessage } from "@/lib/client-api";
 import { IMAGE_ACCEPT } from "@/lib/image-file";
+import {
+  NOTE_SCHEMA,
+  NOTE_SYNTAX_HIGHLIGHTING,
+  normalizeNoteCodeLanguages,
+} from "@/lib/note-code-block";
 import { parseNoteDocument } from "@/lib/note-document";
 import {
   hasFileDrag,
@@ -219,11 +224,13 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
       document.state.updatedAt,
     );
 
-    const initialBlocks = (parseNoteDocument(
-      document.state.hydratedDocument,
-    ) ?? []) as unknown as PartialBlock[];
+    const initialBlocks = normalizeNoteCodeLanguages(
+      parseNoteDocument(document.state.hydratedDocument) ?? [],
+    ) as unknown as PartialBlock[];
     const empty = initialBlocks.length === 0;
     const instance = BlockNoteEditor.create({
+      schema: NOTE_SCHEMA,
+      extensions: [NOTE_SYNTAX_HIGHLIGHTING],
       initialContent: empty
         ? [{ type: "heading", props: { level: 1 } }]
         : initialBlocks,

@@ -3,6 +3,7 @@ import * as React from "react";
 import type { BlockNoteEditor, PartialBlock } from "@blocknote/core";
 
 import { api } from "@/lib/client-api";
+import { normalizeNoteCodeLanguages } from "@/lib/note-code-block";
 import { parseNoteDocument } from "@/lib/note-document";
 import {
   apiNoteImageCacheReader,
@@ -101,8 +102,9 @@ export function useNoteSync({
       autosave.setSavedDocument(remote, remoteUpdatedAt);
       editor.replaceBlocks(
         editor.document,
-        (parseNoteDocument(hydrated.document) ??
-          []) as unknown as PartialBlock[],
+        normalizeNoteCodeLanguages(
+          parseNoteDocument(hydrated.document) ?? [],
+        ) as unknown as PartialBlock[],
       );
       // Mark the applied document as a remote echo so the change event it
       // produces is never treated as a user edit, and confirm the fresh

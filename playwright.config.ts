@@ -19,7 +19,7 @@ export default defineConfig({
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
-    navigationTimeout: 60_000,
+    navigationTimeout: 30_000,
     actionTimeout: 15_000,
   },
   projects: [
@@ -29,7 +29,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npx tsx src/server/entry.ts",
+    // Playwright starts the web server before globalSetup, so the database
+    // reset has to run as part of the server command.
+    command: "npx tsx scripts/e2e-reset.ts && npx tsx src/server/entry.ts",
     url: `${BASE_URL}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

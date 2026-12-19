@@ -347,7 +347,8 @@ test("archived project context menu only exposes restore and delete", async ({
 }) => {
   const errors = collectPageErrors(page);
   const project = await createProject(page.request, uniqueName("Archived project"));
-  await page.request.post(`/api/projects/${project.id}/archive`);
+  const archive = await page.request.post(`/api/projects/${project.id}/archive`);
+  expect(archive.ok()).toBeTruthy();
 
   try {
     await page.goto("/");

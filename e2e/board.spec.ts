@@ -8,7 +8,7 @@ import {
   deleteBoard,
   emitSyncStatus,
   getBoardDetail,
-  installSyncBridgeMock,
+  installDesktopBridge,
   uniqueName,
 } from "./helpers";
 
@@ -16,7 +16,7 @@ test.describe("board workflows", () => {
   test("refreshes an open board when a sync cycle completes", async ({
     page,
   }) => {
-    await installSyncBridgeMock(page);
+    await installDesktopBridge(page);
     const boardName = uniqueName("Auto refresh board");
     const taskTitle = uniqueName("Synced task");
     let boardId: string | undefined;
@@ -62,9 +62,7 @@ test.describe("board workflows", () => {
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-      // The overview's create-space button adapts to whether the workspace is
-      // empty ("Create your first space") or already has spaces ("Create
-      // another space" / "New space"). Match any of them.
+      // The overview's create button label depends on whether spaces exist.
       await page
         .getByRole("button", {
           name: /Create your first space|Create another space|New space/,
@@ -92,7 +90,6 @@ test.describe("board workflows", () => {
       const titleBox = sheet.getByRole("textbox", { name: "Task title" });
       await expect(titleBox).toHaveValue(taskTitle);
 
-      // Priority
       await sheet
         .getByRole("combobox")
         .filter({ hasText: "No priority" })
@@ -102,7 +99,6 @@ test.describe("board workflows", () => {
         sheet.getByRole("combobox").filter({ hasText: "High" }),
       ).toBeVisible();
 
-      // Effort (T-shirt size)
       await sheet
         .getByRole("combobox")
         .filter({ hasText: "No effort" })
@@ -112,14 +108,12 @@ test.describe("board workflows", () => {
         sheet.getByRole("combobox").filter({ hasText: "Large" }),
       ).toBeVisible();
 
-      // Label
       await sheet.getByRole("button", { name: "Manage" }).click();
       await page.getByPlaceholder("New label").fill("Design");
       await page.getByRole("button", { name: "Add", exact: true }).click();
       await page.keyboard.press("Escape");
       await expect(sheet.getByText("Design", { exact: true })).toBeVisible();
 
-      // Subtask
       await sheet.getByPlaceholder("Add a subtask…").fill("Draft copy");
       await sheet.getByRole("button", { name: "Add subtask" }).click();
       const updatedSubtaskTitle = "Draft copy updated";
@@ -154,14 +148,12 @@ test.describe("board workflows", () => {
       await expect(subtaskCheckbox).toBeChecked();
       await expect(sheet.getByText("1/1", { exact: true })).toBeVisible();
 
-      // Comment
       const commentBox = sheet.getByPlaceholder("Leave a comment…");
       await commentBox.fill("Ready for review.");
       await sheet.getByRole("button", { name: "Comment", exact: true }).click();
       await expect(commentBox).toHaveValue("");
       await expect(sheet.getByText("Ready for review.", { exact: true })).toBeVisible();
 
-      // Title edit persists on blur/Enter.
       const patch = page.waitForResponse(
         (response) =>
           /\/api\/tasks\/[^/]+$/.test(new URL(response.url()).pathname) &&
@@ -184,8 +176,7 @@ test.describe("board workflows", () => {
           .getByLabel("Large, 5 Points"),
       ).toBeVisible();
 
-      // Everything survives a reload.
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload();
       await page
         .getByRole("button", { name: `Open task: ${updatedTitle}` })
         .click();
@@ -208,7 +199,6 @@ test.describe("board workflows", () => {
       await expect(reopened.getByText("Design", { exact: true })).toBeVisible();
       await reopened.getByRole("button", { name: "Close task details" }).click();
 
-      // Filter by priority.
       await page.getByRole("button", { name: "Priority", exact: true }).click();
       await page.getByRole("menuitemcheckbox", { name: /High/ }).click();
       await page.keyboard.press("Escape");
@@ -218,7 +208,6 @@ test.describe("board workflows", () => {
         .getByRole("button", { name: /^Clear/ })
         .click();
 
-      // List view opens the same task.
       await page.getByRole("button", { name: "List", exact: true }).click();
       await page
         .getByRole("button", { name: `Open task: ${updatedTitle}` })
@@ -227,7 +216,6 @@ test.describe("board workflows", () => {
       await page.getByRole("button", { name: "Close task details" }).click();
       await page.getByRole("button", { name: "Kanban", exact: true }).click();
 
-      // Command palette deep-links into the task.
       await page.keyboard.press("Control+k");
       const search = page.getByRole("textbox", { name: "Search tasks and spaces" });
       await expect(search).toBeVisible();
@@ -358,7 +346,7 @@ test.describe("board workflows", () => {
         card.getByText(renamedLabel, { exact: true }),
       ).toHaveCount(0);
 
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload();
       await expect(
         page
           .getByRole("button", { name: `Open task: ${taskTitle}` })
@@ -366,61 +354,6 @@ test.describe("board workflows", () => {
       ).toHaveCount(0);
       await page.getByRole("button", { name: "Labels", exact: true }).click();
       await expect(page.getByText("No labels on this space")).toBeVisible();
-
-      expect(errors).toEqual([]);
-    } finally {
-      if (boardId) await deleteBoard(page.request, boardId);
-    }
-  });
-
-  test("persists a drag-and-drop move across columns", async ({ page }) => {
-    const errors = collectPageErrors(page);
-    const boardName = uniqueName("E2E Drag");
-    const taskTitle = "Drag me";
-    let boardId: string | undefined;
-
-    try {
-      const board = await createBoard(page.request, boardName);
-      boardId = board.id;
-      const detail = await getBoardDetail(page.request, boardId);
-      const todo = columnByName(detail.columns, "To Do");
-      await createTask(page.request, boardId, {
-        columnId: todo.id,
-        title: taskTitle,
-      });
-
-      await page.goto(`/boards/${boardId}`);
-      const card = page.getByRole("button", { name: `Open task: ${taskTitle}` });
-      await expect(card).toBeVisible();
-
-      const cardBox = await card.boundingBox();
-      const inProgress = page.getByRole("region", { name: "In Progress column" });
-      const targetBox = await inProgress.boundingBox();
-      expect(cardBox).not.toBeNull();
-      expect(targetBox).not.toBeNull();
-
-      if (!cardBox || !targetBox) throw new Error("Missing drag geometry");
-      await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + 36);
-      await page.mouse.down();
-      await page.mouse.move(cardBox.x + cardBox.width / 2 + 10, cardBox.y + 46, {
-        steps: 4,
-      });
-      await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + 260, {
-        steps: 24,
-      });
-      await page.mouse.up();
-
-      await expect(
-        inProgress.getByRole("button", { name: `Open task: ${taskTitle}` }),
-      ).toBeVisible();
-      await expect(page.getByText("Moved to In Progress")).toBeVisible();
-
-      await page.reload({ waitUntil: "networkidle" });
-      await expect(
-        page
-          .getByRole("region", { name: "In Progress column" })
-          .getByRole("button", { name: `Open task: ${taskTitle}` }),
-      ).toBeVisible();
 
       expect(errors).toEqual([]);
     } finally {
@@ -465,8 +398,7 @@ test.describe("board workflows", () => {
         await page.mouse.up();
       };
 
-      // Two moves in quick succession: To Do → In Progress, then immediately
-      // In Progress → In Review, each saved as its own reorder request.
+      // Each move is saved as its own reorder request.
       const firstReorder = page.waitForResponse(
         (response) =>
           response.url().includes("/tasks/reorder") &&
@@ -485,6 +417,7 @@ test.describe("board workflows", () => {
         name: `Open task: ${taskTitle}`,
       });
       await expect(movedCard).toBeVisible();
+      await expect(page.getByText("Moved to In Progress")).toBeVisible();
 
       const secondReorder = page.waitForResponse(
         (response) =>
@@ -503,12 +436,11 @@ test.describe("board workflows", () => {
       await dropInto(movedBox, reviewBox);
       expect((await secondReorder).ok()).toBeTruthy();
 
-      // The card lands in the last dropped column.
       await expect(
         reviewRegion.getByRole("button", { name: `Open task: ${taskTitle}` }),
       ).toBeVisible();
 
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload();
       await expect(
         page
           .getByRole("region", { name: "In Review column" })
@@ -586,14 +518,9 @@ test.describe("board workflows", () => {
 
       await expect.poll(cardOrder).toEqual([second.id, first.id, third.id]);
 
-      await page.reload({ waitUntil: "networkidle" });
-      const reloadedOrder = await page
-        .getByRole("region", { name: "To Do column" })
-        .locator("[data-task-id]")
-        .evaluateAll((nodes) =>
-          nodes.map((node) => node.getAttribute("data-task-id")),
-        );
-      expect(reloadedOrder).toEqual([second.id, first.id, third.id]);
+      await page.reload();
+      await expect(todoRegion.locator("[data-task-id]")).toHaveCount(3);
+      expect(await cardOrder()).toEqual([second.id, first.id, third.id]);
 
       expect(errors).toEqual([]);
     } finally {
@@ -655,13 +582,13 @@ test.describe("board workflows", () => {
       const todo = columnByName(detail.columns, "To Do");
       const done = columnByName(detail.columns, "Done");
       const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-      await createTask(page.request, boardId, {
+      const dueSoon = await createTask(page.request, boardId, {
         columnId: todo.id,
         title: "E2E due soon",
         priority: "high",
         dueDate: tomorrow,
       });
-      await createTask(page.request, boardId, {
+      const completed = await createTask(page.request, boardId, {
         columnId: done.id,
         title: "E2E completed",
       });
@@ -669,11 +596,17 @@ test.describe("board workflows", () => {
       await page.goto("/");
       const main = page.getByRole("main");
       await expect(main.getByText("Active spaces")).toBeVisible();
-      await expect(main.getByText(boardName, { exact: true }).first()).toBeVisible();
-      await expect(main.getByText("1/2", { exact: true }).first()).toBeVisible();
-      await expect(main.getByText("E2E due soon").first()).toBeVisible();
-      await expect(main.getByText("E2E completed").first()).toBeVisible();
-      await expect(main.getByText("50%", { exact: true })).toBeVisible();
+      const boardProgress = main
+        .locator(`a[href="/boards/${boardId}"]`)
+        .filter({ hasText: boardName });
+      await expect(boardProgress).toContainText("1/2");
+      await expect(boardProgress).toContainText("50%");
+      await expect(
+        main.locator(`a[href="/boards/${boardId}?task=${dueSoon.id}"]`).first(),
+      ).toContainText("E2E due soon");
+      await expect(
+        main.locator(`a[href="/boards/${boardId}?task=${completed.id}"]`).first(),
+      ).toContainText("E2E completed");
 
       expect(errors).toEqual([]);
     } finally {

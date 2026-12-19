@@ -7,13 +7,6 @@ import {
   uniqueName,
 } from "./helpers";
 
-/**
- * Markdown headings must match their rich text equivalents exactly: `#` →
- * H1, `##` → H2, `###` → H3, with identical size, weight, tracking and line
- * height. The rich editor's rendered headings are captured before the switch
- * and the preview's computed styles are compared against them property by
- * property.
- */
 test.describe("note markdown heading consistency", () => {
   test("Markdown preview headings match their rich text equivalents", async ({
     page,
@@ -32,7 +25,6 @@ test.describe("note markdown heading consistency", () => {
       const editor = page.locator(".masar-note .bn-editor");
       await expect(editor).toBeVisible();
 
-      // Build one H1, H2 and H3 block through the formatting toolbar.
       const titleBlock = editor.locator('[data-content-type="heading"]').first();
       await titleBlock.click();
       await page.keyboard.type("Heading one");
@@ -59,7 +51,7 @@ test.describe("note markdown heading consistency", () => {
       ).toContainText("Heading three");
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
-      // The source of truth: the rich editor's computed heading styles.
+      // The rich editor's heading styles are the reference.
       const richStyles = await editor.evaluate((root) => {
         const pick = (tag: string) => {
           const element = root.querySelector(
@@ -80,7 +72,6 @@ test.describe("note markdown heading consistency", () => {
       expect(richStyles.h2).not.toBeNull();
       expect(richStyles.h3).not.toBeNull();
 
-      // Switch to Markdown and compare the preview's rendered headings.
       await page.getByRole("button", { name: "Switch to Markdown" }).click();
       const source = page.getByRole("textbox", { name: "Markdown source" });
       await expect(source).toHaveValue(/Heading one/);

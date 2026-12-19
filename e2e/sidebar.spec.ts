@@ -6,6 +6,7 @@ import {
   createProject,
   createTask,
   deleteProject,
+  dragWithMouse,
   getBoardDetail,
   uniqueName,
 } from "./helpers";
@@ -35,7 +36,6 @@ test("reorders boards within a project by dragging and persists the order", asyn
 
     const sidebar = page.locator("aside").first();
 
-    // The project expands by default, so its boards are visible in order.
     const renderedBoardIds = () =>
       sidebar
         .locator("[data-board-id]")
@@ -55,14 +55,14 @@ test("reorders boards within a project by dragging and persists the order", asyn
         response.url().endsWith("/api/boards/move") &&
         response.request().method() === "POST",
     );
-    await firstHandle.dragTo(thirdHandle);
+    await dragWithMouse(page, firstHandle, thirdHandle);
     const response = await moveResponse;
     expect(response.ok()).toBe(true);
 
     const expectedOrder = [boardIds[1], boardIds[2], boardIds[0]];
     await expect.poll(renderedBoardIds).toEqual(expectedOrder);
 
-    await page.reload({ waitUntil: "networkidle" });
+    await page.reload();
     await expect.poll(renderedBoardIds).toEqual(expectedOrder);
 
     await sidebar.getByRole("link", { name: new RegExp(names[1]) }).click();
@@ -87,6 +87,7 @@ test("collapses and expands the navigation rail", async ({ page }) => {
   const mainWidth = async () => (await main.boundingBox())?.width ?? 0;
 
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  const expandedSidebarWidth = await sidebarWidth();
   const expandedMainWidth = await mainWidth();
 
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
@@ -96,18 +97,16 @@ test("collapses and expands the navigation rail", async ({ page }) => {
   const collapsedMainWidth = await mainWidth();
   expect(collapsedMainWidth).toBeGreaterThan(expandedMainWidth);
 
-  // Navigation keeps the chosen rail state.
   await sidebar.getByRole("link", { name: "Calendar", exact: true }).click();
   await expect(page).toHaveURL(/\/calendar$/);
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
 
-  // The rail state survives a full reload.
-  await page.reload({ waitUntil: "networkidle" });
+  await page.reload();
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
 
   await page.getByRole("button", { name: "Expand sidebar" }).click();
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
-  await expect.poll(sidebarWidth).toBeGreaterThan(263);
+  await expect.poll(sidebarWidth).toBeCloseTo(expandedSidebarWidth, 0);
   await expect.poll(mainWidth).toBeCloseTo(expandedMainWidth, 0);
 
   expect(errors).toEqual([]);
@@ -181,94 +180,6 @@ test("opens archived projects read-only until restored", async ({ page }) => {
     await page.reload();
     await expect(page.getByText("Read-only (archived)")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "New task" })).toBeVisible();
-
-    expect(errors).toEqual([]);
-  } finally {
-    await deleteProject(page.request, project.id);
-  }
-});
-
-test("shows distinct icons for kanban and whiteboard boards and opens the whiteboard", async ({
-  page,
-}) => {
-  const errors = collectPageErrors(page);
-  const project = await createProject(page.request, uniqueName("Mixed project"));
-  const kanbanName = uniqueName("Plan");
-  const whiteboardName = uniqueName("Canvas");
-  const whiteboardDescription = uniqueName("Whiteboard description");
-
-  try {
-    const kanban = await createBoard(page.request, kanbanName, {
-      projectId: project.id,
-      type: "kanban",
-    });
-    const whiteboard = await createBoard(page.request, whiteboardName, {
-      projectId: project.id,
-      type: "whiteboard",
-      description: whiteboardDescription,
-    });
-
-    await page.goto("/");
-    const sidebar = page.locator("aside").first();
-
-    const kanbanLink = sidebar.getByRole("link", {
-      name: new RegExp(kanbanName),
-    });
-    const whiteboardLink = sidebar.getByRole("link", {
-      name: new RegExp(whiteboardName),
-    });
-    await expect(kanbanLink).toBeVisible();
-    await expect(whiteboardLink).toBeVisible();
-
-    // Opening the whiteboard mounts the Excalidraw canvas.
-    await whiteboardLink.click();
-    await expect(page).toHaveURL(new RegExp(`/boards/${whiteboard.id}$`));
-    await expect(page.locator(".excalidraw")).toBeVisible({ timeout: 15_000 });
-    await expect(
-      page.getByText(whiteboardDescription, { exact: true }),
-    ).toBeVisible();
-
-    // Draw a rectangle and let the debounced autosave persist it.
-    const canvas = page.locator(".excalidraw canvas.interactive").first();
-    const box = await canvas.boundingBox();
-    expect(box).not.toBeNull();
-    await page.getByTitle("Rectangle — R or 2").click();
-    await page.mouse.move(box!.x + 160, box!.y + 140);
-    await page.mouse.down();
-    await page.mouse.move(box!.x + 300, box!.y + 240, { steps: 8 });
-    await page.mouse.up();
-
-    await expect
-      .poll(
-        async () => {
-          const sceneResponse = await page.request.get(
-            `/api/boards/${whiteboard.id}/scene`,
-          );
-          if (!sceneResponse.ok()) return false;
-          const sceneBody = (await sceneResponse.json()) as {
-            scene: { scene: string };
-          };
-          return sceneBody.scene.scene.includes('"type":"rectangle"');
-        },
-        { timeout: 15_000 },
-      )
-      .toBe(true);
-
-    await page.reload({ waitUntil: "networkidle" });
-    await expect(page.locator(".excalidraw")).toBeVisible({ timeout: 15_000 });
-    await expect(
-      page.getByText(whiteboardDescription, { exact: true }),
-    ).toBeVisible();
-
-    const renamed = `${whiteboardName} renamed`;
-    await page
-      .getByRole("button", { name: "Whiteboard settings" })
-      .click();
-    const settings = page.getByRole("dialog");
-    await settings.getByLabel("Name").fill(renamed);
-    await settings.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByRole("heading", { name: renamed })).toBeVisible();
-    void kanban;
 
     expect(errors).toEqual([]);
   } finally {

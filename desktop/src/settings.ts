@@ -31,7 +31,7 @@ export function readThemePreference(): ThemePreference {
   const theme = readRawPreferences().theme;
   return typeof theme === "string" && THEMES.has(theme as ThemePreference)
     ? (theme as ThemePreference)
-    : "system";
+    : "light";
 }
 
 export function writeThemePreference(theme: ThemePreference): void {

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
 import {
@@ -9,7 +9,6 @@ import {
   images as imagesTable,
   notes,
   projects,
-  tasks,
   whiteboards,
 } from "@/db/schema";
 import { ApiError } from "@/lib/api";
@@ -33,7 +32,6 @@ import {
   fetchLabels,
   fetchTasks,
   nextBoardPositionInProject,
-  requireBoard,
   requireFolder,
   requireProject,
 } from "./queries";
@@ -106,12 +104,8 @@ export async function reorderBoards(
 }
 
 /**
- * Set the exact ordering of boards within one project, moving any board that
- * currently lives elsewhere into it. `boardIds` is the full, final list of
- * boards for the target project, in order — this powers both reordering within
- * a project and dragging a board in from another project. Every id must be an
- * owned board; the target project must be writable (not archived), and a board
- * cannot be moved out of an archived source project.
+ * `boardIds` is the full, final order of the target project's boards; ids from
+ * other projects are moved in. Boards cannot leave an archived project.
  */
 export async function moveBoard(
   input: MoveBoardInput,
@@ -142,7 +136,6 @@ export async function moveBoard(
     );
   }
 
-  // A board arriving from another project must not be leaving an archived one.
   const sourceProjectIds = new Set(
     input.boardIds
       .map((id) => ownedById.get(id))
@@ -245,14 +238,12 @@ export async function createBoard(
     });
 
     if (type === "whiteboard") {
-      // A whiteboard has no Kanban columns; it starts with an empty scene.
       await tx.insert(whiteboards).values({
         boardId,
         scene: "{}",
         updatedAt: now,
       });
     } else if (type === "note") {
-      // A note has no Kanban columns; it starts with an empty document.
       await tx.insert(notes).values({
         boardId,
         document: "[]",
@@ -411,49 +402,4 @@ export async function deleteBoard(
     images,
     [...imageIds].filter((imageId) => !shared.has(imageId)),
   );
-}
-
-export async function listBoardTaskCount(
-  boardId: string,
-  ownerId: string,
-  database: AppDatabase = getDb(),
-): Promise<number> {
-  await requireBoard(database, boardId, ownerId);
-  const [row] = await database
-    .select({ value: sql<number>`count(*)`.mapWith(Number) })
-    .from(tasks)
-    .where(eq(tasks.boardId, boardId));
-  return row?.value ?? 0;
-}
-
-/** Used by the board settings dialog to warn before deleting. */
-export async function getBoardDeletionSummary(
-  boardId: string,
-  ownerId: string,
-  database: AppDatabase = getDb(),
-): Promise<{ taskCount: number; columnCount: number }> {
-  await requireBoard(database, boardId, ownerId);
-  const [taskRow] = await database
-    .select({ value: sql<number>`count(*)`.mapWith(Number) })
-    .from(tasks)
-    .where(eq(tasks.boardId, boardId));
-  const [columnRow] = await database
-    .select({ value: sql<number>`count(*)`.mapWith(Number) })
-    .from(columns)
-    .where(and(eq(columns.boardId, boardId)));
-  return {
-    taskCount: taskRow?.value ?? 0,
-    columnCount: columnRow?.value ?? 0,
-  };
-}
-
-export async function boardOptions(
-  ownerId: string,
-  database: AppDatabase = getDb(),
-): Promise<Array<{ id: string; name: string }>> {
-  return database
-    .select({ id: boards.id, name: boards.name })
-    .from(boards)
-    .where(eq(boards.ownerId, ownerId))
-    .orderBy(asc(boards.position));
 }

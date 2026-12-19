@@ -19,12 +19,6 @@ const nameSchema = (max: number, label: string) =>
     .min(1, `${label} is required`)
     .max(max, `${label} must be ${max} characters or fewer`);
 
-export const emailSchema = z
-  .string()
-  .trim()
-  .min(1, "Enter your email address.")
-  .pipe(z.email("Enter a valid email address."));
-
 export const dateOnlySchema = z
   .string()
   .trim()
@@ -93,7 +87,6 @@ export const reorderProjectsSchema = z.object({
   projectIds: z.array(idSchema).min(1).max(200),
 });
 
-/** Move spaces into a project/folder and set the target container's order. */
 export const moveBoardSchema = z.object({
   projectId: idSchema,
   folderId: idSchema.nullish(),
@@ -118,12 +111,10 @@ export const noteDocumentSchema = z.object({
   markdown: z.string().max(2 * 1024 * 1024).nullish(),
 });
 
-/** Multipart fields accepted by the shared image upload route. */
 export const imageUploadSchema = z.object({
   kind: z.enum(IMAGE_KINDS).default("general"),
 });
 
-/** Payload that writes a whiteboard image's bytes into the local cache. */
 export const imageCachePutSchema = z.object({
   dataURL: z.string().trim().min(5).max(32 * 1024 * 1024),
 });
@@ -194,16 +185,15 @@ function isSupportedImageDataUrl(value: string): boolean {
   return isSupportedImageMime(metadata.split(";", 1)[0]);
 }
 
-/**
- * Add an image to a task. Premium uploads send the image id returned by
- * `POST /api/images`; the free/offline fallback sends the image as a data URL.
- * Exactly one source must be present.
- */
-/** Promote an embedded task attachment to an already-uploaded R2 image. */
+/** Promotes an embedded task attachment to an already-uploaded R2 image. */
 export const taskImageReuploadSchema = z.object({
   imageId: z.string().trim().min(1).max(120),
 });
 
+/**
+ * Premium uploads send the id from `POST /api/images`; the free/offline
+ * fallback sends a data URL. Exactly one source must be present.
+ */
 export const taskImageCreateSchema = z
   .object({
     imageId: z.string().trim().min(1).max(120).optional(),
@@ -270,16 +260,6 @@ export const searchQuerySchema = z.object({
   q: z.string().trim().min(1).max(100),
 });
 
-export const signupStartSchema = z.object({
-  name: nameSchema(80, "Name"),
-  email: emailSchema,
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters.")
-    .max(128, "Password must be 128 characters or fewer."),
-  demoContent: z.boolean().optional().default(false),
-});
-
 export type BoardCreateInput = z.infer<typeof boardCreateSchema>;
 export type BoardUpdateInput = z.infer<typeof boardUpdateSchema>;
 export type ProjectCreateInput = z.infer<typeof projectCreateSchema>;
@@ -288,8 +268,6 @@ export type MoveBoardInput = z.infer<typeof moveBoardSchema>;
 export type FolderCreateInput = z.infer<typeof folderCreateSchema>;
 export type FolderUpdateInput = z.infer<typeof folderUpdateSchema>;
 export type MoveFolderInput = z.infer<typeof moveFolderSchema>;
-export type WhiteboardSceneInput = z.infer<typeof whiteboardSceneSchema>;
-export type NoteDocumentInput = z.infer<typeof noteDocumentSchema>;
 export type ColumnCreateInput = z.infer<typeof columnCreateSchema>;
 export type ColumnUpdateInput = z.infer<typeof columnUpdateSchema>;
 export type TaskCreateInput = z.infer<typeof taskCreateSchema>;

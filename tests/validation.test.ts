@@ -55,6 +55,28 @@ describe("task image schema", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("rejects data URLs of unsupported image types", () => {
+    for (const dataURL of [
+      "data:image/svg+xml;base64,PHN2Zz4=",
+      "data:text/plain;base64,AAAA",
+    ]) {
+      expect(taskImageCreateSchema.safeParse({ dataURL }).success, dataURL).toBe(false);
+    }
+  });
+});
+
+describe("update schemas", () => {
+  it.each([
+    ["board", boardUpdateSchema, { name: "New" }],
+    ["column", columnUpdateSchema, { isDone: false }],
+    ["task", taskUpdateSchema, { title: "New" }],
+    ["subtask", subtaskUpdateSchema, { completed: true }],
+    ["label", labelUpdateSchema, { name: "Ops" }],
+  ] as const)("rejects an empty %s update", (_name, schema, valid) => {
+    expect(schema.safeParse({}).success).toBe(false);
+    expect(schema.safeParse(valid).success).toBe(true);
+  });
 });
 
 describe("board schemas", () => {
@@ -67,11 +89,6 @@ describe("board schemas", () => {
   it("rejects empty or overlong names", () => {
     expect(boardCreateSchema.safeParse({ name: "   " }).success).toBe(false);
     expect(boardCreateSchema.safeParse({ name: "x".repeat(81) }).success).toBe(false);
-  });
-
-  it("rejects empty updates", () => {
-    expect(boardUpdateSchema.safeParse({}).success).toBe(false);
-    expect(boardUpdateSchema.safeParse({ name: "New" }).success).toBe(true);
   });
 
   it("validates board reorder payloads", () => {
@@ -88,11 +105,6 @@ describe("column schemas", () => {
       name: "Done",
       isDone: true,
     });
-  });
-
-  it("rejects empty updates", () => {
-    expect(columnUpdateSchema.safeParse({}).success).toBe(false);
-    expect(columnUpdateSchema.safeParse({ isDone: false }).success).toBe(true);
   });
 
   it("requires a non-empty reorder payload", () => {
@@ -150,8 +162,7 @@ describe("task schemas", () => {
     ).toEqual({ dueDate: null, description: null });
   });
 
-  it("rejects empty updates and invalid due dates", () => {
-    expect(taskUpdateSchema.safeParse({}).success).toBe(false);
+  it("rejects invalid due dates", () => {
     expect(
       taskUpdateSchema.safeParse({ dueDate: "2026-02-30" }).success,
     ).toBe(false);
@@ -191,7 +202,6 @@ describe("subtask and comment schemas", () => {
     expect(subtaskUpdateSchema.parse({ completed: true })).toEqual({
       completed: true,
     });
-    expect(subtaskUpdateSchema.safeParse({}).success).toBe(false);
   });
 
   it("requires non-empty comments and trims the body", () => {
@@ -210,11 +220,6 @@ describe("label schemas", () => {
     expect(
       labelCreateSchema.safeParse({ name: "Design", color: "neon" }).success,
     ).toBe(false);
-  });
-
-  it("rejects empty label updates", () => {
-    expect(labelUpdateSchema.safeParse({}).success).toBe(false);
-    expect(labelUpdateSchema.safeParse({ name: "Ops" }).success).toBe(true);
   });
 });
 

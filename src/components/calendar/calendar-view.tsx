@@ -62,7 +62,6 @@ type CalendarDragData =
   | { type: "calendar-unscheduled" };
 
 function readStoredView(): CalendarViewMode {
-  if (typeof window === "undefined") return "month";
   const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
   return CALENDAR_VIEWS.includes(stored as CalendarViewMode)
     ? (stored as CalendarViewMode)

@@ -53,13 +53,3 @@ export async function parseJsonBody<T>(
   }
   return schema.parse(raw);
 }
-
-export function assertFound<T>(
-  value: T | null | undefined,
-  message = "Not found",
-): T {
-  if (value === null || value === undefined) {
-    throw new ApiError(message, 404);
-  }
-  return value;
-}

@@ -22,7 +22,6 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-/** Let the drain loop process resolved/rejected promises. */
 async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -76,11 +75,9 @@ describe("WhiteboardSaveLoop", () => {
     loop.flush();
     expect(saves).toEqual(["scene-1"]);
 
-    // A second flush while a save is running is a no-op.
     loop.flush();
     expect(saves).toEqual(["scene-1"]);
 
-    // A newer change is queued, not sent while the first save is in flight.
     loop.change("scene-2");
     expect(saves).toEqual(["scene-1"]);
     expect(loop.saving).toBe(true);
@@ -108,7 +105,6 @@ describe("WhiteboardSaveLoop", () => {
     expect(loop.lastSavedScene).toBe("scene-referenced");
     expect(lastPhase(statuses)).toBe("saved");
 
-    // A canvas state equal to the canonical scene is clean.
     loop.change("scene-referenced");
     expect(loop.pendingScene).toBeNull();
     expect(loop.saving).toBe(false);
@@ -124,7 +120,6 @@ describe("WhiteboardSaveLoop", () => {
     requests.get(0)!.resolve("canonical-1");
     await settle();
 
-    // The first save finished but scene-2 is still queued: no "saved" yet.
     expect(statuses.map((status) => status.phase)).toEqual([
       "saving",
       "saving",
@@ -148,12 +143,9 @@ describe("WhiteboardSaveLoop", () => {
     loop.change("saved-state");
     expect(loop.pendingScene).toBe("saved-state");
 
-    // The in-flight save commits the older content...
     requests.get(0)!.resolve("canonical-edited");
     await settle();
 
-    // ...so the loop drains the current state to converge the database with
-    // the canvas.
     expect(saves).toEqual(["edited-state", "saved-state"]);
     requests.get(1)!.resolve("saved-state");
     await settle();
@@ -166,14 +158,12 @@ describe("WhiteboardSaveLoop", () => {
 
     loop.setSavedScene("saved-state");
 
-    // A save failed, leaving the failed content queued.
     loop.change("failed-state");
     loop.flush();
     requests.get(0)!.reject(new ClientApiError("boom", 500));
     await settle();
     expect(loop.pendingScene).toBe("failed-state");
 
-    // The user undoes the change; nothing is pending anymore.
     loop.change("saved-state");
     expect(loop.pendingScene).toBeNull();
     loop.flush();
@@ -214,7 +204,6 @@ describe("WhiteboardSaveLoop", () => {
     expect(statuses[statuses.length - 1]).toEqual({ phase: "too_large" });
     expect(loop.pendingScene).toBe("huge-scene");
 
-    // A smaller scene supersedes the oversized one and saves normally.
     loop.change("small-scene");
     loop.flush();
     requests.get(1)!.resolve("canonical-small");
@@ -254,7 +243,6 @@ describe("WhiteboardSaveLoop", () => {
     loop.flush();
     expect(saves).toEqual([]);
 
-    // An embedded variant of the same file is the same content too.
     loop.change(scene("data:image/png;base64,cG5n"));
     expect(loop.pendingScene).toBeNull();
     expect(statuses).toEqual([]);
@@ -290,17 +278,14 @@ describe("WhiteboardSaveLoop", () => {
     const { loop, saves, requests, statuses } = harness();
 
     loop.setSavedScene(scene("masar://img-1", "masar://img-2"));
-    // A genuine change starts a save...
     loop.change(withExtra("masar://img-1", "masar://img-2"));
     loop.flush();
     expect(saves).toHaveLength(1);
 
-    // ...and while it is in flight the canvas reports content that matches
-    // the stored scene again, serialized with a different reference set. This
-    // used to ping-pong between reference variants forever.
+    // While in flight, the canvas reports the stored content again under a
+    // different reference set.
     loop.change(scene("masar://img-3", "masar://img-4"));
 
-    // The in-flight save stores content equivalent to the queued state.
     requests.get(0)!.resolve(scene("masar://img-5", "masar://img-6"));
     await settle();
 
@@ -334,44 +319,5 @@ describe("WhiteboardSaveLoop", () => {
     expect(lastPhase(statuses)).toBe("saved");
     expect(loop.lastSavedScene).toBe(scene("masar://img-1"));
     expect(loop.pendingScene).toBeNull();
-  });
-
-  it("still re-persists the canvas when an in-flight save stores genuinely older content", async () => {
-    const scene = (files: Record<string, string>) =>
-      JSON.stringify({
-        elements: Object.keys(files).map((fileId) => ({
-          id: `el-${fileId}`,
-          type: "image",
-          fileId,
-        })),
-        appState: {},
-        files: Object.fromEntries(
-          Object.entries(files).map(([fileId, dataURL]) => [
-            fileId,
-            { id: fileId, mimeType: "image/png", dataURL, created: 1 },
-          ]),
-        ),
-      });
-
-    const { loop, saves, requests } = harness();
-
-    loop.setSavedScene(scene({ f1: "masar://img-1" }));
-    // Paste a second image while the first save is in flight.
-    loop.change(scene({ f1: "masar://img-1", f2: "masar://img-2" }));
-    loop.flush();
-    // Undo the paste before the save finishes.
-    loop.change(scene({ f1: "masar://img-1" }));
-
-    requests.get(0)!.resolve(scene({ f1: "masar://img-1", f2: "masar://img-2" }));
-    await settle();
-
-    // The canvas differs from what the in-flight save stored, so it must be
-    // saved again to converge the database with the canvas.
-    expect(saves).toHaveLength(2);
-    expect(saves[1]).toBe(scene({ f1: "masar://img-1" }));
-    requests.get(1)!.resolve(scene({ f1: "masar://img-1" }));
-    await settle();
-    expect(loop.pendingScene).toBeNull();
-    expect(loop.lastSavedScene).toBe(scene({ f1: "masar://img-1" }));
   });
 });

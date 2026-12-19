@@ -422,11 +422,6 @@ export async function requireFolder(
   return row;
 }
 
-/**
- * Archiving a project makes its contents read-only. Mutations to a board,
- * column, task, label or whiteboard first resolve the owning project and call
- * this; a 409 is returned so the UI can explain why the edit was blocked.
- */
 export function assertProjectWritable(project: ProjectRow): void {
   if (project.archived) {
     throw new ApiError(
@@ -436,7 +431,6 @@ export function assertProjectWritable(project: ProjectRow): void {
   }
 }
 
-/** Reject content mutations when the board's project is archived. */
 export async function assertBoardWritable(
   database: AppDatabase,
   boardId: string,
@@ -687,17 +681,6 @@ export async function nextColumnPosition(
   return (row?.value ?? -1) + 1;
 }
 
-export async function nextBoardPosition(
-  database: AppDatabase,
-  ownerId: string,
-): Promise<number> {
-  const [row] = await database
-    .select({ value: sql<number>`coalesce(max(${boards.position}), -1)` })
-    .from(boards)
-    .where(eq(boards.ownerId, ownerId));
-  return (row?.value ?? -1) + 1;
-}
-
 export async function nextProjectPosition(
   database: AppDatabase,
   ownerId: string,
@@ -709,10 +692,6 @@ export async function nextProjectPosition(
   return (row?.value ?? -1) + 1;
 }
 
-/**
- * Position of the next board within a specific project container: the project
- * root when folderId is null, otherwise that folder's direct spaces.
- */
 export async function nextBoardPositionInProject(
   database: AppDatabase,
   projectId: string,
@@ -730,7 +709,6 @@ export async function nextBoardPositionInProject(
   return (row?.value ?? -1) + 1;
 }
 
-/** Position of the next sibling folder under a project root or parent folder. */
 export async function nextFolderPosition(
   database: AppDatabase,
   projectId: string,

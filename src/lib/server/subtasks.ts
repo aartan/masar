@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { and, asc, eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
 import { subtasks } from "@/db/schema";
@@ -93,22 +93,4 @@ export async function listSubtasks(
     .where(eq(subtasks.taskId, taskId))
     .orderBy(asc(subtasks.position));
   return rows.map(serializeSubtask);
-}
-
-export async function countSubtasks(
-  taskId: string,
-  ownerId: string,
-  database: AppDatabase = getDb(),
-): Promise<{ total: number; done: number }> {
-  await requireTask(database, taskId, ownerId);
-  const [row] = await database
-    .select({
-      total: sql<number>`count(*)`.mapWith(Number),
-      done: sql<number>`sum(case when ${subtasks.completed} = 1 then 1 else 0 end)`.mapWith(
-        Number,
-      ),
-    })
-    .from(subtasks)
-    .where(and(eq(subtasks.taskId, taskId)));
-  return { total: row?.total ?? 0, done: row?.done ?? 0 };
 }

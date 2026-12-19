@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { asc, desc, inArray } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
-import { boards, columns, notes, tasks, whiteboards } from "@/db/schema";
+import { columns, notes, whiteboards } from "@/db/schema";
 import {
   TASK_COMPLEXITIES,
   TASK_COMPLEXITY_META,
@@ -263,52 +263,4 @@ export async function getDashboardData(
     upcoming,
     recent,
   };
-}
-
-export async function getBoardUpcomingCounts(
-  ownerId: string,
-  database: AppDatabase = getDb(),
-): Promise<Map<string, number>> {
-  const today = todayIso();
-  const weekAhead = addDaysIso(today, 7);
-  const rows = await database
-    .select({ boardId: tasks.boardId, id: tasks.id })
-    .from(tasks)
-    .innerJoin(columns, eq(tasks.columnId, columns.id))
-    .innerJoin(boards, eq(tasks.boardId, boards.id))
-    .where(
-      and(
-        eq(boards.ownerId, ownerId),
-        eq(columns.isDone, false),
-        gte(tasks.dueDate, today),
-        lte(tasks.dueDate, weekAhead),
-      ),
-    );
-  const map = new Map<string, number>();
-  for (const row of rows) {
-    map.set(row.boardId, (map.get(row.boardId) ?? 0) + 1);
-  }
-  return map;
-}
-
-export async function getRecentTasks(
-  ownerId: string,
-  limit = 5,
-  database: AppDatabase = getDb(),
-) {
-  const rows = await database
-    .select()
-    .from(tasks)
-    .where(
-      inArray(
-        tasks.boardId,
-        database
-          .select({ id: boards.id })
-          .from(boards)
-          .where(eq(boards.ownerId, ownerId)),
-      ),
-    )
-    .orderBy(desc(tasks.updatedAt))
-    .limit(limit);
-  return rows;
 }

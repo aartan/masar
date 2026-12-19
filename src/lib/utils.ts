@@ -12,7 +12,3 @@ export function initials(name: string | null): string {
   const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
   return `${first}${last}`.toUpperCase() || "?";
 }
-
-export function truncate(value: string, length = 80): string {
-  return value.length > length ? `${value.slice(0, length - 1)}…` : value;
-}

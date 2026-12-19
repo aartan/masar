@@ -18,6 +18,7 @@ export function NoteHeader({
   lastSavedAt,
   offline,
   outlineOpen,
+  hideOutline = false,
   onToggleOutline,
   onRetry,
   onOpenSettings,
@@ -28,6 +29,8 @@ export function NoteHeader({
   lastSavedAt: number | null;
   offline: boolean;
   outlineOpen: boolean;
+  /** Hide the outline toggle (markdown notes have no outline panel). */
+  hideOutline?: boolean;
   onToggleOutline: () => void;
   onRetry: () => void;
   onOpenSettings: () => void;
@@ -55,17 +58,19 @@ export function NoteHeader({
           offline={offline}
           lastSavedAt={lastSavedAt}
         />
-        <Button
-          variant="outline"
-          size="icon-sm"
-          aria-label={outlineOpen ? "Hide outline" : "Show outline"}
-          aria-pressed={outlineOpen}
-          data-selected={outlineOpen || undefined}
-          className={cn(outlineOpen && "bg-accent text-accent-foreground")}
-          onClick={onToggleOutline}
-        >
-          <ListTree className="size-3.5" />
-        </Button>
+        {!hideOutline && (
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label={outlineOpen ? "Hide outline" : "Show outline"}
+            aria-pressed={outlineOpen}
+            data-selected={outlineOpen || undefined}
+            className={cn(outlineOpen && "bg-accent text-accent-foreground")}
+            onClick={onToggleOutline}
+          >
+            <ListTree className="size-3.5" />
+          </Button>
+        )}
         {!readOnly && (
           <Button
             variant="outline"

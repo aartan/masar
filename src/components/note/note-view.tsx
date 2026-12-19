@@ -17,6 +17,10 @@ import { ImageUploadDock } from "@/components/shared/image-upload-dock";
 import { Button } from "@/components/ui/button";
 import { NoteEditorSession } from "@/components/note/note-editor-session";
 import { NoteHeader } from "@/components/note/note-header";
+import {
+  NoteMarkdownSurface,
+  type NoteMarkdownSurfaceHandle,
+} from "@/components/note/note-markdown-surface";
 import { api, errorMessage } from "@/lib/client-api";
 import { IMAGE_ACCEPT } from "@/lib/image-file";
 import {
@@ -24,12 +28,18 @@ import {
   NOTE_SYNTAX_HIGHLIGHTING,
   normalizeNoteCodeLanguages,
 } from "@/lib/note-code-block";
-import { parseNoteDocument } from "@/lib/note-document";
+import { parseNoteDocument, type NoteBlockRecord } from "@/lib/note-document";
 import {
   hasFileDrag,
   insertDroppedNoteImages,
   isNoteEditorTarget,
 } from "@/lib/note-image-drop";
+import {
+  noteBlocksToMarkdown,
+  noteMarkdownImageLine,
+  noteMarkdownLossLabels,
+  parseNoteMarkdownSafe,
+} from "@/lib/note-markdown";
 import {
   registerEmbeddedNoteImages,
   retryEmbeddedNoteImages,
@@ -37,12 +47,12 @@ import {
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useNoteAutosave } from "@/lib/use-note-autosave";
 import { useNoteDocument } from "@/lib/use-note-document";
-import { useNoteImages } from "@/lib/use-note-images";
+import { useNoteImages, uploadNoteImage } from "@/lib/use-note-images";
 import { useNoteSync } from "@/lib/use-note-sync";
 import { useNoteWidth } from "@/lib/use-note-width";
 import { useOnline } from "@/lib/use-online";
 import type { ImageUploadItem } from "@/lib/use-image-uploads";
-import type { BoardSummary } from "@/lib/types";
+import type { BoardSummary, NoteFormat } from "@/lib/types";
 
 export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
   const navigate = useNavigate();
@@ -61,8 +71,31 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
   const [editor, setEditor] = React.useState<BlockNoteEditor | null>(null);
   const editorRef = React.useRef<BlockNoteEditor | null>(null);
   const pageRef = React.useRef<HTMLDivElement | null>(null);
-  /** True while the loaded document started empty (brand-new note). */
+  /** True while the loaded content started empty (brand-new note). */
   const [noteIsEmpty, setNoteIsEmpty] = React.useState(false);
+
+  /** The note's authoring format, adopted from the loaded content. */
+  const [format, setFormat] = React.useState<NoteFormat>("rich");
+  /** The raw markdown source while the note is in markdown mode. */
+  const [markdownSource, setMarkdownSource] = React.useState("");
+  const markdownSurfaceRef = React.useRef<NoteMarkdownSurfaceHandle | null>(null);
+  /** Files behind markdown upload dock items, kept for retries. */
+  const markdownUploadFilesRef = React.useRef(new Map<string, File>());
+  const markdownUploadSequenceRef = React.useRef(0);
+  /** The board the markdown image upload was requested for. */
+  const boardIdRef = React.useRef(board.id);
+  boardIdRef.current = board.id;
+  /** A rich document to mount the editor from instead of the persisted one. */
+  const richOverrideRef = React.useRef<{
+    document: string;
+    updatedAt: string | null;
+  } | null>(null);
+  /** The document adoption has run for the currently loaded board. */
+  const documentAdoptedRef = React.useRef(false);
+  /** The export prepared for a pending rich -> markdown switch. */
+  const markdownSwitchRef = React.useRef<string | null>(null);
+  const [markdownLosses, setMarkdownLosses] = React.useState<string[]>([]);
+  const [markdownConfirmOpen, setMarkdownConfirmOpen] = React.useState(false);
 
   React.useEffect(() => {
     setBoard(initialBoard);
@@ -73,7 +106,30 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
   const { uploadFile, uploads } = useNoteImages(board.id, editorRef, {
     imageStorageAvailable: imageStorage,
   });
-  useNoteSync({ boardId: board.id, editor, autosave });
+
+  const applyRemoteMarkdown = React.useCallback((source: string) => {
+    editorRef.current = null;
+    setEditor(null);
+    setOutlineOpen(false);
+    setMarkdownSource(source);
+    setNoteIsEmpty(source === "");
+    setFormat("markdown");
+  }, []);
+
+  const applyRemoteRich = React.useCallback((document: string) => {
+    richOverrideRef.current = { document, updatedAt: null };
+    setMarkdownSource("");
+    setFormat("rich");
+  }, []);
+
+  useNoteSync({
+    boardId: board.id,
+    format,
+    editor,
+    autosave,
+    onApplyMarkdown: applyRemoteMarkdown,
+    onApplyRemoteRich: applyRemoteRich,
+  });
 
   /** Embedded images already registered as local-only dock items. */
   const embeddedRegisteredRef = React.useRef(new Set<string>());
@@ -120,9 +176,46 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     setEditor(null);
     setOutlineOpen(false);
     setNoteIsEmpty(false);
+    setFormat("rich");
+    setMarkdownSource("");
+    richOverrideRef.current = null;
+    documentAdoptedRef.current = false;
+    markdownSwitchRef.current = null;
+    setMarkdownConfirmOpen(false);
     embeddedRegisteredRef.current.clear();
     embeddedRegistrationRef.current = false;
   }, [board.id]);
+
+  /**
+   * Adopt the loaded content once per board: markdown notes hand their raw
+   * source to the surface (and continue any interrupted save), rich notes
+   * wait for the editor creation effect below.
+   */
+  React.useEffect(() => {
+    if (document.state.status !== "ready") return;
+    if (document.state.boardId !== board.id) return;
+    if (documentAdoptedRef.current) return;
+    documentAdoptedRef.current = true;
+
+    if (document.state.format === "markdown") {
+      const source =
+        document.state.adoptedPending?.content ?? document.state.markdown ?? "";
+      setMarkdownSource(source);
+      setNoteIsEmpty(source === "");
+      setFormat("markdown");
+      autosave.setSavedMarkdown(source, document.state.updatedAt);
+      if (document.state.adoptedPending) {
+        autosave.adoptAndFlush(
+          "markdown",
+          document.state.adoptedPending.content,
+        );
+      } else {
+        autosave.markSaved();
+      }
+    } else {
+      setFormat("rich");
+    }
+  }, [autosave, board.id, document.state]);
 
   /**
    * Surface images that were persisted as embedded data URLs. In a premium
@@ -136,8 +229,85 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     registerEmbeddedNoteImages(editor, uploads, embeddedRegisteredRef.current);
   }, [editor, imageStorage, readOnly, uploads]);
 
+  /**
+   * Upload an image picked from the markdown surface and insert its markdown
+   * reference at the caret once it is stored. Reuses the exact rich-mode
+   * upload path (R2 in premium, embedded data URLs in the free workspace)
+   * and the shared progress dock; the inserted reference saves through the
+   * normal autosave flow like any other edit.
+   */
+  const insertMarkdownImage = React.useCallback(
+    async (file: File, existingId?: string) => {
+      const targetBoardId = boardIdRef.current;
+      const id =
+        existingId ??
+        `markdown-${Date.now()}-${++markdownUploadSequenceRef.current}`;
+      markdownUploadFilesRef.current.set(id, file);
+      if (existingId === undefined) {
+        uploads.start({ id, name: file.name || "Image" });
+      }
+      uploads.update(id, { phase: "uploading", progress: null });
+      let storedInCloud = false;
+      try {
+        const url = await uploadNoteImage(targetBoardId, file, {
+          imageStorageAvailable: imageStorage,
+          onStoredInCloud: (stored) => {
+            storedInCloud = stored;
+          },
+          onProgress: (progress) => {
+            if (progress.phase === "uploading") {
+              uploads.update(id, {
+                phase: "uploading",
+                progress: progress.fraction,
+              });
+            } else if (progress.phase === "processing") {
+              uploads.update(id, { phase: "processing", progress: null });
+            } else {
+              uploads.update(id, { phase: "saving", progress: null });
+            }
+          },
+        });
+
+        markdownUploadFilesRef.current.delete(id);
+        if (storedInCloud) {
+          uploads.finish(id, "done", { autoDismissMs: 3_000 });
+        } else {
+          uploads.finish(id, "local", {
+            message: imageStorage
+              ? "Cloud upload failed. Stored on this device."
+              : "Stored on this device",
+            retryable: imageStorage,
+            autoDismissMs: imageStorage ? undefined : 4_000,
+          });
+        }
+
+        // Insert only when the note that requested the upload is still open.
+        if (boardIdRef.current === targetBoardId) {
+          markdownSurfaceRef.current?.insertTextAtCaret(
+            noteMarkdownImageLine(file.name, url),
+          );
+        }
+      } catch (error) {
+        uploads.finish(id, "failed", {
+          message: errorMessage(error),
+          retryable: Boolean(imageStorage),
+        });
+        // The file stays registered so the dock can retry the upload.
+      }
+    },
+    [imageStorage, uploads],
+  );
+
   const handleUploadRetry = React.useCallback(
     (item: ImageUploadItem) => {
+      // Markdown uploads keep their file for the retry and re-run the same
+      // upload-and-insert flow against the remembered dock item.
+      const markdownFile = markdownUploadFilesRef.current.get(item.id);
+      if (markdownFile) {
+        void insertMarkdownImage(markdownFile, item.id);
+        return;
+      }
+
       const instance = editorRef.current;
       if (!instance || !imageStorage) return;
       if (item.phase !== "local" && item.phase !== "failed") return;
@@ -151,7 +321,7 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
         });
       });
     },
-    [board.id, imageStorage, uploads],
+    [board.id, imageStorage, uploads, insertMarkdownImage],
   );
 
   /**
@@ -212,20 +382,26 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     return () => window.removeEventListener("keydown", handleSaveShortcut);
   }, [getSaveLoop, readOnly]);
 
-  // Create the editor once the document for the current board is ready.
+  // Create the rich editor once the content for the current board is ready.
   const { setSavedDocument, adoptAndFlush, markSaved } = autosave;
   React.useEffect(() => {
+    if (format !== "rich") return;
     if (document.state.status !== "ready") return;
     if (document.state.boardId !== board.id) return;
+    if (document.state.format !== "rich" && !richOverrideRef.current) return;
     if (editorRef.current) return;
 
+    const override = richOverrideRef.current;
+    richOverrideRef.current = null;
+
     autosave.setSavedDocument(
-      document.state.persistedDocument,
-      document.state.updatedAt,
+      override?.document ?? document.state.persistedDocument,
+      override === null ? document.state.updatedAt : null,
     );
 
+    const initialSource = override?.document ?? document.state.hydratedDocument;
     const initialBlocks = normalizeNoteCodeLanguages(
-      parseNoteDocument(document.state.hydratedDocument) ?? [],
+      parseNoteDocument(initialSource) ?? [],
     ) as unknown as PartialBlock[];
     const empty = initialBlocks.length === 0;
     const instance = BlockNoteEditor.create({
@@ -250,10 +426,15 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     editorRef.current = instance;
     setEditor(instance);
     setNoteIsEmpty(empty);
+    if (override !== null) {
+      // A format switch already persisted this document through the loop.
+      markSaved();
+      return;
+    }
     // Continue the interrupted save so the pending document reaches the
     // database. A clean load is already fully persisted: confirm it.
     if (document.state.adoptedPending) {
-      adoptAndFlush(document.state.adoptedPending);
+      adoptAndFlush("rich", document.state.adoptedPending.content);
     } else {
       markSaved();
     }
@@ -261,6 +442,7 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     autosave,
     board.id,
     document.state,
+    format,
     setSavedDocument,
     adoptAndFlush,
     markSaved,
@@ -292,6 +474,77 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     });
     return () => observer.disconnect();
   }, []);
+
+  /**
+   * Switch the note to markdown mode. The current blocks are exported to a
+   * markdown source and the format switch is persisted immediately; the rich
+   * document in storage is left untouched. A confirm dialog warns first when
+   * the note uses formatting markdown cannot keep.
+   */
+  const switchToMarkdown = React.useCallback(
+    (source: string) => {
+      autosave.switchFormat("markdown", source);
+      editorRef.current = null;
+      setEditor(null);
+      setOutlineOpen(false);
+      setMarkdownSource(source);
+      setNoteIsEmpty(source === "");
+      setFormat("markdown");
+    },
+    [autosave],
+  );
+
+  const requestSwitchToMarkdown = React.useCallback(() => {
+    const instance = editorRef.current;
+    if (!instance || readOnly) return;
+    const blocks = instance.document as unknown as NoteBlockRecord[];
+    const source = noteBlocksToMarkdown(blocks);
+    const losses = noteMarkdownLossLabels(blocks);
+    markdownSwitchRef.current = source;
+    if (losses.length > 0) {
+      setMarkdownLosses(losses);
+      setMarkdownConfirmOpen(true);
+      return;
+    }
+    switchToMarkdown(source);
+  }, [readOnly, switchToMarkdown]);
+
+  const confirmSwitchToMarkdown = React.useCallback(() => {
+    const source = markdownSwitchRef.current;
+    markdownSwitchRef.current = null;
+    setMarkdownConfirmOpen(false);
+    if (source !== null) switchToMarkdown(source);
+  }, [switchToMarkdown]);
+
+  /**
+   * Switch the note back to rich text. The markdown source is parsed into
+   * blocks and persisted as the rich document. When parsing fails the switch
+   * is refused and the source stays intact — never an empty note.
+   */
+  const switchToRichText = React.useCallback(() => {
+    const blocks = parseNoteMarkdownSafe(markdownSource);
+    if (blocks === null) {
+      toast.error("Could not switch back to rich text", {
+        description:
+          "The Markdown source could not be read. It was left unchanged.",
+      });
+      return;
+    }
+    const imported = JSON.stringify(blocks);
+    richOverrideRef.current = { document: imported, updatedAt: null };
+    autosave.switchFormat("rich", imported);
+    setMarkdownSource("");
+    setNoteIsEmpty(blocks.length === 0);
+    setFormat("rich");
+  }, [autosave, markdownSource]);
+
+  const handleMarkdownChange = React.useCallback(
+    (source: string) => {
+      setMarkdownSource(source);
+      autosave.handleMarkdownChange(source);
+    },
+    [autosave],
+  );
 
   async function deleteBoard() {
     try {
@@ -346,12 +599,25 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
           lastSavedAt={autosave.lastSavedAt}
           offline={!online}
           outlineOpen={outlineOpen}
+          hideOutline={format === "markdown"}
           onToggleOutline={() => setOutlineOpen((open) => !open)}
           onRetry={autosave.retry}
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        {editor === null ? (
+        {format === "markdown" ? (
+          <NoteMarkdownSurface
+            ref={markdownSurfaceRef}
+            source={markdownSource}
+            readOnly={readOnly}
+            noteWidth={noteWidth}
+            onNoteWidthChange={setNoteWidth}
+            onChange={handleMarkdownChange}
+            onSwitchToRich={switchToRichText}
+            onInsertImage={readOnly ? undefined : (file) => void insertMarkdownImage(file)}
+            autoFocusEmpty={noteIsEmpty}
+          />
+        ) : editor === null ? (
           <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
             {showLoading ? (
               <div
@@ -378,10 +644,35 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
             outlineOpen={outlineOpen}
             onOutlineClose={() => setOutlineOpen(false)}
             handleEditorChange={autosave.handleEditorChange}
+            onSwitchToMarkdown={requestSwitchToMarkdown}
           />
         )}
         <ImageUploadDock uploads={uploads} onRetry={handleUploadRetry} />
       </PageSurface>
+      <ConfirmDialog
+        open={markdownConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open) markdownSwitchRef.current = null;
+          setMarkdownConfirmOpen(open);
+        }}
+        title="Switch to Markdown?"
+        description={
+          <>
+            Markdown can't keep every kind of formatting. In this note, the
+            following will be simplified:
+            <ul className="mt-2 list-inside list-disc">
+              {markdownLosses.map((loss) => (
+                <li key={loss}>{loss}</li>
+              ))}
+            </ul>
+            Your rich text version is kept stored; the simplified version is
+            used only while the note is in Markdown mode.
+          </>
+        }
+        confirmLabel="Switch to Markdown"
+        destructive={false}
+        onConfirm={confirmSwitchToMarkdown}
+      />
       <BoardSettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}

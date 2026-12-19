@@ -15,7 +15,7 @@ import { createColumn, deleteColumn, reorderColumns, updateColumn } from "@/lib/
 import { createLabel, deleteLabel, updateLabel } from "@/lib/server/labels";
 import { createTask, reorderTasks } from "@/lib/server/tasks";
 import { getWhiteboardScene, saveWhiteboardScene } from "@/lib/server/whiteboards";
-import { getNoteDocument, saveNoteDocument } from "@/lib/server/notes";
+import { getNoteDocument, saveNoteContent } from "@/lib/server/notes";
 import {
   boardCreateSchema,
   boardUpdateSchema,
@@ -210,9 +210,13 @@ boardRoutes.put("/boards/:boardId/document", async (c) => {
     const user = await requireApiUser();
     const input = await parseJsonBody(c.req.raw, noteDocumentSchema);
     return jsonOk({
-      document: await saveNoteDocument(
+      document: await saveNoteContent(
         c.req.param("boardId"),
-        input.document,
+        {
+          format: input.format ?? "rich",
+          document: input.document ?? null,
+          markdown: input.markdown ?? null,
+        },
         user.id,
       ),
     });

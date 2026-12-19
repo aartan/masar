@@ -2,7 +2,10 @@ import { eq, notInArray } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
 import { notes, taskImages, tasks, whiteboards } from "@/db/schema";
-import { collectNoteImageIds } from "@/lib/note-document";
+import {
+  collectNoteImageIds,
+  collectNoteMarkdownImageIds,
+} from "@/lib/note-document";
 import { taskImageUrlId } from "@/lib/task-image";
 import { sceneImageIds } from "./images";
 
@@ -27,7 +30,7 @@ export async function imageIdsReferencedElsewhere(
   try {
     const exclusions = [...excludeBoardIds];
     const noteQuery = database
-      .select({ document: notes.document })
+      .select({ document: notes.document, markdown: notes.markdown })
       .from(notes);
     const sceneQuery = database
       .select({ scene: whiteboards.scene })
@@ -51,6 +54,9 @@ export async function imageIdsReferencedElsewhere(
 
     for (const row of noteRows) {
       for (const imageId of collectNoteImageIds(row.document)) {
+        if (wanted.has(imageId)) referenced.add(imageId);
+      }
+      for (const imageId of collectNoteMarkdownImageIds(row.markdown)) {
         if (wanted.has(imageId)) referenced.add(imageId);
       }
     }

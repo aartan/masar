@@ -14,7 +14,10 @@ import {
 } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import { DEFAULT_COLUMNS, type BoardType } from "@/lib/constants";
-import { collectNoteImageIds } from "@/lib/note-document";
+import {
+  collectNoteImageIds,
+  collectNoteMarkdownImageIds,
+} from "@/lib/note-document";
 import type { BoardDetail, BoardSummary } from "@/lib/types";
 import type {
   BoardCreateInput,
@@ -374,7 +377,7 @@ export async function deleteBoard(
       .where(eq(whiteboards.boardId, boardId))
       .limit(1),
     database
-      .select({ document: notes.document })
+      .select({ document: notes.document, markdown: notes.markdown })
       .from(notes)
       .where(eq(notes.boardId, boardId))
       .limit(1),
@@ -385,6 +388,9 @@ export async function deleteBoard(
     .where(eq(imagesTable.boardId, boardId));
   const imageIds = sceneImageIds(sceneRow?.scene);
   for (const id of collectNoteImageIds(noteRow?.document)) imageIds.add(id);
+  for (const id of collectNoteMarkdownImageIds(noteRow?.markdown)) {
+    imageIds.add(id);
+  }
   for (const row of stored) imageIds.add(row.id);
   for (const id of await taskImageIdsForBoards(database, [boardId])) {
     imageIds.add(id);

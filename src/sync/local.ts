@@ -322,7 +322,8 @@ async function bootstrapChanges(tx: Transaction): Promise<void> {
      from whiteboards`,
     `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
      select 'note', board_id, 0,
-       json_object('id', board_id, 'board_id', board_id, 'document', document, 'updated_at', updated_at),
+       json_object('id', board_id, 'board_id', board_id, 'document', document,
+                   'format', format, 'markdown', markdown, 'updated_at', updated_at),
        coalesce(updated_at, unixepoch() * 1000)
      from notes`,
     `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
@@ -1209,7 +1210,8 @@ async function queueCurrentEntity(
       from whiteboards where board_id = ?`,
     note: `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
       select 'note', board_id, 0,
-        json_object('id', board_id, 'board_id', board_id, 'document', document, 'updated_at', updated_at),
+        json_object('id', board_id, 'board_id', board_id, 'document', document,
+                    'format', format, 'markdown', markdown, 'updated_at', updated_at),
         coalesce(updated_at, unixepoch() * 1000)
       from notes where board_id = ?`,
     task_image: `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
@@ -1618,13 +1620,16 @@ async function applyUpsert(
       const boardId = asString(data.board_id, change.entityId);
       if (!(await exists(tx, "boards", boardId))) return "Parent board no longer exists";
       await tx.execute({
-        sql: `insert into notes (board_id, document, updated_at)
-              values (?, ?, ?)
+        sql: `insert into notes (board_id, document, format, markdown, updated_at)
+              values (?, ?, ?, ?, ?)
               on conflict(board_id) do update set
-                document = excluded.document, updated_at = excluded.updated_at`,
+                document = excluded.document, format = excluded.format,
+                markdown = excluded.markdown, updated_at = excluded.updated_at`,
         args: [
           boardId,
           asString(data.document, "[]"),
+          asString(data.format, "rich") === "markdown" ? "markdown" : "rich",
+          asNullableString(data.markdown),
           toMs(data.updated_at, now),
         ],
       });

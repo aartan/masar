@@ -137,13 +137,24 @@ export interface WhiteboardScene {
   updatedAt: string;
 }
 
-/** Serialized BlockNote document payload for a note board. */
+/** Serialized note payload for a note board. */
 export interface NoteDocument {
   boardId: string;
   /** Opaque BlockNote document JSON (an array of blocks). */
   document: string;
+  /**
+   * The note's authoring format. 'rich' renders the BlockNote editor;
+   * 'markdown' edits the raw markdown source in {@link markdown} while the
+   * rich `document` stays stored untouched.
+   */
+  format: NoteFormat;
+  /** Raw markdown source when `format` is 'markdown'; null otherwise. */
+  markdown: string | null;
   updatedAt: string;
 }
+
+/** How a note is authored and stored. */
+export type NoteFormat = "rich" | "markdown";
 
 export interface ActivityItem {
   id: string;

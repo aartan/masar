@@ -113,6 +113,26 @@ export function collectNoteImageIds(
   return [...state.imageIds];
 }
 
+/**
+ * Image ids referenced by a raw markdown source (`![…](/api/images/<id>)`).
+ * Markdown notes keep their images inline in the source instead of blocks, so
+ * cache pruning and R2 cleanup must consult this alongside
+ * {@link collectNoteImageIds}.
+ */
+export function collectNoteMarkdownImageIds(
+  markdown: string | null | undefined,
+): string[] {
+  if (!markdown) return [];
+  const ids = new Set<string>();
+  const imagePattern = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = imagePattern.exec(markdown)) !== null) {
+    const id = noteImageUrlId(match[1]);
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}
+
 /** The local-cache serving URL for a note image of a board. */
 export function noteImageCacheUrl(boardId: string, imageId: string): string {
   return `/api/boards/${boardId}/images/${encodeURIComponent(imageId)}/cache`;

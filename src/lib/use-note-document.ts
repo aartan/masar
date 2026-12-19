@@ -9,47 +9,56 @@ import {
 import {
   forgetPendingDocument,
   takePendingDocument,
+  type PendingNoteContent,
 } from "@/lib/note-pending-document";
-import type { NoteDocument } from "@/lib/types";
+import type { NoteDocument, NoteFormat } from "@/lib/types";
 
 /**
- * Loads a note's persisted document for the editor.
+ * Loads a note's persisted content for the editor, in either format.
  *
  * The loader prefers unsaved work from a previous mount (the user navigated
- * away while a save was still in flight, so the persisted document can lag
- * behind the editor). Malformed persisted documents are never handed to the
- * editor: an editor initialised from them would save an empty note over the
- * damaged content, silently destroying whatever could still be recovered.
+ * away while a save was still in flight, so the persisted content can lag
+ * behind the editor). A pending markdown source is always adoptable — raw
+ * markdown is text, never malformed — while pending rich documents must
+ * parse as a block array. Malformed persisted rich documents are never
+ * handed to the editor: an editor initialised from them would save an empty
+ * note over the damaged content, silently destroying whatever could still be
+ * recovered. Notes in markdown mode keep their raw source as the source of
+ * truth, so a damaged rich document never blocks them.
  */
 
 export type NoteDocumentState =
   | { status: "loading" }
   | {
       status: "ready";
-      /** The board this document was loaded for (guards stale loads). */
+      /** The board this content was loaded for (guards stale loads). */
       boardId: string;
+      /** The note's authoring format. */
+      format: NoteFormat;
       /**
-       * The document as the editor should render it: image URLs resolved to
-       * the local cache where a cached copy exists.
+       * The rich document as the editor should render it: image URLs
+       * resolved to the local cache where a cached copy exists.
        */
       hydratedDocument: string;
-      /** The persisted document as stored (canonical image URLs). */
+      /** The stored markdown source, when the note is in markdown mode. */
+      markdown: string | null;
+      /** The persisted rich document as stored (canonical image URLs). */
       persistedDocument: string;
       /** The persisted row's `updatedAt`, when the API reported one. */
       updatedAt: string | null;
       /**
-       * The raw unsaved document adopted from a previous mount, when one
-       * existed and differed from the persisted document. The caller queues
+       * The raw unsaved content adopted from a previous mount, when one
+       * existed and differed from the persisted content. The caller queues
        * it for saving so the interrupted save reaches the database.
        */
-      adoptedPending: string | null;
+      adoptedPending: PendingNoteContent | null;
     }
   | { status: "malformed"; raw: string }
   | { status: "error"; message: string };
 
 export interface NoteDocumentLoad {
   state: NoteDocumentState;
-  /** Reload the persisted document (also used for error retries). */
+  /** Reload the persisted content (also used for error retries). */
   retry(): void;
 }
 
@@ -63,7 +72,7 @@ export function useNoteDocument(boardId: string): NoteDocumentLoad {
   const [loadedBoardId, setLoadedBoardId] = React.useState(boardId);
 
   // Reset synchronously during render when the board changes so no render
-  // can observe a document that belongs to a different board.
+  // can observe a content that belongs to a different board.
   if (loadedBoardId !== boardId) {
     setLoadedBoardId(boardId);
     setState({ status: "loading" });
@@ -80,40 +89,75 @@ export function useNoteDocument(boardId: string): NoteDocumentLoad {
       .then(async (result) => {
         if (!active) return;
         const raw = result.document.document || EMPTY_DOCUMENT;
+        const markdown = result.document.markdown ?? null;
         const updatedAt = result.document.updatedAt ?? null;
 
-        // Prefer unsaved work from a previous mount. A pending document that
-        // itself cannot be parsed is discarded: it cannot have come from the
-        // editor in that state, and the persisted document is the safer base.
-        const pending = takePendingDocument(boardId, raw);
+        // Prefer unsaved work from a previous mount. A pending rich document
+        // that itself cannot be parsed is discarded: it cannot have come from
+        // the editor in that state, and the persisted document is the safer
+        // base. A pending markdown source is always adoptable.
+        const storedFormat: NoteFormat =
+          result.document.format === "markdown" ? "markdown" : "rich";
+        const persistedForPending =
+          storedFormat === "markdown" ? markdown ?? "" : raw;
+        const pending = takePendingDocument(boardId, persistedForPending);
         const usablePending =
           pending !== null &&
-          pending !== raw &&
-          parseNoteDocument(pending) !== null
+          (pending.format === "markdown" ||
+            parseNoteDocument(pending.content) !== null)
             ? pending
             : null;
         if (pending !== null && usablePending === null) {
-          // A pending document that cannot be parsed can never have come from
+          // A pending content that cannot be parsed can never have come from
           // the editor; drop it so it does not shadow future loads.
           forgetPendingDocument(boardId);
         }
 
-        if (usablePending === null && !isWellFormedNoteDocument(raw)) {
+        // An unsaved format switch is the newest content state: when the
+        // pending format differs from the persisted row (the switch save had
+        // not landed before the previous mount went away), the pending
+        // format wins.
+        const format: NoteFormat =
+          usablePending?.format ?? storedFormat;
+
+        // A damaged rich document only blocks rich notes: a markdown note's
+        // source is its own text and stays readable.
+        if (
+          format === "rich" &&
+          usablePending === null &&
+          !isWellFormedNoteDocument(raw)
+        ) {
           setState({ status: "malformed", raw });
           return;
         }
 
-        const source = usablePending ?? raw;
+        if (format === "markdown") {
+          if (!active) return;
+          setState({
+            status: "ready",
+            boardId,
+            format,
+            hydratedDocument: raw,
+            markdown: usablePending?.content ?? markdown,
+            persistedDocument: raw,
+            updatedAt,
+            adoptedPending: usablePending,
+          });
+          return;
+        }
+
         const hydrated = await hydrateNoteImages(
           boardId,
-          source,
+          usablePending?.content ?? raw,
           apiNoteImageCacheReader,
         );
         if (!active) return;
         setState({
           status: "ready",
           boardId,
+          format,
           hydratedDocument: hydrated.document,
+          markdown: null,
           persistedDocument: raw,
           updatedAt,
           adoptedPending: usablePending,

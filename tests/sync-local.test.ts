@@ -8,7 +8,7 @@ import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard, getBoardDetail } from "@/lib/server/boards";
 import { createFolder } from "@/lib/server/folders";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
-import { saveNoteDocument } from "@/lib/server/notes";
+import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
 import { addTaskImage } from "@/lib/server/task-images";
 import { createTask, reorderTasks } from "@/lib/server/tasks";
 import { updateBoard } from "@/lib/server/boards";
@@ -680,6 +680,32 @@ describe("local sync outbox", () => {
     );
     expect(noteChanges).toHaveLength(1);
     expect(String(noteChanges[0]?.data.document)).toContain('"id":"two"');
+    expect(String(noteChanges[0]?.data.format)).toBe("rich");
+    expect(noteChanges[0]?.data.markdown).toBeNull();
+  });
+
+  it("carries the markdown source and format in note snapshots", async () => {
+    await prepareSync("remote-user-a");
+    const board = await createBoard(
+      { name: "Markdown", type: "note" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+
+    await saveNoteContent(
+      board.id,
+      { format: "markdown", markdown: "# Hello" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+
+    const pending = await listPendingChanges(0, 500);
+    const noteChanges = pending.filter(
+      (change) => change.entityType === "note",
+    );
+    expect(noteChanges).toHaveLength(1);
+    expect(String(noteChanges[0]?.data.format)).toBe("markdown");
+    expect(String(noteChanges[0]?.data.markdown)).toBe("# Hello");
   });
 
   it("does not queue a board change when a note document is saved", async () => {
@@ -705,7 +731,6 @@ describe("local sync outbox", () => {
   it("applies note entities and records their revisions", async () => {
     await prepareSync("remote-user-a");
     const now = Date.now();
-
     const result = await applyRemoteChanges(4, [
       {
         entityType: "board",
@@ -762,6 +787,56 @@ describe("local sync outbox", () => {
     );
     expect(byType.get("board")).toBe(3);
     expect(byType.get("note")).toBe(4);
+  });
+
+  it("applies note entities with a markdown format", async () => {
+    await prepareSync("remote-user-a");
+    const now = Date.now();
+    const result = await applyRemoteChanges(2, [
+      {
+        entityType: "board",
+        entityId: "remote-md-board",
+        deleted: false,
+        data: {
+          id: "remote-md-board",
+          project_id: null,
+          type: "note",
+          name: "Remote markdown",
+          description: null,
+          position: 0,
+          created_at: now,
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 5,
+      },
+      {
+        entityType: "note",
+        entityId: "remote-md-board",
+        deleted: false,
+        data: {
+          id: "remote-md-board",
+          board_id: "remote-md-board",
+          document: "[]",
+          format: "markdown",
+          markdown: "# Synced",
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 6,
+      },
+    ]);
+
+    expect(result.applied).toBe(2);
+    expect(result.skipped).toEqual([]);
+
+    const row = await getClient().execute({
+      sql: "select document, format, markdown from notes where board_id = ?",
+      args: ["remote-md-board"],
+    });
+    expect(String(row.rows[0]?.format)).toBe("markdown");
+    expect(String(row.rows[0]?.markdown)).toBe("# Synced");
+    expect(String(row.rows[0]?.document)).toBe("[]");
   });
 
   it("applies a note tombstone and deletes the document row", async () => {

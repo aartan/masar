@@ -51,6 +51,7 @@ import {
 import {
   getNoteDocument,
   MAX_NOTE_BYTES,
+  saveNoteContent,
   saveNoteDocument,
 } from "@/lib/server/notes";
 import {
@@ -520,6 +521,104 @@ describe("notes", () => {
 
     const reloaded = await getNoteDocument(board.id, owner.id, test.db);
     expect(reloaded.document).toBe(payload);
+    expect(reloaded.format).toBe("rich");
+    expect(reloaded.markdown).toBeNull();
+  });
+
+  it("stores a markdown source without touching the rich document", async () => {
+    const { board } = await makeNote("Markdown note");
+    const rich = JSON.stringify([
+      { id: "block-1", type: "paragraph", content: "Hello notes" },
+    ]);
+    await saveNoteDocument(board.id, rich, owner.id, test.db);
+
+    const source = "# Title\n\nSome **bold** text.\n";
+    const saved = await saveNoteContent(
+      board.id,
+      { format: "markdown", markdown: source },
+      owner.id,
+      test.db,
+    );
+    expect(saved.format).toBe("markdown");
+    expect(saved.markdown).toBe(source);
+
+    // The rich document is left byte-for-byte untouched.
+    const reloaded = await getNoteDocument(board.id, owner.id, test.db);
+    expect(reloaded.format).toBe("markdown");
+    expect(reloaded.markdown).toBe(source);
+    expect(reloaded.document).toBe(rich);
+
+    // Markdown edits update the source column only.
+    const edited = "# Title\n\nEdited.\n";
+    await saveNoteContent(
+      board.id,
+      { format: "markdown", markdown: edited },
+      owner.id,
+      test.db,
+    );
+    const afterEdit = await getNoteDocument(board.id, owner.id, test.db);
+    expect(afterEdit.markdown).toBe(edited);
+    expect(afterEdit.document).toBe(rich);
+  });
+
+  it("switches a note back to rich text, dropping the markdown snapshot", async () => {
+    const { board } = await makeNote("Round trip");
+    await saveNoteContent(
+      board.id,
+      { format: "markdown", markdown: "# Title" },
+      owner.id,
+      test.db,
+    );
+
+    const imported = JSON.stringify([
+      { id: "block-9", type: "heading", props: { level: 1 } },
+    ]);
+    const saved = await saveNoteContent(
+      board.id,
+      { format: "rich", document: imported },
+      owner.id,
+      test.db,
+    );
+    expect(saved.format).toBe("rich");
+    expect(saved.document).toBe(imported);
+
+    const reloaded = await getNoteDocument(board.id, owner.id, test.db);
+    expect(reloaded.format).toBe("rich");
+    expect(reloaded.document).toBe(imported);
+    expect(reloaded.markdown).toBeNull();
+  });
+
+  it("rejects a markdown source over the size limit", async () => {
+    const { board } = await makeNote("Too big markdown");
+    const huge = "x".repeat(MAX_NOTE_BYTES + 1);
+    await expect(
+      saveNoteContent(
+        board.id,
+        { format: "markdown", markdown: huge },
+        owner.id,
+        test.db,
+      ),
+    ).rejects.toMatchObject({ status: 413 });
+  });
+
+  it("rejects a markdown save without a source", async () => {
+    const { board } = await makeNote("Missing source");
+    await expect(
+      saveNoteContent(board.id, { format: "markdown" }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("refuses to save markdown when the project is archived", async () => {
+    const { project, board } = await makeNote("Archive markdown");
+    await archiveProject(project.id, owner.id, test.db);
+    await expect(
+      saveNoteContent(
+        board.id,
+        { format: "markdown", markdown: "# nope" },
+        owner.id,
+        test.db,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
   });
 
   it("rejects a document over the size limit", async () => {

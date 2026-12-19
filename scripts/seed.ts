@@ -18,6 +18,7 @@ import {
   users,
 } from "../src/db/schema";
 import type { LabelColor, Priority } from "../src/lib/constants";
+import { addDaysIso, todayIso } from "../src/lib/dates";
 
 interface SeedSubtask {
   title: string;
@@ -320,9 +321,7 @@ const seedBoards: SeedBoard[] = [
 ];
 
 function isoDateFromNow(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
+  return addDaysIso(todayIso(), days);
 }
 
 function hoursAgo(hours: number): Date {

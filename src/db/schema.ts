@@ -583,6 +583,17 @@ export const syncConflicts = sqliteTable(
 );
 
 /**
+ * Local-only workspace bookkeeping as key/value pairs. This table is never
+ * read or written by sync (it has no sync triggers), and it holds small
+ * per-installation facts such as whether the sample project has been seeded.
+ */
+export const workspaceMeta = sqliteTable("workspace_meta", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  createdAt: createdAt(),
+});
+
+/**
  * Billing tables from the retired hosted application. They are retained in the
  * schema so existing SQLite files are untouched, but desktop code no longer
  * reads or writes them. Premium subscription state now lives only in the API.
@@ -697,3 +708,4 @@ export type SyncStateRow = typeof syncState.$inferSelect;
 export type SyncChangeRow = typeof syncChanges.$inferSelect;
 export type SyncEntityRevisionRow = typeof syncEntityRevisions.$inferSelect;
 export type SyncConflictRow = typeof syncConflicts.$inferSelect;
+export type WorkspaceMetaRow = typeof workspaceMeta.$inferSelect;

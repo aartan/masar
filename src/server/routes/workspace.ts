@@ -4,7 +4,6 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { handleRouteError, jsonOk } from "@/lib/api";
 import { requireApiUser } from "@/lib/server/auth";
-import { addDemoWorkspace } from "@/lib/server/demo";
 import { imageStorageEnabled } from "@/lib/server/images";
 import { getSyncState, listPendingChanges } from "@/sync/local";
 
@@ -48,15 +47,6 @@ workspaceRoutes.get("/me", async (_c) => {
         imageStorage,
       },
     });
-  } catch (error) {
-    return handleRouteError(error);
-  }
-});
-
-workspaceRoutes.post("/onboarding/demo", async (_c) => {
-  try {
-    const user = await requireApiUser();
-    return jsonOk({ board: await addDemoWorkspace(user.id) }, 201);
   } catch (error) {
     return handleRouteError(error);
   }

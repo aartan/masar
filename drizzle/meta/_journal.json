@@ -113,6 +113,13 @@
       "when": 1797688551744,
       "tag": "0015_dapper_dagger",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797700158734,
+      "tag": "0016_silly_rattler",
+      "breakpoints": true
     }
   ]
 }

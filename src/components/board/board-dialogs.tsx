@@ -239,7 +239,7 @@ function NewTaskForm({
                     type="button"
                     onClick={() => toggleLabel(label.id)}
                     className={cn(
-                      "rounded-full border p-0.5 transition-all",
+                      "inline-flex items-center rounded-full border p-0.5 transition-all",
                       selected
                         ? "border-primary/50 bg-primary/8"
                         : "border-transparent opacity-90 hover:opacity-100",

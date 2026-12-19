@@ -18,7 +18,6 @@ Work is organised as **Workspace → Projects → Folders → Spaces → Tasks**
 
 Spaces have a name, an optional description, and a distinct icon per type. Reorder projects, drag spaces and folders to reorder or nest them, and move spaces between folders or projects. Each project has its own overview with its folders, spaces, completion progress, upcoming tasks, and recent activity.
 
-
 ## Overview dashboard
 
 ![Masar overview dashboard](docs/assets/overview.png)

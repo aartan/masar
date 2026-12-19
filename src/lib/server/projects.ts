@@ -15,7 +15,10 @@ import {
   whiteboards,
 } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import { collectNoteImageIds } from "@/lib/note-document";
+import {
+  collectNoteImageIds,
+  collectNoteMarkdownImageIds,
+} from "@/lib/note-document";
 import type { ProjectDetail, ProjectSummary } from "@/lib/types";
 import type { ProjectCreateInput, ProjectUpdateInput } from "@/lib/validation";
 import {
@@ -271,7 +274,7 @@ export async function deleteProject(
         .from(whiteboards)
         .where(inArray(whiteboards.boardId, boardIds)),
       database
-        .select({ document: notes.document })
+        .select({ document: notes.document, markdown: notes.markdown })
         .from(notes)
         .where(inArray(notes.boardId, boardIds)),
     ]);
@@ -280,6 +283,9 @@ export async function deleteProject(
     }
     for (const document of documents) {
       for (const imageId of collectNoteImageIds(document.document)) {
+        imageIds.add(imageId);
+      }
+      for (const imageId of collectNoteMarkdownImageIds(document.markdown)) {
         imageIds.add(imageId);
       }
     }

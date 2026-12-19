@@ -113,7 +113,9 @@ export const whiteboardSceneSchema = z.object({
 });
 
 export const noteDocumentSchema = z.object({
-  document: z.string(),
+  format: z.enum(["rich", "markdown"]).optional(),
+  document: z.string().optional(),
+  markdown: z.string().max(2 * 1024 * 1024).nullish(),
 });
 
 /** Multipart fields accepted by the shared image upload route. */

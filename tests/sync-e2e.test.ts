@@ -16,6 +16,7 @@ import {
 } from "@/lib/server/boards";
 import { createTask, updateTask } from "@/lib/server/tasks";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
+import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
 import { keepLocalConflict, listSyncConflicts } from "@/sync/local";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
@@ -1230,6 +1231,132 @@ describe("cross-device premium sync lifecycle", () => {
           args: [boardId],
         });
         expect(String(result.rows[0]?.scene)).toBe(scene("local"));
+      });
+    } finally {
+      await mirrorA.close();
+      await mirrorB.close();
+    }
+  });
+
+  it("syncs markdown note sources across devices without modification", async () => {
+    const userId = "user-markdown";
+    const user = {
+      id: userId,
+      name: "Markdown",
+      email: "markdown@example.test",
+    };
+    const mirrorA = await createTestDatabase();
+    const mirrorB = await createTestDatabase();
+    await mirrorA.client.execute(LOCAL_USER_STUB);
+    await mirrorB.client.execute(LOCAL_USER_STUB);
+    const fakeClient = clientFor(user);
+
+    const withApi = async <T,>(
+      db: TestDatabase,
+      operation: (origin: string) => Promise<T>,
+    ): Promise<T> => {
+      await activateDatabase(db.url);
+      const api = await startLocalApi(userId);
+      try {
+        return await operation(api.url);
+      } finally {
+        api.close();
+      }
+    };
+    const engineFor = (origin: string) =>
+      new SyncEngine({
+        getClient: () => fakeClient as unknown as PremiumApiClient,
+        getLocalOrigin: () => origin,
+        isOnline: () => true,
+        log: () => undefined,
+        onStatus: () => undefined,
+        onUnauthorized: () => undefined,
+      });
+
+    const richDocument = JSON.stringify([
+      {
+        id: "block-1",
+        type: "heading",
+        props: { level: 1 },
+        content: [{ type: "text", text: "Title", styles: {} }],
+        children: [],
+      },
+    ]);
+    const sourceA =
+      "# Title\n\n**bold** and ![shot](/api/images/image-1)\n\n- one\n- two\n";
+    const noteRow = (boardId: string) =>
+      getClient().execute({
+        sql: "select document, format, markdown from notes where board_id = ?",
+        args: [boardId],
+      });
+
+    try {
+      let boardId = "";
+      await withApi(mirrorA, async (origin) => {
+        const engine = engineFor(origin);
+        await engine.syncNow("startup");
+        const board = await createBoard(
+          { name: "Markdown notes", type: "note" },
+          "local-user",
+          getDb(),
+        );
+        boardId = board.id;
+        await saveNoteDocument(boardId, richDocument, "local-user", getDb());
+        await engine.syncNow("local-change");
+      });
+
+      // Device B receives the rich note as-is.
+      await withApi(mirrorB, async (origin) => {
+        await engineFor(origin).syncNow("startup");
+        const row = await noteRow(boardId);
+        expect(String(row.rows[0]?.format)).toBe("rich");
+        expect(String(row.rows[0]?.document)).toBe(richDocument);
+        expect(row.rows[0]?.markdown).toBeNull();
+      });
+
+      // Device A switches the note to markdown and syncs it.
+      await withApi(mirrorA, async (origin) => {
+        await saveNoteContent(
+          boardId,
+          { format: "markdown", markdown: sourceA },
+          "local-user",
+          getDb(),
+        );
+        await engineFor(origin).syncNow("local-change");
+      });
+
+      // Device B pulls the exact source, format and untouched rich document.
+      await withApi(mirrorB, async (origin) => {
+        await engineFor(origin).syncNow("pull");
+        const row = await noteRow(boardId);
+        expect(String(row.rows[0]?.format)).toBe("markdown");
+        expect(String(row.rows[0]?.markdown)).toBe(sourceA);
+        expect(String(row.rows[0]?.document)).toBe(richDocument);
+      });
+
+      // Device B edits the source; only the note entity is queued.
+      const sourceB = "# Title\n\nEdited on B\n";
+      await withApi(mirrorB, async (origin) => {
+        await saveNoteContent(
+          boardId,
+          { format: "markdown", markdown: sourceB },
+          "local-user",
+          getDb(),
+        );
+        const pending = await getClient().execute(
+          "select entity_type from sync_changes",
+        );
+        expect(pending.rows.map((row) => row.entity_type)).toEqual(["note"]);
+        await engineFor(origin).syncNow("local-change");
+      });
+
+      // Device A converges on B's source byte-for-byte.
+      await withApi(mirrorA, async (origin) => {
+        await engineFor(origin).syncNow("pull");
+        const row = await noteRow(boardId);
+        expect(String(row.rows[0]?.format)).toBe("markdown");
+        expect(String(row.rows[0]?.markdown)).toBe(sourceB);
+        expect(String(row.rows[0]?.document)).toBe(richDocument);
       });
     } finally {
       await mirrorA.close();

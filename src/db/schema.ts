@@ -413,6 +413,16 @@ export const notes = sqliteTable("notes", {
     .primaryKey()
     .references(() => boards.id, { onDelete: "cascade" }),
   document: text("document").notNull().default("[]"),
+  /**
+   * The note's authoring format. 'rich' is the BlockNote editor (the default,
+   * so every existing note keeps its behaviour); 'markdown' edits the raw
+   * markdown source stored in `markdown` instead. The `document` column
+   * always holds the last rich-text document and is never rewritten while
+   * the note is in markdown mode.
+   */
+  format: text("format").notNull().default("rich"),
+  /** Raw markdown source for notes in markdown mode; null for rich notes. */
+  markdown: text("markdown"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),

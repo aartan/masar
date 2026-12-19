@@ -36,19 +36,13 @@ describe("shouldApplyRemoteDocument", () => {
     ).toBe(false);
   });
 
-  it("skips a refresh whose revision already matches what is tracked", () => {
+  it("skips remote content identical to the persisted document", () => {
     expect(decision({})).toBe(false);
+    expect(decision({ remoteUpdatedAt: "t2", savedUpdatedAt: "t1" })).toBe(false);
   });
 
-  it("skips remote content equivalent to the persisted document", () => {
-    expect(
-      decision({
-        remoteUpdatedAt: "t2",
-        savedUpdatedAt: "t1",
-        remote: DOC,
-        lastSavedDocument: DOC,
-      }),
-    ).toBe(false);
+  it("applies changed content even when the revision matches", () => {
+    expect(decision({ lastSavedDocument: "[]" })).toBe(true);
   });
 
   it("skips content-equivalent documents that differ only in image serving URLs", () => {
@@ -84,5 +78,25 @@ describe("shouldApplyRemoteDocument", () => {
         lastSavedDocument: "[]",
       }),
     ).toBe(true);
+  });
+
+  it("uses the supplied comparison for markdown sources", () => {
+    const plain = (a: string, b: string) => a === b;
+    expect(
+      decision({
+        remoteUpdatedAt: "t2",
+        remote: "![x](/api/boards/board-1/images/img-1/cache)",
+        lastSavedDocument: "![x](/api/images/img-1)",
+        isEquivalent: plain,
+      }),
+    ).toBe(true);
+    expect(
+      decision({
+        remoteUpdatedAt: "t2",
+        remote: "# Title",
+        lastSavedDocument: "# Title",
+        isEquivalent: plain,
+      }),
+    ).toBe(false);
   });
 });

@@ -28,6 +28,17 @@ describe("Premium API configuration", () => {
     );
   });
 
+  it("rejects malformed addresses and non-HTTP protocols", () => {
+    expect(() => validateApiUrl("not a url")).toThrow(/valid API URL/);
+    expect(() => validateApiUrl("ftp://example.com")).toThrow(/http/);
+  });
+
+  it("refuses a plain-HTTP remote address baked into a packaged build", () => {
+    expect(() =>
+      selectApiUrl({ packaged: true, configuredUrl: "http://staging.example.com" }),
+    ).toThrow(/HTTPS/);
+  });
+
   it("allows loopback HTTP for local development", () => {
     expect(validateApiUrl("http://127.0.0.1:8787")).toBe(
       "http://127.0.0.1:8787",
@@ -35,6 +46,7 @@ describe("Premium API configuration", () => {
     expect(validateApiUrl("http://localhost:8787")).toBe(
       "http://localhost:8787",
     );
+    expect(validateApiUrl("http://[::1]:8787")).toBe("http://[::1]:8787");
   });
 
   it("ignores the environment override in packaged builds", () => {

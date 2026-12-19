@@ -1,13 +1,16 @@
 import { serve } from "@hono/node-server";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 
 import { createLocalApp } from "@/server/app";
 import { boards, tasks } from "@/db/schema";
 import { getClient, getDatabaseBundle, getDb } from "@/db";
 import { SyncEngine } from "../desktop/src/premium/sync-engine";
-import type { PremiumApiClient } from "../desktop/src/premium/client";
+import {
+  PremiumApiError,
+  type PremiumApiClient,
+} from "../desktop/src/premium/client";
 import type { SyncStatus } from "@/lib/premium-types";
 import {
   createBoard,
@@ -25,9 +28,6 @@ import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
  * SyncEngine, the real local API routes and the real SQLite sync machinery run
  * against an in-memory stand-in for the Premium Sync API.
  */
-
-const USER_A = { id: "user-a", name: "Alice", email: "alice@example.test" };
-const USER_B = { id: "user-b", name: "Bob", email: "bob@example.test" };
 
 interface RemoteRow {
   entityType: string;
@@ -85,18 +85,42 @@ class FakeSyncApi {
   private revisions = new Map<string, number>();
   private conflictRows = new Map<string, Map<string, FakeConflict>>();
   private conflictSeq = 0;
-  /** When set, the next pull throws, simulating a network failure. */
   failNextPull = false;
-  /** Delay the next push so tests can queue edits while it is in flight. */
-  nextPushDelayMs = 0;
   /** Commit the next push, then simulate a lost response. */
   loseNextPushResponse = false;
-  /** Delay the next pull so tests can queue a local edit during it. */
-  nextPullDelayMs = 0;
+  private pushGate: Promise<void> | null = null;
+  private pullGate: Promise<void> | null = null;
   private pushStartedResolvers: Array<() => void> = [];
   private pushInFlight = false;
   private pullStartedResolvers: Array<() => void> = [];
   private pullInFlight = false;
+
+  /** Holds the next push open until the returned function is called. */
+  holdNextPush(): () => void {
+    let release!: () => void;
+    this.pushGate = new Promise((resolve) => (release = resolve));
+    return release;
+  }
+
+  /** Holds the next pull open until the returned function is called. */
+  holdNextPull(): () => void {
+    let release!: () => void;
+    this.pullGate = new Promise((resolve) => (release = resolve));
+    return release;
+  }
+
+  reset(): void {
+    this.failNextPull = false;
+    this.loseNextPushResponse = false;
+    this.pushGate = null;
+    this.pullGate = null;
+  }
+
+  /** Simulate the server losing its history, e.g. a restore from backup. */
+  resetWorkspace(userId: string): void {
+    this.workspaces.delete(userId);
+    this.revisions.delete(userId);
+  }
 
   waitForPushStart(): Promise<void> {
     if (this.pushInFlight) return Promise.resolve();
@@ -190,12 +214,11 @@ class FakeSyncApi {
     clientId: string | null = null,
   ) {
     this.pushInFlight = true;
-    const delay = this.nextPushDelayMs;
-    if (delay > 0) {
-      this.nextPushDelayMs = 0;
-      const resolvers = this.pushStartedResolvers.splice(0);
-      for (const resolve of resolvers) resolve();
-      await new Promise((resolve) => setTimeout(resolve, delay));
+    const gate = this.pushGate;
+    if (gate) {
+      this.pushGate = null;
+      for (const resolve of this.pushStartedResolvers.splice(0)) resolve();
+      await gate;
     }
     try {
     const rows = this.rowsFor(userId);
@@ -362,12 +385,11 @@ class FakeSyncApi {
 
   async pull(userId: string, since: number, limit = 500) {
     this.pullInFlight = true;
-    const delay = this.nextPullDelayMs;
-    if (delay > 0) {
-      this.nextPullDelayMs = 0;
-      const resolvers = this.pullStartedResolvers.splice(0);
-      for (const resolve of resolvers) resolve();
-      await new Promise((resolve) => setTimeout(resolve, delay));
+    const gate = this.pullGate;
+    if (gate) {
+      this.pullGate = null;
+      for (const resolve of this.pullStartedResolvers.splice(0)) resolve();
+      await gate;
     }
     try {
     if (this.failNextPull) {
@@ -409,9 +431,14 @@ class FakeSyncApi {
   }
 }
 
+
 const remote = new FakeSyncApi();
 
-function clientFor(user: typeof USER_A) {
+function testUser(id: string) {
+  return { id, name: id, email: `${id}@example.test` };
+}
+
+function clientFor(user: { id: string; name: string; email: string }) {
   return {
     async me() {
       return { user };
@@ -489,42 +516,66 @@ function startLocalApi(scope: string): Promise<{ url: string; close(): void }> {
   });
 }
 
-function makeEngine(origin: string, userId: string): SyncEngine {
-  const fakeClient = clientFor(userId === USER_A.id ? USER_A : USER_B);
+/** Runs `operation` against `db` with the local API serving `userId`'s mirror. */
+async function withApi<T>(
+  db: TestDatabase,
+  userId: string,
+  operation: (origin: string) => Promise<T>,
+): Promise<T> {
+  await activateDatabase(db.url);
+  const api = await startLocalApi(userId);
+  try {
+    return await operation(api.url);
+  } finally {
+    api.close();
+  }
+}
+
+function engineFor(
+  client: object,
+  origin: string,
+  overrides: Partial<ConstructorParameters<typeof SyncEngine>[0]> = {},
+): SyncEngine {
   return new SyncEngine({
-    getClient: () => fakeClient as unknown as PremiumApiClient,
+    getClient: () => client as PremiumApiClient,
     getLocalOrigin: () => origin,
     isOnline: () => true,
     log: () => undefined,
     onStatus: () => undefined,
     onUnauthorized: () => undefined,
+    ...overrides,
   });
 }
 
 const LOCAL_USER_STUB = `INSERT INTO users (id, name, email, email_verified, created_at, updated_at)
   VALUES ('local-user', 'Local workspace', 'local@masar.app', 1, 1700000000000, 1700000000000)`;
 
-let mirrorA: TestDatabase;
-let mirrorB: TestDatabase;
-let mirrorC: TestDatabase;
-let localA: TestDatabase;
-let localB: TestDatabase;
+const databases: TestDatabase[] = [];
 
-beforeAll(async () => {
-  mirrorA = await createTestDatabase();
-  mirrorB = await createTestDatabase();
-  mirrorC = await createTestDatabase();
-  localA = await createTestDatabase();
-  localB = await createTestDatabase();
-  for (const db of [mirrorA, mirrorB, mirrorC, localA, localB]) {
-    await db.client.execute(LOCAL_USER_STUB);
-  }
+async function freshDatabase(): Promise<TestDatabase> {
+  const db = await createTestDatabase();
+  await db.client.execute(LOCAL_USER_STUB);
+  databases.push(db);
+  return db;
+}
+
+const originalDatabaseUrl = process.env.DATABASE_URL;
+
+afterEach(() => {
+  remote.reset();
 });
 
 afterAll(async () => {
-  for (const db of [mirrorA, mirrorB, mirrorC, localA, localB]) {
-    await db.close();
+  try {
+    getDatabaseBundle().client.close();
+  } catch {
+    /* already closed */
   }
+  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase =
+    undefined;
+  if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+  else process.env.DATABASE_URL = originalDatabaseUrl;
+  for (const db of databases) await db.close();
 });
 
 async function boardNames(db: TestDatabase): Promise<string[]> {
@@ -532,239 +583,186 @@ async function boardNames(db: TestDatabase): Promise<string[]> {
   return rows.map((row) => row.name);
 }
 
+function remoteNames(userId: string, entityType: "board" | "task"): string[] {
+  return [...(remote.workspaces.get(userId)?.values() ?? [])]
+    .filter((row) => row.entityType === entityType && !row.deleted)
+    .map((row) => String(row.data[entityType === "board" ? "name" : "title"]))
+    .sort();
+}
+
+async function pendingChanges(origin: string): Promise<number> {
+  const state = await fetch(`${origin}/api/sync/state`).then((r) => r.json());
+  return state.state.pendingChanges;
+}
+
 describe("cross-device premium sync lifecycle", () => {
   it("syncs a new account's work to a second machine with its own local workspace", async () => {
-    // ── Machine A: fresh mirror, first sign-in pulls nothing ──────────────
-    await activateDatabase(mirrorA.url);
-    const apiA = await startLocalApi(USER_A.id);
-    try {
-      const engineA = makeEngine(apiA.url, USER_A.id);
-      await engineA.syncNow("startup");
+    const user = testUser("user-two-machines");
+    const client = clientFor(user);
+    const mirrorA = await freshDatabase();
+    const mirrorB = await freshDatabase();
+    const localB = await freshDatabase();
 
-      // User creates a board while signed in.
+    await withApi(mirrorA, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      await engine.syncNow("startup");
       await createBoard({ name: "Roadmap" }, "local-user", getDb());
-      await engineA.syncNow("local-change");
-      expect(await boardNames(mirrorA)).toEqual(["Roadmap"]);
-      expect(remote.entityCount(USER_A.id)).toBeGreaterThan(0);
-    } finally {
-      apiA.close();
-    }
+      await engine.syncNow("local-change");
+    });
+    expect(remoteNames(user.id, "board")).toEqual(["Roadmap"]);
 
-    // ── Machine B: has its own local workspace data ───────────────────────
     await activateDatabase(localB.url);
     await createBoard({ name: "Private local board" }, "local-user", getDb());
 
-    // Signing in must NOT upload the local workspace.
-    await activateDatabase(mirrorB.url);
-    const apiB = await startLocalApi(USER_A.id);
-    try {
-      const engineB = makeEngine(apiB.url, USER_A.id);
-      await engineB.syncNow("startup");
-
-      // The complete cloud workspace was retrieved.
+    // Signing in on machine B must not upload its local workspace.
+    await withApi(mirrorB, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      await engine.syncNow("startup");
       expect(await boardNames(mirrorB)).toEqual(["Roadmap"]);
+      expect(remoteNames(user.id, "board")).toEqual(["Roadmap"]);
 
-      // The remote workspace contains only the cloud board, not B's local one.
-      const remoteBoards = [...remote.workspaces.get(USER_A.id)!.values()]
-        .filter((row) => row.entityType === "board" && !row.deleted)
-        .map((row) => (row.data.name as string | undefined) ?? "");
-      expect(remoteBoards).toEqual(["Roadmap"]);
-
-      // ── Edit on machine B syncs back to machine A ──────────────────────
       const [roadmap] = await getDb().select().from(boards);
-      expect(roadmap?.name).toBe("Roadmap");
       await updateBoard(roadmap!.id, { name: "Roadmap 2026" }, "local-user", getDb());
-      await engineB.syncNow("local-change");
-    } finally {
-      apiB.close();
-    }
+      await engine.syncNow("local-change");
+    });
 
-    await activateDatabase(mirrorA.url);
-    const apiA2 = await startLocalApi(USER_A.id);
-    try {
-      const engineA = makeEngine(apiA2.url, USER_A.id);
-      await engineA.syncNow("startup");
+    await withApi(mirrorA, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("startup");
       expect(await boardNames(mirrorA)).toEqual(["Roadmap 2026"]);
-    } finally {
-      apiA2.close();
-    }
+    });
 
-    // B's local workspace is untouched by all of the above.
-    await activateDatabase(localB.url);
     expect(await boardNames(localB)).toEqual(["Private local board"]);
   });
 
   it("keeps different accounts' cloud workspaces isolated on the same machine", async () => {
-    await activateDatabase(mirrorC.url);
-    const apiC = await startLocalApi(USER_B.id);
-    try {
-      const engineC = makeEngine(apiC.url, USER_B.id);
-      await engineC.syncNow("startup");
+    const alice = testUser("user-isolation-alice");
+    const bob = testUser("user-isolation-bob");
+    const aliceMirror = await freshDatabase();
+    const bobMirror = await freshDatabase();
 
-      // Bob's fresh workspace starts empty even though Alice's exists on this
-      // machine's other mirrors.
-      expect(await boardNames(mirrorC)).toEqual([]);
-      expect(remote.entityCount(USER_B.id)).toBe(0);
-    } finally {
-      apiC.close();
-    }
+    await withApi(aliceMirror, alice.id, async (origin) => {
+      const engine = engineFor(clientFor(alice), origin);
+      await engine.syncNow("startup");
+      await createBoard({ name: "Alice board" }, "local-user", getDb());
+      await engine.syncNow("local-change");
+    });
 
-    // Alice's cloud workspace is unchanged.
-    const aliceBoards = [...remote.workspaces.get(USER_A.id)!.values()]
-      .filter((row) => row.entityType === "board" && !row.deleted)
-      .map((row) => row.data.name);
-    expect(aliceBoards).toEqual(["Roadmap 2026"]);
+    await withApi(bobMirror, bob.id, async (origin) => {
+      await engineFor(clientFor(bob), origin).syncNow("startup");
+    });
+
+    expect(await boardNames(bobMirror)).toEqual([]);
+    expect(remote.entityCount(bob.id)).toBe(0);
+    expect(remoteNames(alice.id, "board")).toEqual(["Alice board"]);
+    expect(await boardNames(aliceMirror)).toEqual(["Alice board"]);
   });
 
   it("imports the local workspace explicitly and idempotently", async () => {
-    // Machine B's local workspace becomes Alice's cloud content only through
-    // the explicit import action.
-    await activateDatabase(localB.url);
-    const [localBoard] = await getDb().select().from(boards);
-    expect(localBoard?.name).toBe("Private local board");
-    const detail = await getBoardDetail(localBoard!.id, "local-user", getDb());
+    const user = testUser("user-import");
+    const client = clientFor(user);
+    const local = await freshDatabase();
+    const mirror = await freshDatabase();
 
-    await activateDatabase(mirrorB.url);
-    process.env.MASAR_LOCAL_DB_URL = localB.url;
-    const apiB = await startLocalApi(USER_A.id);
+    await activateDatabase(local.url);
+    const localBoard = await createBoard(
+      { name: "Private local board" },
+      "local-user",
+      getDb(),
+    );
+    const { columns } = await getBoardDetail(localBoard.id, "local-user", getDb());
+    await createTask(
+      localBoard.id,
+      { columnId: columns[0]!.id, title: "Local task" },
+      "local-user",
+      getDb(),
+    );
+
+    process.env.MASAR_LOCAL_DB_URL = local.url;
     try {
-      const engineB = makeEngine(apiB.url, USER_A.id);
-      await engineB.syncNow("startup");
+      await withApi(mirror, user.id, async (origin) => {
+        const engine = engineFor(client, origin);
+        await engine.syncNow("startup");
+        await createBoard({ name: "Cloud board" }, "local-user", getDb());
+        await engine.syncNow("local-change");
 
-      const response = await fetch(`${apiB.url}/api/sync/import-local`, {
-        method: "POST",
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const response = await fetch(`${origin}/api/sync/import-local`, {
+            method: "POST",
+          });
+          expect(response.status).toBe(201);
+          await engine.syncNow("import");
+        }
       });
-      expect(response.status).toBe(201);
-      await engineB.syncNow("import");
-
-      // Re-importing is a no-op.
-      const again = await fetch(`${apiB.url}/api/sync/import-local`, {
-        method: "POST",
-      });
-      expect(again.status).toBe(201);
-      await engineB.syncNow("import");
-
-      expect((await boardNames(mirrorB)).sort()).toEqual(
-        ["Private local board", "Roadmap 2026"].sort(),
-      );
     } finally {
       delete process.env.MASAR_LOCAL_DB_URL;
-      apiB.close();
     }
 
-    // The local workspace still owns its board; import only copies.
-    await activateDatabase(localB.url);
-    const [row] = await getDb().select().from(boards).where(eq(boards.id, localBoard!.id));
-    expect(row?.name).toBe("Private local board");
-    expect((await getBoardDetail(localBoard!.id, "local-user", getDb())).tasks).toEqual(
-      detail.tasks,
-    );
+    const expectedBoards = ["Cloud board", "Private local board"];
+    expect((await boardNames(mirror)).sort()).toEqual(expectedBoards);
+    expect(remoteNames(user.id, "board")).toEqual(expectedBoards);
+    expect(remoteNames(user.id, "task")).toEqual(["Local task"]);
+
+    // Import only copies: the local workspace keeps its own content.
+    await activateDatabase(local.url);
+    expect(await boardNames(local)).toEqual(["Private local board"]);
+    const detail = await getBoardDetail(localBoard.id, "local-user", getDb());
+    expect(detail.tasks.map((task) => task.title)).toEqual(["Local task"]);
   });
 
   it("re-syncs repeated edits to the same entity without dropping any (revision regression)", async () => {
-    const userId = "user-rev";
-    const user = { id: userId, name: "Rev", email: "rev@example.test" };
-    const mirror = await createTestDatabase();
-    await mirror.client.execute(LOCAL_USER_STUB);
-    await activateDatabase(mirror.url);
+    const user = testUser("user-rev");
+    const mirror = await freshDatabase();
 
-    const fakeClient = clientFor(user);
-    const makeRevEngine = (origin: string) =>
-      new SyncEngine({
-        getClient: () => fakeClient as unknown as PremiumApiClient,
-        getLocalOrigin: () => origin,
-        isOnline: () => true,
-        log: () => undefined,
-        onStatus: () => undefined,
-        onUnauthorized: () => undefined,
-      });
-
-    const api = await startLocalApi(userId);
-    try {
-      const engine = makeRevEngine(api.url);
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(clientFor(user), origin);
       await engine.syncNow("startup");
-
-      // Create and sync a board, so the server now holds an existing entity.
-      await createBoard({ name: "Rev 0" }, "local-user", getDb());
+      const board = await createBoard({ name: "Rev 0" }, "local-user", getDb());
       await engine.syncNow("local-change");
 
-      const [board] = await getDb().select().from(boards);
-      const id = board!.id;
-
-      // Three sequential edits, each followed by a full sync cycle. Before the
-      // fix every one of these was rejected (baseRevision omitted) and the
-      // outbox row was dropped, so the server kept "Rev 0" forever.
+      // Each edit must carry the base revision the previous push was accepted
+      // at; otherwise the server rejects it and keeps "Rev 0".
       for (let i = 1; i <= 3; i += 1) {
-        await updateBoard(id, { name: `Rev ${i}` }, "local-user", getDb());
+        await updateBoard(board.id, { name: `Rev ${i}` }, "local-user", getDb());
         await engine.syncNow("local-change");
       }
 
-      const remoteName = [...remote.workspaces.get(userId)!.values()].find(
-        (row) => row.entityType === "board" && row.entityId === id && !row.deleted,
-      )?.data.name;
-      expect(remoteName).toBe("Rev 3");
-
-      // No conflicts were archived and nothing is left pending.
-      const state = await fetch(`${api.url}/api/sync/state`).then((r) => r.json());
-      expect(state.state.pendingChanges).toBe(0);
-    } finally {
-      api.close();
-      await mirror.close();
-    }
+      expect(remote.entity(user.id, "board", board.id)?.data.name).toBe("Rev 3");
+      expect(remote.conflictCount(user.id)).toBe(0);
+      expect(await pendingChanges(origin)).toBe(0);
+    });
   });
 
   it("does not self-conflict when the same card is moved again before the pull heals revisions", async () => {
-    const userId = "user-rapid";
-    const user = { id: userId, name: "Rapid", email: "rapid@example.test" };
-    const mirror = await createTestDatabase();
-    await mirror.client.execute(LOCAL_USER_STUB);
-    await activateDatabase(mirror.url);
+    const user = testUser("user-rapid");
+    const mirror = await freshDatabase();
 
-    const fakeClient = clientFor(user);
-    const api = await startLocalApi(userId);
-    const engine = new SyncEngine({
-      getClient: () => fakeClient as unknown as PremiumApiClient,
-      getLocalOrigin: () => api.url,
-      isOnline: () => true,
-      log: () => undefined,
-      onStatus: () => undefined,
-      onUnauthorized: () => undefined,
-    });
-    try {
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(clientFor(user), origin);
       await engine.syncNow("startup");
 
-      // Create a board and a task; sync so the server holds them at a known
-      // revision and the local revision table is healed.
-      await createBoard({ name: "Rapid board" }, "local-user", getDb());
-      const [board] = await getDb().select().from(boards);
-      const detail = await getBoardDetail(board!.id, "local-user", getDb());
+      const board = await createBoard({ name: "Rapid board" }, "local-user", getDb());
+      const detail = await getBoardDetail(board.id, "local-user", getDb());
       const [source, second, third] = detail.columns;
-      expect(source && second && third).toBeTruthy();
       const task = await createTask(
-        board!.id,
+        board.id,
         { columnId: source!.id, title: "Rapid card" },
         "local-user",
         getDb(),
       );
       await engine.syncNow("local-change");
 
-      // First move. The push is accepted (revision advances on the server),
-      // but the pull that normally heals the local revision table fails — a
-      // flaky network is exactly the window where rapid consecutive moves
-      // used to push a stale base revision and conflict with themselves.
+      // The first move is accepted, but the pull that normally heals the local
+      // revision table fails, so the second move must still carry the revision
+      // the first push was accepted at.
       await updateTask(task.id, { columnId: second!.id }, "local-user", getDb());
       remote.failNextPull = true;
       await engine.syncNow("local-change");
 
-      // Second move, made before any pull could heal the revision.
       await updateTask(task.id, { columnId: third!.id }, "local-user", getDb());
       await engine.syncNow("local-change");
 
-      // The cloud holds the newest move and no conflict was recorded: the
-      // second push carried the revision the first push was accepted at.
-      const remoteTask = remote.entity(userId, "task", task.id);
-      expect(remoteTask?.data.column_id).toBe(third!.id);
-      expect(remote.conflictCount(userId)).toBe(0);
+      expect(remote.entity(user.id, "task", task.id)?.data.column_id).toBe(third!.id);
+      expect(remote.conflictCount(user.id)).toBe(0);
 
       const [localTask] = await getDb()
         .select()
@@ -772,82 +770,51 @@ describe("cross-device premium sync lifecycle", () => {
         .where(eq(tasks.id, task.id));
       expect(localTask?.columnId).toBe(third!.id);
 
-      const state = await fetch(`${api.url}/api/sync/state`).then((r) => r.json());
+      const state = await fetch(`${origin}/api/sync/state`).then((r) => r.json());
       expect(state.state.pendingChanges).toBe(0);
       expect(state.state.conflictCount).toBe(0);
-    } finally {
-      api.close();
-      await mirror.close();
-    }
+    });
   });
 
   it("coalesces rapid edits made while a push is already in flight", async () => {
-    const userId = "user-rapid-cycle";
-    const user = { id: userId, name: "Rapid cycle", email: "rapid-cycle@example.test" };
-    const mirror = await createTestDatabase();
-    await mirror.client.execute(LOCAL_USER_STUB);
-    await activateDatabase(mirror.url);
+    const user = testUser("user-rapid-cycle");
+    const mirror = await freshDatabase();
 
-    const fakeClient = clientFor(user);
-    const api = await startLocalApi(userId);
-    const engine = new SyncEngine({
-      getClient: () => fakeClient as unknown as PremiumApiClient,
-      getLocalOrigin: () => api.url,
-      isOnline: () => true,
-      log: () => undefined,
-      onStatus: () => undefined,
-      onUnauthorized: () => undefined,
-    });
-    try {
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(clientFor(user), origin);
       await engine.syncNow("startup");
       const board = await createBoard({ name: "Slow push board" }, "local-user", getDb());
       await engine.syncNow("initial");
 
-      // Give the next cycle something to push, then hold that request while
-      // two more edits are queued. Both edits must be coalesced into one
+      // Two edits queued while a push is held open must be coalesced into one
       // snapshot instead of conflicting with each other.
       await updateBoard(board.id, { name: "Seed edit" }, "local-user", getDb());
-      remote.nextPushDelayMs = 500;
+      const release = remote.holdNextPush();
       const cycle = engine.syncNow("rapid-cycle");
       await remote.waitForPushStart();
       await updateBoard(board.id, { name: "Queued edit 1" }, "local-user", getDb());
       await updateBoard(board.id, { name: "Queued edit 2" }, "local-user", getDb());
+      release();
       const status = await cycle;
 
-      expect(remote.entity(userId, "board", board.id)?.data.name).toBe(
+      expect(remote.entity(user.id, "board", board.id)?.data.name).toBe(
         "Queued edit 2",
       );
-      expect(remote.conflictCount(userId)).toBe(0);
+      expect(remote.conflictCount(user.id)).toBe(0);
       expect(status).toMatchObject({ phase: "idle", lastConflictCount: 0 });
 
-      const state = await fetch(`${api.url}/api/sync/state`).then((r) => r.json());
+      const state = await fetch(`${origin}/api/sync/state`).then((r) => r.json());
       expect(state.state.pendingChanges).toBe(0);
       expect(state.state.conflictCount).toBe(0);
-    } finally {
-      remote.nextPushDelayMs = 0;
-      api.close();
-      await mirror.close();
-    }
+    });
   });
 
   it("recovers when a committed push response is lost", async () => {
-    const userId = "user-lost-ack";
-    const user = { id: userId, name: "Lost ack", email: "lost-ack@example.test" };
-    const mirror = await createTestDatabase();
-    await mirror.client.execute(LOCAL_USER_STUB);
-    await activateDatabase(mirror.url);
+    const user = testUser("user-lost-ack");
+    const mirror = await freshDatabase();
 
-    const fakeClient = clientFor(user);
-    const api = await startLocalApi(userId);
-    const engine = new SyncEngine({
-      getClient: () => fakeClient as unknown as PremiumApiClient,
-      getLocalOrigin: () => api.url,
-      isOnline: () => true,
-      log: () => undefined,
-      onStatus: () => undefined,
-      onUnauthorized: () => undefined,
-    });
-    try {
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(clientFor(user), origin);
       await engine.syncNow("startup");
       const board = await createBoard({ name: "Lost ack board" }, "local-user", getDb());
       await engine.syncNow("initial");
@@ -857,60 +824,42 @@ describe("cross-device premium sync lifecycle", () => {
       const failed = await engine.syncNow("lost-response");
       expect(failed.phase).toBe("error");
 
-      // The server holds "Committed but lost" at a newer revision that this
-      // client never learned. The next edit continues the same device chain
-      // and must be accepted rather than reported as a self-conflict.
+      // The server holds "Committed but lost" at a revision this client never
+      // learned. The next edit continues the same device chain and must be
+      // accepted rather than reported as a self-conflict.
       await updateBoard(board.id, { name: "Edit after timeout" }, "local-user", getDb());
       const recovered = await engine.syncNow("after-timeout");
 
-      expect(remote.entity(userId, "board", board.id)?.data.name).toBe(
+      expect(remote.entity(user.id, "board", board.id)?.data.name).toBe(
         "Edit after timeout",
       );
-      expect(remote.conflictCount(userId)).toBe(0);
+      expect(remote.conflictCount(user.id)).toBe(0);
       expect(recovered).toMatchObject({ phase: "idle", lastConflictCount: 0 });
-    } finally {
-      remote.loseNextPushResponse = false;
-      api.close();
-      await mirror.close();
-    }
+    });
   });
 
   it("surfaces a conflict for user resolution instead of retrying it", async () => {
-    const userId = "user-conflict";
-    const user = { id: userId, name: "Conflict", email: "conflict@example.test" };
-    const mirror = await createTestDatabase();
-    await mirror.client.execute(LOCAL_USER_STUB);
-    await activateDatabase(mirror.url);
+    const user = testUser("user-conflict");
+    const mirror = await freshDatabase();
 
-    const fakeClient = clientFor(user);
-    const api = await startLocalApi(userId);
-    const engine = new SyncEngine({
-      getClient: () => fakeClient as unknown as PremiumApiClient,
-      getLocalOrigin: () => api.url,
-      isOnline: () => true,
-      log: () => undefined,
-      onStatus: () => undefined,
-      onUnauthorized: () => undefined,
-    });
-    try {
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(clientFor(user), origin);
       await engine.syncNow("startup");
-      await createBoard({ name: "Original" }, "local-user", getDb());
+      const board = await createBoard({ name: "Original" }, "local-user", getDb());
       await engine.syncNow("local-change");
 
-      const [board] = await getDb().select().from(boards);
-      expect(board).toBeDefined();
-      remote.simulateRemoteEdit(userId, "board", board!.id, {
-        id: board!.id,
+      remote.simulateRemoteEdit(user.id, "board", board.id, {
+        id: board.id,
         owner_id: "local-user",
-        project_id: board!.projectId,
-        type: board!.type,
+        project_id: board.projectId,
+        type: board.type,
         name: "Cloud edit",
         description: null,
-        position: board!.position,
-        created_at: board!.createdAt.getTime(),
+        position: board.position,
+        created_at: new Date(board.createdAt).getTime(),
         updated_at: Date.now(),
       });
-      await updateBoard(board!.id, { name: "Local edit" }, "local-user", getDb());
+      await updateBoard(board.id, { name: "Local edit" }, "local-user", getDb());
 
       await engine.syncNow("conflict");
 
@@ -918,7 +867,7 @@ describe("cross-device premium sync lifecycle", () => {
       expect(conflicts).toHaveLength(1);
       expect(conflicts[0]).toMatchObject({
         entityType: "board",
-        entityId: board!.id,
+        entityId: board.id,
         incomingData: expect.objectContaining({ name: "Local edit" }),
         winningData: expect.objectContaining({ name: "Cloud edit" }),
       });
@@ -926,257 +875,149 @@ describe("cross-device premium sync lifecycle", () => {
       const [localBoard] = await getDb()
         .select()
         .from(boards)
-        .where(eq(boards.id, board!.id));
+        .where(eq(boards.id, board.id));
       expect(localBoard?.name).toBe("Local edit");
-      const remoteBoard = [...remote.workspaces.get(userId)!.values()].find(
-        (row) => row.entityType === "board" && row.entityId === board!.id,
-      );
-      expect(remoteBoard?.data.name).toBe("Cloud edit");
-      const state = await fetch(`${api.url}/api/sync/state`).then((r) => r.json());
+      expect(remote.entity(user.id, "board", board.id)?.data.name).toBe("Cloud edit");
+      const state = await fetch(`${origin}/api/sync/state`).then((r) => r.json());
       expect(state.state.conflictCount).toBe(1);
       expect(state.state.pendingChanges).toBe(0);
-    } finally {
-      api.close();
-      await mirror.close();
-    }
+    });
   });
 
   it("converges simultaneous task moves after the user keeps a version", async () => {
-    const userId = "user-task-conflict";
-    const user = {
-      id: userId,
-      name: "Task conflict",
-      email: "task-conflict@example.test",
-    };
-    const mirrorA = await createTestDatabase();
-    const mirrorB = await createTestDatabase();
-    await mirrorA.client.execute(LOCAL_USER_STUB);
-    await mirrorB.client.execute(LOCAL_USER_STUB);
-    const fakeClient = clientFor(user);
+    const user = testUser("user-task-conflict");
+    const client = clientFor(user);
+    const mirrorA = await freshDatabase();
+    const mirrorB = await freshDatabase();
 
-    const withApi = async <T,>(
-      db: TestDatabase,
-      operation: (origin: string) => Promise<T>,
-    ): Promise<T> => {
-      await activateDatabase(db.url);
-      const api = await startLocalApi(userId);
-      try {
-        return await operation(api.url);
-      } finally {
-        api.close();
-      }
-    };
-    const engineFor = (origin: string) =>
-      new SyncEngine({
-        getClient: () => fakeClient as unknown as PremiumApiClient,
-        getLocalOrigin: () => origin,
-        isOnline: () => true,
-        log: () => undefined,
-        onStatus: () => undefined,
-        onUnauthorized: () => undefined,
+    let boardId = "";
+    let taskId = "";
+    let columnA = "";
+    let columnB = "";
+
+    await withApi(mirrorA, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      await engine.syncNow("startup");
+      const board = await createBoard(
+        { name: "Task conflict board" },
+        "local-user",
+        getDb(),
+      );
+      boardId = board.id;
+      const detail = await getBoardDetail(board.id, "local-user", getDb());
+      columnA = detail.columns[1]!.id;
+      columnB = detail.columns[2]!.id;
+      const task = await createTask(
+        board.id,
+        { columnId: detail.columns[0]!.id, title: "Move me" },
+        "local-user",
+        getDb(),
+      );
+      taskId = task.id;
+      await engine.syncNow("local-change");
+    });
+
+    await withApi(mirrorB, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("startup");
+    });
+
+    await withApi(mirrorA, user.id, async (origin) => {
+      await updateTask(taskId, { columnId: columnA }, "local-user", getDb());
+      await engineFor(client, origin).syncNow("local-change");
+    });
+
+    await withApi(mirrorB, user.id, async (origin) => {
+      await updateTask(taskId, { columnId: columnB }, "local-user", getDb());
+      const engine = engineFor(client, origin);
+      await engine.syncNow("conflict");
+
+      const conflicts = await listSyncConflicts();
+      expect(conflicts).toHaveLength(1);
+      expect(conflicts[0]).toMatchObject({
+        entityType: "task",
+        entityId: taskId,
       });
+      const remoteConflict = await remote.getConflict(user.id, conflicts[0]!.id);
+      expect(remoteConflict.current).not.toBeNull();
+      await remote.resolveConflict(user.id, conflicts[0]!.id, "local");
+      await keepLocalConflict(
+        conflicts[0]!.id,
+        remoteConflict.current!.revision,
+      );
+      await engine.syncNow("resolve-local");
+    });
 
-    try {
-      let boardId = "";
-      let taskId = "";
-      let columnA = "";
-      let columnB = "";
+    await withApi(mirrorA, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("pull-resolution");
+      const detail = await getBoardDetail(boardId, "local-user", getDb());
+      expect(detail.tasks.find((task) => task.id === taskId)?.columnId).toBe(
+        columnB,
+      );
+    });
 
-      await withApi(mirrorA, async (origin) => {
-        const engine = engineFor(origin);
-        await engine.syncNow("startup");
-        const board = await createBoard(
-          { name: "Task conflict board" },
-          "local-user",
-          getDb(),
-        );
-        boardId = board.id;
-        const detail = await getBoardDetail(board.id, "local-user", getDb());
-        columnA = detail.columns[1]!.id;
-        columnB = detail.columns[2]!.id;
-        const task = await createTask(
-          board.id,
-          { columnId: detail.columns[0]!.id, title: "Move me" },
-          "local-user",
-          getDb(),
-        );
-        taskId = task.id;
-        await engine.syncNow("local-change");
-      });
-
-      await withApi(mirrorB, async (origin) => {
-        await engineFor(origin).syncNow("startup");
-      });
-
-      await withApi(mirrorA, async (origin) => {
-        await updateTask(taskId, { columnId: columnA }, "local-user", getDb());
-        await engineFor(origin).syncNow("local-change");
-      });
-
-      await withApi(mirrorB, async (origin) => {
-        await updateTask(taskId, { columnId: columnB }, "local-user", getDb());
-        const engine = engineFor(origin);
-        await engine.syncNow("conflict");
-
-        const conflicts = await listSyncConflicts();
-        expect(conflicts).toHaveLength(1);
-        expect(conflicts[0]).toMatchObject({
-          entityType: "task",
-          entityId: taskId,
-        });
-        const remoteConflict = await remote.getConflict(userId, conflicts[0]!.id);
-        expect(remoteConflict.current).not.toBeNull();
-        await remote.resolveConflict(userId, conflicts[0]!.id, "local");
-        await keepLocalConflict(
-          conflicts[0]!.id,
-          remoteConflict.current!.revision,
-        );
-        await engine.syncNow("resolve-local");
-      });
-
-      await withApi(mirrorA, async (origin) => {
-        await engineFor(origin).syncNow("pull-resolution");
-        const detail = await getBoardDetail(boardId, "local-user", getDb());
-        expect(detail.tasks.find((task) => task.id === taskId)?.columnId).toBe(
-          columnB,
-        );
-      });
-
-      await withApi(mirrorB, async () => {
-        const detail = await getBoardDetail(boardId, "local-user", getDb());
-        expect(detail.tasks.find((task) => task.id === taskId)?.columnId).toBe(
-          columnB,
-        );
-      });
-    } finally {
-      await mirrorA.close();
-      await mirrorB.close();
-    }
+    await withApi(mirrorB, user.id, async () => {
+      const detail = await getBoardDetail(boardId, "local-user", getDb());
+      expect(detail.tasks.find((task) => task.id === taskId)?.columnId).toBe(
+        columnB,
+      );
+    });
   });
 
   it("does not advance a pending edit's base when a pull skips it", async () => {
-    const userId = "user-pull-race";
-    const user = { id: userId, name: "Pull race", email: "pull-race@example.test" };
-    const mirrorA = await createTestDatabase();
-    const mirrorB = await createTestDatabase();
-    await mirrorA.client.execute(LOCAL_USER_STUB);
-    await mirrorB.client.execute(LOCAL_USER_STUB);
-
+    const user = testUser("user-pull-race");
     const clientA = clientFor(user);
     const clientB = clientFor(user);
-    const withApi = async <T,>(
-      db: TestDatabase,
-      client: ReturnType<typeof clientFor>,
-      operation: (origin: string) => Promise<T>,
-    ): Promise<T> => {
-      await activateDatabase(db.url);
-      const api = await startLocalApi(userId);
-      try {
-        return await operation(api.url);
-      } finally {
-        api.close();
-      }
-    };
-    const engineFor = (
-      origin: string,
-      client: ReturnType<typeof clientFor>,
-    ) =>
-      new SyncEngine({
-        getClient: () => client as unknown as PremiumApiClient,
-        getLocalOrigin: () => origin,
-        isOnline: () => true,
-        log: () => undefined,
-        onStatus: () => undefined,
-        onUnauthorized: () => undefined,
+    const mirrorA = await freshDatabase();
+    const mirrorB = await freshDatabase();
+
+    let boardId = "";
+    await withApi(mirrorA, user.id, async (origin) => {
+      const engine = engineFor(clientA, origin);
+      await engine.syncNow("startup");
+      const board = await createBoard({ name: "Shared board" }, "local-user", getDb());
+      boardId = board.id;
+      await engine.syncNow("initial");
+    });
+
+    await withApi(mirrorB, user.id, async (origin) => {
+      await engineFor(clientB, origin).syncNow("startup");
+    });
+
+    await withApi(mirrorA, user.id, async (origin) => {
+      await updateBoard(boardId, { name: "A edit" }, "local-user", getDb());
+      await engineFor(clientA, origin).syncNow("a-edit");
+    });
+
+    // A local edit lands on B while its pull is in flight. The skipped remote
+    // change must not rewrite the edit's causal base, or the follow-up push
+    // would silently overwrite A.
+    await withApi(mirrorB, user.id, async (origin) => {
+      const engine = engineFor(clientB, origin);
+      const release = remote.holdNextPull();
+      const cycle = engine.syncNow("pull-race");
+      await remote.waitForPullStart();
+      await updateBoard(boardId, { name: "B edit" }, "local-user", getDb());
+      release();
+      await cycle;
+
+      const conflicts = await listSyncConflicts();
+      expect(conflicts).toHaveLength(1);
+      expect(conflicts[0]).toMatchObject({
+        entityType: "board",
+        entityId: boardId,
+        incomingData: expect.objectContaining({ name: "B edit" }),
+        winningData: expect.objectContaining({ name: "A edit" }),
       });
+    });
 
-    try {
-      let boardId = "";
-      await withApi(mirrorA, clientA, async (origin) => {
-        const engine = engineFor(origin, clientA);
-        await engine.syncNow("startup");
-        const board = await createBoard(
-          { name: "Shared board" },
-          "local-user",
-          getDb(),
-        );
-        boardId = board.id;
-        await engine.syncNow("initial");
-      });
-
-      await withApi(mirrorB, clientB, async (origin) => {
-        await engineFor(origin, clientB).syncNow("startup");
-      });
-
-      // Device A advances the cloud state while B still has the old revision.
-      await withApi(mirrorA, clientA, async (origin) => {
-        await updateBoard(boardId, { name: "A edit" }, "local-user", getDb());
-        await engineFor(origin, clientA).syncNow("a-edit");
-      });
-
-      // B starts a pull with no pending work. A local edit lands while the pull
-      // request is in flight. The skipped remote change must not rewrite the
-      // edit's causal base, or the follow-up push would silently overwrite A.
-      await withApi(mirrorB, clientB, async (origin) => {
-        const engine = engineFor(origin, clientB);
-        remote.nextPullDelayMs = 500;
-        const cycle = engine.syncNow("pull-race");
-        await remote.waitForPullStart();
-        await updateBoard(boardId, { name: "B edit" }, "local-user", getDb());
-        await cycle;
-
-        const conflicts = await listSyncConflicts();
-        expect(conflicts).toHaveLength(1);
-        expect(conflicts[0]).toMatchObject({
-          entityType: "board",
-          entityId: boardId,
-          incomingData: expect.objectContaining({ name: "B edit" }),
-          winningData: expect.objectContaining({ name: "A edit" }),
-        });
-      });
-
-      expect(remote.entity(userId, "board", boardId)?.data.name).toBe("A edit");
-    } finally {
-      remote.nextPullDelayMs = 0;
-      await mirrorA.close();
-      await mirrorB.close();
-    }
+    expect(remote.entity(user.id, "board", boardId)?.data.name).toBe("A edit");
   });
 
   it("converges concurrent whiteboard saves without conflicts", async () => {
-    const userId = "user-whiteboard";
-    const user = {
-      id: userId,
-      name: "Whiteboard",
-      email: "whiteboard@example.test",
-    };
-    const mirrorA = await createTestDatabase();
-    const mirrorB = await createTestDatabase();
-    await mirrorA.client.execute(LOCAL_USER_STUB);
-    await mirrorB.client.execute(LOCAL_USER_STUB);
-    const fakeClient = clientFor(user);
-
-    const withApi = async <T,>(
-      db: TestDatabase,
-      operation: (origin: string) => Promise<T>,
-    ): Promise<T> => {
-      await activateDatabase(db.url);
-      const api = await startLocalApi(userId);
-      try {
-        return await operation(api.url);
-      } finally {
-        api.close();
-      }
-    };
-    const engineFor = (origin: string) =>
-      new SyncEngine({
-        getClient: () => fakeClient as unknown as PremiumApiClient,
-        getLocalOrigin: () => origin,
-        isOnline: () => true,
-        log: () => undefined,
-        onStatus: () => undefined,
-        onUnauthorized: () => undefined,
-      });
+    const user = testUser("user-whiteboard");
+    const client = clientFor(user);
+    const mirrorA = await freshDatabase();
+    const mirrorB = await freshDatabase();
     const scene = (label: string) =>
       JSON.stringify({
         elements: [{ id: label, version: 1 }],
@@ -1184,94 +1025,57 @@ describe("cross-device premium sync lifecycle", () => {
         files: {},
       });
 
-    try {
-      let boardId = "";
-      await withApi(mirrorA, async (origin) => {
-        const engine = engineFor(origin);
-        await engine.syncNow("startup");
-        const board = await createBoard(
-          { name: "Shared canvas", type: "whiteboard" },
-          "local-user",
-          getDb(),
-        );
-        boardId = board.id;
-        await engine.syncNow("local-change");
-      });
+    let boardId = "";
+    await withApi(mirrorA, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      await engine.syncNow("startup");
+      const board = await createBoard(
+        { name: "Shared canvas", type: "whiteboard" },
+        "local-user",
+        getDb(),
+      );
+      boardId = board.id;
+      await engine.syncNow("local-change");
+    });
 
-      await withApi(mirrorB, async (origin) => {
-        await engineFor(origin).syncNow("startup");
-      });
+    await withApi(mirrorB, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("startup");
+    });
 
-      // Device A saves and pushes a new scene.
-      await withApi(mirrorA, async (origin) => {
-        await saveWhiteboardScene(boardId, scene("cloud"), "local-user", getDb());
-        await engineFor(origin).syncNow("local-change");
-      });
+    await withApi(mirrorA, user.id, async (origin) => {
+      await saveWhiteboardScene(boardId, scene("cloud"), "local-user", getDb());
+      await engineFor(client, origin).syncNow("local-change");
+    });
 
-      // Device B has not pulled that change yet, so its snapshot is based on a
-      // stale revision. The server must accept it (last-write-wins) instead of
-      // recording a whiteboard conflict, and saving a scene must not queue a
-      // phantom board change.
-      await withApi(mirrorB, async (origin) => {
-        await saveWhiteboardScene(boardId, scene("local"), "local-user", getDb());
-        const pending = await getClient().execute(
-          "select entity_type from sync_changes",
-        );
-        expect(pending.rows.map((row) => row.entity_type)).toEqual(["whiteboard"]);
+    // B's snapshot is based on a stale revision. The server must accept it
+    // (last-write-wins) instead of recording a whiteboard conflict, and saving
+    // a scene must not queue a phantom board change.
+    await withApi(mirrorB, user.id, async (origin) => {
+      await saveWhiteboardScene(boardId, scene("local"), "local-user", getDb());
+      const pending = await getClient().execute(
+        "select entity_type from sync_changes",
+      );
+      expect(pending.rows.map((row) => row.entity_type)).toEqual(["whiteboard"]);
 
-        await engineFor(origin).syncNow("local-change");
-        expect(await listSyncConflicts()).toEqual([]);
-      });
+      await engineFor(client, origin).syncNow("local-change");
+      expect(await listSyncConflicts()).toEqual([]);
+    });
 
-      // Device A converges on B's last-written scene.
-      await withApi(mirrorA, async (origin) => {
-        await engineFor(origin).syncNow("pull");
-        const result = await getClient().execute({
-          sql: "select scene from whiteboards where board_id = ?",
-          args: [boardId],
-        });
-        expect(String(result.rows[0]?.scene)).toBe(scene("local"));
+    await withApi(mirrorA, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("pull");
+      const result = await getClient().execute({
+        sql: "select scene from whiteboards where board_id = ?",
+        args: [boardId],
       });
-    } finally {
-      await mirrorA.close();
-      await mirrorB.close();
-    }
+      expect(String(result.rows[0]?.scene)).toBe(scene("local"));
+    });
   });
 
   it("syncs markdown note sources across devices without modification", async () => {
-    const userId = "user-markdown";
-    const user = {
-      id: userId,
-      name: "Markdown",
-      email: "markdown@example.test",
-    };
-    const mirrorA = await createTestDatabase();
-    const mirrorB = await createTestDatabase();
-    await mirrorA.client.execute(LOCAL_USER_STUB);
-    await mirrorB.client.execute(LOCAL_USER_STUB);
-    const fakeClient = clientFor(user);
-
-    const withApi = async <T,>(
-      db: TestDatabase,
-      operation: (origin: string) => Promise<T>,
-    ): Promise<T> => {
-      await activateDatabase(db.url);
-      const api = await startLocalApi(userId);
-      try {
-        return await operation(api.url);
-      } finally {
-        api.close();
-      }
-    };
-    const engineFor = (origin: string) =>
-      new SyncEngine({
-        getClient: () => fakeClient as unknown as PremiumApiClient,
-        getLocalOrigin: () => origin,
-        isOnline: () => true,
-        log: () => undefined,
-        onStatus: () => undefined,
-        onUnauthorized: () => undefined,
-      });
+    const user = testUser("user-markdown");
+    const client = clientFor(user);
+    const mirrorA = await freshDatabase();
+    const mirrorB = await freshDatabase();
 
     const richDocument = JSON.stringify([
       {
@@ -1284,104 +1088,252 @@ describe("cross-device premium sync lifecycle", () => {
     ]);
     const sourceA =
       "# Title\n\n**bold** and ![shot](/api/images/image-1)\n\n- one\n- two\n";
-    const noteRow = (boardId: string) =>
-      getClient().execute({
+    const noteRow = async (boardId: string) => {
+      const result = await getClient().execute({
         sql: "select document, format, markdown from notes where board_id = ?",
         args: [boardId],
       });
+      return result.rows[0];
+    };
 
-    try {
-      let boardId = "";
-      await withApi(mirrorA, async (origin) => {
-        const engine = engineFor(origin);
-        await engine.syncNow("startup");
-        const board = await createBoard(
-          { name: "Markdown notes", type: "note" },
-          "local-user",
-          getDb(),
-        );
-        boardId = board.id;
-        await saveNoteDocument(boardId, richDocument, "local-user", getDb());
-        await engine.syncNow("local-change");
-      });
+    let boardId = "";
+    await withApi(mirrorA, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      await engine.syncNow("startup");
+      const board = await createBoard(
+        { name: "Markdown notes", type: "note" },
+        "local-user",
+        getDb(),
+      );
+      boardId = board.id;
+      await saveNoteDocument(boardId, richDocument, "local-user", getDb());
+      await engine.syncNow("local-change");
+    });
 
-      // Device B receives the rich note as-is.
-      await withApi(mirrorB, async (origin) => {
-        await engineFor(origin).syncNow("startup");
-        const row = await noteRow(boardId);
-        expect(String(row.rows[0]?.format)).toBe("rich");
-        expect(String(row.rows[0]?.document)).toBe(richDocument);
-        expect(row.rows[0]?.markdown).toBeNull();
-      });
+    await withApi(mirrorB, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("startup");
+      const row = await noteRow(boardId);
+      expect(String(row?.format)).toBe("rich");
+      expect(String(row?.document)).toBe(richDocument);
+      expect(row?.markdown).toBeNull();
+    });
 
-      // Device A switches the note to markdown and syncs it.
-      await withApi(mirrorA, async (origin) => {
-        await saveNoteContent(
-          boardId,
-          { format: "markdown", markdown: sourceA },
-          "local-user",
-          getDb(),
-        );
-        await engineFor(origin).syncNow("local-change");
-      });
+    await withApi(mirrorA, user.id, async (origin) => {
+      await saveNoteContent(
+        boardId,
+        { format: "markdown", markdown: sourceA },
+        "local-user",
+        getDb(),
+      );
+      await engineFor(client, origin).syncNow("local-change");
+    });
 
-      // Device B pulls the exact source, format and untouched rich document.
-      await withApi(mirrorB, async (origin) => {
-        await engineFor(origin).syncNow("pull");
-        const row = await noteRow(boardId);
-        expect(String(row.rows[0]?.format)).toBe("markdown");
-        expect(String(row.rows[0]?.markdown)).toBe(sourceA);
-        expect(String(row.rows[0]?.document)).toBe(richDocument);
-      });
+    // B pulls the exact source and format, and the rich document is untouched.
+    await withApi(mirrorB, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("pull");
+      const row = await noteRow(boardId);
+      expect(String(row?.format)).toBe("markdown");
+      expect(String(row?.markdown)).toBe(sourceA);
+      expect(String(row?.document)).toBe(richDocument);
+    });
 
-      // Device B edits the source; only the note entity is queued.
-      const sourceB = "# Title\n\nEdited on B\n";
-      await withApi(mirrorB, async (origin) => {
-        await saveNoteContent(
-          boardId,
-          { format: "markdown", markdown: sourceB },
-          "local-user",
-          getDb(),
-        );
-        const pending = await getClient().execute(
-          "select entity_type from sync_changes",
-        );
-        expect(pending.rows.map((row) => row.entity_type)).toEqual(["note"]);
-        await engineFor(origin).syncNow("local-change");
-      });
+    const sourceB = "# Title\n\nEdited on B\n";
+    await withApi(mirrorB, user.id, async (origin) => {
+      await saveNoteContent(
+        boardId,
+        { format: "markdown", markdown: sourceB },
+        "local-user",
+        getDb(),
+      );
+      const pending = await getClient().execute(
+        "select entity_type from sync_changes",
+      );
+      expect(pending.rows.map((row) => row.entity_type)).toEqual(["note"]);
+      await engineFor(client, origin).syncNow("local-change");
+    });
 
-      // Device A converges on B's source byte-for-byte.
-      await withApi(mirrorA, async (origin) => {
-        await engineFor(origin).syncNow("pull");
-        const row = await noteRow(boardId);
-        expect(String(row.rows[0]?.format)).toBe("markdown");
-        expect(String(row.rows[0]?.markdown)).toBe(sourceB);
-        expect(String(row.rows[0]?.document)).toBe(richDocument);
-      });
-    } finally {
-      await mirrorA.close();
-      await mirrorB.close();
-    }
+    await withApi(mirrorA, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("pull");
+      const row = await noteRow(boardId);
+      expect(String(row?.format)).toBe("markdown");
+      expect(String(row?.markdown)).toBe(sourceB);
+      expect(String(row?.document)).toBe(richDocument);
+    });
   });
 
-  it("reports sync status that ends in idle without pending changes", async () => {    await activateDatabase(mirrorA.url);
-    const apiA = await startLocalApi(USER_A.id);
+  it("reports syncing and then idle for a successful cycle", async () => {
+    const user = testUser("user-status");
+    const mirror = await freshDatabase();
     const statuses: SyncStatus[] = [];
-    const fakeClient = clientFor(USER_A);
-    const engine = new SyncEngine({
-      getClient: () => fakeClient as unknown as PremiumApiClient,
-      getLocalOrigin: () => apiA.url,
-      isOnline: () => true,
-      log: () => undefined,
-      onStatus: (status) => statuses.push(status),
-      onUnauthorized: () => undefined,
+
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(clientFor(user), origin, {
+        onStatus: (status) => statuses.push(status),
+      });
+      await engine.syncNow("startup");
     });
-    try {
-      const final = await engine.syncNow("startup");
-      expect(final.phase).toBe("idle");
-      expect(final.pendingChanges).toBe(0);
-    } finally {
-      apiA.close();
-    }
+
+    expect(statuses.map((status) => status.phase)).toEqual(["syncing", "idle"]);
+    expect(statuses.at(-1)).toMatchObject({ pendingChanges: 0, lastError: null });
+  });
+});
+
+describe("sync engine failure handling", () => {
+  it("does not contact the server while offline", async () => {
+    const user = testUser("user-offline");
+    const mirror = await freshDatabase();
+
+    await withApi(mirror, user.id, async (origin) => {
+      await createBoard({ name: "Offline board" }, "local-user", getDb());
+      const status = await engineFor(clientFor(user), origin, {
+        isOnline: () => false,
+      }).syncNow("offline");
+
+      expect(status.phase).toBe("error");
+      expect(status.lastError).toMatch(/offline/i);
+      expect(remote.entityCount(user.id)).toBe(0);
+    });
+  });
+
+  it("expires the session on 401 and reports the rejected client", async () => {
+    const user = testUser("user-unauthorized");
+    const mirror = await freshDatabase();
+    const client = {
+      ...clientFor(user),
+      async me(): Promise<never> {
+        throw new PremiumApiError("Unauthorized", 401);
+      },
+    };
+    const rejected: unknown[] = [];
+
+    await withApi(mirror, user.id, async (origin) => {
+      const status = await engineFor(client, origin, {
+        onUnauthorized: (rejectedClient) => rejected.push(rejectedClient),
+      }).syncNow("startup");
+
+      expect(rejected).toEqual([client]);
+      expect(status).toMatchObject({
+        phase: "error",
+        lastError: "Your premium session expired. Sign in again.",
+        pendingChanges: 0,
+      });
+    });
+  });
+
+  it("keeps local changes pending when the account is not entitled", async () => {
+    const user = testUser("user-not-entitled");
+    const mirror = await freshDatabase();
+    const base = clientFor(user);
+    const client = {
+      ...base,
+      async entitlement() {
+        const billing = await base.entitlement();
+        return {
+          ...billing,
+          entitlement: { ...billing.entitlement, entitled: false },
+        };
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      await createBoard({ name: "Unpaid board" }, "local-user", getDb());
+      const status = await engineFor(client, origin).syncNow("startup");
+
+      expect(status.phase).toBe("subscription_required");
+      expect(status.pendingChanges).toBeGreaterThan(0);
+      expect(status.pendingChanges).toBe(await pendingChanges(origin));
+      expect(remote.entityCount(user.id)).toBe(0);
+    });
+  });
+
+  it("reports subscription_required when a push is rejected with 402", async () => {
+    const user = testUser("user-payment-required");
+    const mirror = await freshDatabase();
+    const client = {
+      ...clientFor(user),
+      async pushChanges(): Promise<never> {
+        throw new PremiumApiError("Payment required", 402);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      await createBoard({ name: "Lapsed board" }, "local-user", getDb());
+      const status = await engineFor(client, origin).syncNow("startup");
+
+      expect(status.phase).toBe("subscription_required");
+      expect(status.lastError).toBeNull();
+      expect(status.pendingChanges).toBe(await pendingChanges(origin));
+      expect(status.pendingChanges).toBeGreaterThan(0);
+    });
+  });
+
+  it("follows pull pages until the server reports no more changes", async () => {
+    const user = testUser("user-pagination");
+    const source = await freshDatabase();
+    const target = await freshDatabase();
+    const names = ["One", "Two", "Three", "Four", "Five"];
+
+    await withApi(source, user.id, async (origin) => {
+      const engine = engineFor(clientFor(user), origin);
+      await engine.syncNow("startup");
+      for (const name of names) {
+        await createBoard({ name }, "local-user", getDb());
+      }
+      await engine.syncNow("local-change");
+    });
+
+    const pulls: number[] = [];
+    const pagedClient = {
+      ...clientFor(user),
+      async pullChanges(since: number) {
+        pulls.push(since);
+        return remote.pull(user.id, since, 2);
+      },
+    };
+    await withApi(target, user.id, async (origin) => {
+      const status = await engineFor(pagedClient, origin).syncNow("startup");
+      expect(status.phase).toBe("idle");
+    });
+
+    expect((await boardNames(target)).sort()).toEqual([...names].sort());
+    expect(pulls.length).toBeGreaterThan(2);
+    expect(pulls).toEqual([...pulls].sort((a, b) => a - b));
+  });
+
+  it("restarts the pull cursor when the server's revision moves backwards", async () => {
+    const user = testUser("user-cursor-reset");
+    const mirror = await freshDatabase();
+    const logs: string[] = [];
+
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(clientFor(user), origin, {
+        log: (line) => logs.push(line),
+      });
+      await engine.syncNow("startup");
+      const board = await createBoard({ name: "Before restore" }, "local-user", getDb());
+      for (const name of ["Edit 1", "Edit 2"]) {
+        await updateBoard(board.id, { name }, "local-user", getDb());
+        await engine.syncNow("local-change");
+      }
+
+      remote.resetWorkspace(user.id);
+      remote.simulateRemoteEdit(user.id, "board", board.id, {
+        id: board.id,
+        owner_id: "local-user",
+        project_id: board.projectId,
+        type: board.type,
+        name: "Restored",
+        description: null,
+        position: board.position,
+        created_at: new Date(board.createdAt).getTime(),
+        updated_at: Date.now(),
+      });
+
+      const status = await engine.syncNow("after-restore");
+      expect(status.phase).toBe("idle");
+    });
+
+    expect(logs.some((line) => line.includes("moved backwards"))).toBe(true);
+    expect(await boardNames(mirror)).toEqual(["Restored"]);
   });
 });

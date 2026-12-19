@@ -30,6 +30,10 @@ describe("userFacingErrorMessage", () => {
     ).toBe("Email or password is incorrect.");
   });
 
+  it("stringifies non-Error values", () => {
+    expect(userFacingErrorMessage("Error: offline")).toBe("offline");
+  });
+
   it("keeps the original error available as the cause", () => {
     const original = new Error(
       "Error invoking remote method 'masar:premium-login': PremiumApiError: Email or password is incorrect.",

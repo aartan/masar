@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   collectSceneImageIds,
+  fileIdsWithEmbeddedImages,
   imageReference,
   imageReferenceId,
   parseSceneDocument,
@@ -183,9 +184,33 @@ describe("sameSceneContent", () => {
     expect(sameSceneContent(first, second)).toBe(false);
   });
 
-  it("falls back to strict inequality for malformed scenes", () => {
+  it("compares malformed scenes by exact string only", () => {
     expect(sameSceneContent("not json", "not json")).toBe(true);
     expect(sameSceneContent("not json", "other")).toBe(false);
     expect(sameSceneContent("{}", "{\"elements\":\"nope\"}")).toBe(false);
+  });
+
+  it("distinguishes scenes whose files have different ids", () => {
+    expect(
+      sameSceneContent(scene({ a: "masar://img-1" }), scene({ b: "masar://img-1" })),
+    ).toBe(false);
+  });
+});
+
+describe("fileIdsWithEmbeddedImages", () => {
+  it("lists embedded files that have no stored reference yet", () => {
+    const raw = JSON.stringify({
+      elements: [],
+      appState: {},
+      files: {
+        embedded: file(EMBEDDED),
+        uploaded: file(EMBEDDED),
+        referenced: file("masar://img-1"),
+      },
+    });
+    expect(
+      fileIdsWithEmbeddedImages(raw, new Map([["uploaded", "img-2"]])),
+    ).toEqual(["embedded"]);
+    expect(fileIdsWithEmbeddedImages("not json")).toEqual([]);
   });
 });

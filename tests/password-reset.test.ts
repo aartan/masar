@@ -46,7 +46,7 @@ describe("PremiumApiClient.requestPasswordReset", () => {
     });
   });
 
-  it("surfaces the API error without revealing account existence", async () => {
+  it("surfaces the API error message and code", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>

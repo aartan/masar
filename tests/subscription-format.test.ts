@@ -27,7 +27,6 @@ describe("entitlementSummary", () => {
     const summary = entitlementSummary(entitlement());
 
     expect(summary.title).toBe("Renews on December 15, 2026.");
-    expect(summary.title).not.toContain("November 15");
     expect(formatBillingDate(entitlementEndDate(entitlement()))).toBe(
       "December 15, 2026",
     );

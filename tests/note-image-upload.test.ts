@@ -3,14 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientApiError } from "@/lib/client-api";
 import { uploadNoteImage } from "@/lib/use-note-images";
 
-vi.mock("@/lib/client-image", () => ({
+vi.mock("@/lib/client-image", async (importOriginal) => ({
+  ...((await importOriginal()) as Record<string, unknown>),
   validateImageFile: vi.fn(async () => ({ ok: true as const, file: FILE })),
   uploadImageFile: vi.fn(),
-  isImageStorageUnavailable: vi.fn(
-    (error: unknown) =>
-      error instanceof ClientApiError &&
-      [401, 402, 404, 409, 502, 503, 504].includes(error.status),
-  ),
 }));
 
 vi.mock("@/lib/client-api", async (importOriginal) => {
@@ -33,11 +29,8 @@ const FILE = new File(["image-bytes"], "photo.png", { type: "image/png" });
 const DATA_URL = "data:image/png;base64,aW1hZ2UtYnl0ZXM=";
 
 import { api } from "@/lib/client-api";
-import {
-  isImageStorageUnavailable,
-  uploadImageFile,
-  validateImageFile,
-} from "@/lib/client-image";
+import { uploadImageFile, validateImageFile } from "@/lib/client-image";
+import { toast } from "sonner";
 import { blobToDataUrl } from "@/lib/whiteboard-image-hydration";
 
 describe("uploadNoteImage", () => {
@@ -72,7 +65,6 @@ describe("uploadNoteImage", () => {
       "processing",
       "caching",
     ]);
-    // The bytes were cached locally, keyed by the image id.
     expect(api).toHaveBeenCalledWith(
       "/api/boards/board-1/images/image-1/cache",
       expect.objectContaining({
@@ -118,9 +110,26 @@ describe("uploadNoteImage", () => {
     expect(url).toBe(DATA_URL);
     expect(blobToDataUrl).toHaveBeenCalledWith(FILE);
     expect(onStoredInCloud).toHaveBeenCalledWith(false);
-    // No cache write is attempted for the embedded fallback.
     expect(api).not.toHaveBeenCalled();
-    expect(isImageStorageUnavailable).toHaveBeenCalled();
+  });
+
+  it("rethrows other upload errors with a toast instead of embedding", async () => {
+    const error = new ClientApiError("Unsupported file type.", 415);
+    vi.mocked(uploadImageFile).mockRejectedValue(error);
+
+    await expect(uploadNoteImage("board-1", FILE)).rejects.toBe(error);
+    expect(blobToDataUrl).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      "Could not add image",
+      expect.objectContaining({ description: "Unsupported file type." }),
+    );
+  });
+
+  it("suppresses toasts for silent uploads", async () => {
+    vi.mocked(uploadImageFile).mockRejectedValue(new ClientApiError("nope", 415));
+
+    await expect(uploadNoteImage("board-1", FILE, { silent: true })).rejects.toThrow();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("rejects invalid files before any upload is attempted", async () => {

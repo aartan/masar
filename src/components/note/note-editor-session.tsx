@@ -19,6 +19,7 @@ export function NoteEditorSession({
   outlineOpen,
   onOutlineClose,
   handleEditorChange,
+  onSwitchToMarkdown,
 }: {
   editor: BlockNoteEditor;
   readOnly: boolean;
@@ -28,6 +29,7 @@ export function NoteEditorSession({
   outlineOpen: boolean;
   onOutlineClose: () => void;
   handleEditorChange: (editor: BlockNoteEditor) => void;
+  onSwitchToMarkdown?: () => void;
 }) {
   return (
     <BlockNoteView
@@ -46,6 +48,7 @@ export function NoteEditorSession({
           editor={editor}
           noteWidth={noteWidth}
           onNoteWidthChange={onNoteWidthChange}
+          onSwitchToMarkdown={onSwitchToMarkdown}
         />
       )}
       <NoteEditorContent

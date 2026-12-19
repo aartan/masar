@@ -6,6 +6,7 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  Braces,
   Check,
   Code,
   FileCode2,
@@ -131,7 +132,8 @@ function editorHistory(editor: BlockNoteEditor): { undo: boolean; redo: boolean 
   }
 }
 
-function NoteToolbarButton({
+/** An icon-only toolbar button with tooltip, shared with the markdown surface. */
+export function NoteToolbarButton({
   label,
   selected = false,
   disabled = false,
@@ -188,7 +190,8 @@ function NoteToolbarGroup({
   );
 }
 
-function NoteWidthIcon({ width }: { width: NoteWidth }) {
+/** The note width icon, shared with the markdown surface toolbar. */
+export function NoteWidthIcon({ width }: { width: NoteWidth }) {
   const lineWidth = width === "narrow" ? 6 : width === "standard" ? 12 : 18;
   const x = (24 - lineWidth) / 2;
 
@@ -233,10 +236,12 @@ export function NoteFormattingToolbar({
   editor,
   noteWidth,
   onNoteWidthChange,
+  onSwitchToMarkdown,
 }: {
   editor: BlockNoteEditor;
   noteWidth: NoteWidth;
   onNoteWidthChange: (width: NoteWidth) => void;
+  onSwitchToMarkdown?: () => void;
 }) {
   // Re-render on selection and content changes so every control reflects the
   // current cursor state (block type, active styles, undo availability).
@@ -821,6 +826,20 @@ export function NoteFormattingToolbar({
             </DropdownMenuContent>
           </DropdownMenu>
         </NoteToolbarGroup>
+
+        {onSwitchToMarkdown && (
+          <>
+            <span className="masar-note-toolbar-divider" aria-hidden="true" />
+            <NoteToolbarGroup label="Markdown">
+              <NoteToolbarButton
+                label="Switch to Markdown"
+                onClick={onSwitchToMarkdown}
+              >
+                <Braces />
+              </NoteToolbarButton>
+            </NoteToolbarGroup>
+          </>
+        )}
       </div>
     </div>
   );

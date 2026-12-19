@@ -18,6 +18,7 @@ import {
   whiteboards,
   workspaceMeta,
 } from "@/db/schema";
+import { addDaysIso, todayIso } from "@/lib/dates";
 import { collectNoteHeadings, parseNoteDocument } from "@/lib/note-document";
 import { createProject } from "@/lib/server/projects";
 import {
@@ -128,6 +129,92 @@ describe("sample workspace seeding", () => {
     expect(elementTypes.has("diamond")).toBe(true);
     expect(elementTypes.has("arrow")).toBe(true);
     expect(elementTypes.has("text")).toBe(true);
+  });
+
+  it("writes local-calendar due dates relative to today", async () => {
+    await ensureSampleWorkspace(OWNER_ID, test.db);
+
+    const rows = await test.db.select().from(tasks);
+    const dueByTitle = new Map(rows.map((row) => [row.title, row.dueDate]));
+    const today = todayIso();
+
+    expect(dueByTitle.get("Explore offline-first mode")).toBe(
+      addDaysIso(today, 21),
+    );
+    expect(dueByTitle.get("Build command palette")).toBe(addDaysIso(today, 1));
+    expect(dueByTitle.get("Accessibility pass on board")).toBe(
+      addDaysIso(today, -1),
+    );
+    expect(dueByTitle.get("Ship marketing site")).toBe(addDaysIso(today, -1));
+  });
+
+  it("keeps the Needs polish arrow outside the review diamond and label", async () => {
+    await ensureSampleWorkspace(OWNER_ID, test.db);
+
+    const [sceneRow] = await test.db.select().from(whiteboards);
+    const elements = (parseSceneDocument(sceneRow?.scene ?? "{}")?.root
+      .elements ?? []) as Array<{
+      id: string;
+      type: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      points?: Array<[number, number]>;
+    }>;
+    const byId = new Map(elements.map((element) => [element.id, element]));
+
+    const diamond = byId.get("wb-review");
+    expect(diamond).toMatchObject({ x: 675, y: 350, width: 220, height: 120 });
+
+    const label = byId.get("wb-label-review");
+    expect(label).toBeDefined();
+    if (!diamond || !label) return;
+    const cx = diamond.x + diamond.width / 2;
+    const cy = diamond.y + diamond.height / 2;
+    const corners: Array<[number, number]> = [
+      [label.x, label.y],
+      [label.x + label.width, label.y],
+      [label.x, label.y + label.height],
+      [label.x + label.width, label.y + label.height],
+    ];
+    for (const [x, y] of corners) {
+      const distance =
+        Math.abs(x - cx) / (diamond.width / 2) +
+        Math.abs(y - cy) / (diamond.height / 2);
+      expect(distance).toBeLessThanOrEqual(1);
+    }
+
+    const endpoints = (id: string) => {
+      const arrow = byId.get(id);
+      expect(arrow?.points).toHaveLength(2);
+      if (!arrow?.points) return null;
+      const [startPoint, endPoint] = arrow.points;
+      if (!startPoint || !endPoint) return null;
+      return {
+        start: {
+          x: arrow.x + startPoint[0],
+          y: arrow.y + startPoint[1],
+        },
+        end: {
+          x: arrow.x + endPoint[0],
+          y: arrow.y + endPoint[1],
+        },
+      };
+    };
+
+    expect(endpoints("wb-arrow-beta-review")).toEqual({
+      start: { x: 720, y: 230 },
+      end: { x: 785, y: 350 },
+    });
+    expect(endpoints("wb-arrow-review-launch")).toEqual({
+      start: { x: 895, y: 410 },
+      end: { x: 950, y: 230 },
+    });
+    expect(endpoints("wb-arrow-review-iterate")).toEqual({
+      start: { x: 675, y: 410 },
+      end: { x: 440, y: 230 },
+    });
   });
 
   it("is idempotent and never seeds twice", async () => {

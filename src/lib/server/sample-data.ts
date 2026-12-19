@@ -14,6 +14,7 @@ import type {
   whiteboards,
 } from "@/db/schema";
 import type { LabelColor, Priority, TaskComplexity } from "@/lib/constants";
+import { addDaysIso, todayIso } from "@/lib/dates";
 import { noteMarkdownToBlocks } from "@/lib/note-markdown";
 
 /**
@@ -37,9 +38,7 @@ function hoursAgo(hours: number): Date {
 
 /** A date-only due date `days` from today (negative = in the past). */
 function isoDateFromNow(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
+  return addDaysIso(todayIso(), days);
 }
 
 interface SampleSubtask {
@@ -73,13 +72,13 @@ interface SampleTask {
 }
 
 export const SAMPLE_PROJECT = {
-  name: "Product Launch",
-  description: "Plan and ship the work that moves Masar forward.",
+  name: "Sample Project",
+  description: "Plan and ship the work that moves project forward.",
 } as const;
 
 const SAMPLE_BOARD = {
   name: "Product Launch",
-  description: "Plan and ship the work that moves Masar forward.",
+  description: "Plan and ship the work that moves project forward.",
 } as const;
 
 const SAMPLE_COLUMNS = [
@@ -308,7 +307,8 @@ const SAMPLE_TASKS: SampleTask[] = [
   },
   {
     title: "Ship marketing site",
-    description: "A fast landing page with a live product tour and clear pricing.",
+    description:
+      "A fast landing page with a live product tour and clear pricing.",
     column: "Done",
     priority: "medium",
     complexity: "L",
@@ -334,15 +334,15 @@ const SAMPLE_NOTE = {
 
 const SAMPLE_NOTE_MARKDOWN = `# Launch plan
 
-Working notes for the Product Launch. Update the checklist as work lands.
+Working notes for the Sample Project. Keep this page current as the launch comes together.
 
 ## Goal
 
-Ship a local-first desktop app that makes project work feel light: three space types, keyboard-first, offline by default.
+Ship a calm, local-first workspace where tasks, whiteboards, and notes feel like one product: fast to open, keyboard-friendly, and useful offline.
 
 ## This week
 
-- [x] Freeze the feature set
+- [x] Freeze the launch scope
 - [x] Finish the command palette
 - [ ] Record the product tour
 - [ ] Final pricing pass
@@ -367,18 +367,13 @@ Ship a local-first desktop app that makes project work feel light: three space t
 - Kanban is the default space type; whiteboards and notes stay out of the way until you need them.
 - The free local workspace embeds images; premium sync stores them in the cloud.
 
-> Every project has a path. Masar helps you navigate it.
-
 ---
 
 Draft the announcement here once the checklist is green.`;
 
 // -- Whiteboard scene ------------------------------------------------------
 
-function sceneCommon(
-  id: string,
-  seed: number,
-): Record<string, unknown> {
+function sceneCommon(id: string, seed: number): Record<string, unknown> {
   return {
     id,
     angle: 0,
@@ -517,16 +512,70 @@ export function buildLaunchRoadmapScene(): string {
     sceneRectangle("wb-phase-launch", 900, 140, 200, 90, "#ffe3e3", 108),
     sceneText("wb-label-launch", 915, 165, "Launch", 20, 170, 30, 109),
 
-    sceneArrow("wb-arrow-research-build", 260, 185, [[0, 0], [80, 0]], 110),
-    sceneArrow("wb-arrow-build-beta", 540, 185, [[0, 0], [80, 0]], 111),
-    sceneArrow("wb-arrow-beta-launch", 820, 185, [[0, 0], [80, 0]], 112),
+    sceneArrow(
+      "wb-arrow-research-build",
+      260,
+      185,
+      [
+        [0, 0],
+        [80, 0],
+      ],
+      110,
+    ),
+    sceneArrow(
+      "wb-arrow-build-beta",
+      540,
+      185,
+      [
+        [0, 0],
+        [80, 0],
+      ],
+      111,
+    ),
+    sceneArrow(
+      "wb-arrow-beta-launch",
+      820,
+      185,
+      [
+        [0, 0],
+        [80, 0],
+      ],
+      112,
+    ),
 
-    sceneDiamond("wb-review", 700, 360, 170, 100, "#f3f0ff", 113),
-    sceneText("wb-label-review", 720, 390, "Needs polish?", 18, 140, 30, 114),
-    sceneArrow("wb-arrow-beta-review", 705, 230, [[0, 0], [70, 130]], 115),
-    sceneArrow("wb-arrow-review-launch", 870, 230, [[0, 180], [80, 0]], 116),
-    sceneArrow("wb-arrow-review-iterate", 470, 230, [[250, 180], [0, 0]], 117),
-    sceneText("wb-label-iterate", 560, 330, "iterate", 16, 100, 24, 118),
+    sceneDiamond("wb-review", 675, 350, 220, 120, "#f3f0ff", 113),
+    sceneText("wb-label-review", 725, 396, "Needs polish?", 18, 130, 30, 114),
+    sceneArrow(
+      "wb-arrow-beta-review",
+      720,
+      230,
+      [
+        [0, 0],
+        [65, 120],
+      ],
+      115,
+    ),
+    sceneArrow(
+      "wb-arrow-review-launch",
+      895,
+      230,
+      [
+        [0, 180],
+        [55, 0],
+      ],
+      116,
+    ),
+    sceneArrow(
+      "wb-arrow-review-iterate",
+      440,
+      230,
+      [
+        [235, 180],
+        [0, 0],
+      ],
+      117,
+    ),
+    sceneText("wb-label-iterate", 535, 345, "iterate", 16, 60, 24, 118),
 
     sceneRectangle("wb-sticky", 60, 380, 220, 130, "#fff3bf", 119),
     sceneText("wb-sticky-1", 80, 400, "Go / no-go", 18, 180, 26, 120),
@@ -688,9 +737,7 @@ export function buildSampleWorkspace(ownerId: string): SampleWorkspaceRows {
     const column = SAMPLE_COLUMNS.find((item) => item.name === task.column);
     const isDone = column?.isDone ?? false;
     const createdAt = daysAgo(task.createdDaysAgo);
-    const completedAt = isDone
-      ? daysAgo(task.completedDaysAgo ?? 1)
-      : null;
+    const completedAt = isDone ? daysAgo(task.completedDaysAgo ?? 1) : null;
     const updatedAt =
       task.updatedAgo.unit === "days"
         ? daysAgo(task.updatedAgo.value)
@@ -704,7 +751,8 @@ export function buildSampleWorkspace(ownerId: string): SampleWorkspaceRows {
       description: task.description ?? null,
       priority: task.priority,
       complexity: task.complexity,
-      dueDate: task.dueInDays === undefined ? null : isoDateFromNow(task.dueInDays),
+      dueDate:
+        task.dueInDays === undefined ? null : isoDateFromNow(task.dueInDays),
       position,
       completedAt,
       createdAt,

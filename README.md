@@ -18,7 +18,6 @@ Work is organised as **Workspace → Projects → Folders → Spaces → Tasks**
 
 Spaces have a name, an optional description, and a distinct icon per type. Reorder projects, drag spaces and folders to reorder or nest them, and move spaces between folders or projects. Each project has its own overview with its folders, spaces, completion progress, upcoming tasks, and recent activity.
 
-Fresh installations open with a sample project — a Kanban space, a whiteboard, and a note filled with realistic tasks — so every feature is easy to explore before real work exists. It lives in its own project and can be renamed, archived, or deleted like any other.
 
 ## Overview dashboard
 

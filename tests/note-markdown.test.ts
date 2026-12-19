@@ -333,6 +333,13 @@ describe("note markdown parsing", () => {
   it("parses safely, returning null instead of throwing on failure", () => {
     expect(parseNoteMarkdownSafe("# ok")).not.toBeNull();
     expect(parseNoteMarkdownSafe("")).toEqual([]);
+    expect(
+      parseNoteMarkdownSafe("# ok", {
+        createId: () => {
+          throw new Error("boom");
+        },
+      }),
+    ).toBeNull();
   });
 });
 
@@ -382,6 +389,8 @@ describe("safeNoteImageSource", () => {
     );
     expect(safeNoteImageSource("javascript:alert(1)")).toBeNull();
     expect(safeNoteImageSource("file:///etc/passwd")).toBeNull();
+    expect(safeNoteImageSource("data:image/svg+xml,<svg></svg>")).toBeNull();
+    expect(safeNoteImageSource("DATA:IMAGE/SVG+XML;base64,PHN2Zz4=")).toBeNull();
   });
 });
 

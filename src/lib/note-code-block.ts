@@ -1,24 +1,7 @@
 /**
- * Code block language support and syntax highlighting for the note editor.
- *
- * BlockNote ships an opt-in `SyntaxHighlightingExtension` (ProseMirror
- * decorations driven by prosemirror-highlight + Shiki). The default code
- * block spec already reports each block's `language` prop to the
- * highlighter, but it declares no `supportedLanguages`, so every code block
- * stays plain "text" and no language can be selected. This module supplies:
- *
- * - a supported-language registry whose keys are Shiki grammar ids, so they
- *   double as the language picker's values and the highlighter's language
- *   names,
- * - a code block spec with the registry wired in, whose `parse` clamps
- *   unknown languages (pasted HTML, synced documents) back to plain text —
- *   BlockNote's picker render throws for languages outside the registry,
- * - a Shiki highlighter composed of a small set of grammars that are lazily
- *   imported per language, so a grammar is only fetched the first time it
- *   is highlighted,
- * - a Shiki highlighter whose light/dark themes are normalized so variable
- *   declarations and references render in one consistent color, and
- * - the note schema and the highlighting extension instance for the editor.
+ * BlockNote's default code block declares no `supportedLanguages`, so every
+ * block stays plain text. The registry below fixes that; its keys are Shiki
+ * grammar ids, doubling as picker values and highlighter language names.
  */
 
 import {
@@ -33,14 +16,9 @@ import type { ThemeRegistration } from "shiki/core";
 
 import type { NoteBlockRecord } from "@/lib/note-document";
 
-/** The language stored on code blocks that are not highlighted. */
 export const NOTE_CODE_DEFAULT_LANGUAGE = "text";
 
-/**
- * The languages the code block picker offers. Keys are Shiki grammar ids so
- * the stored block prop can be highlighted directly; aliases power the
- * markdown input rule (```js) and pasted `language-*` classes.
- */
+/** Aliases power the markdown input rule (```js) and pasted `language-*` classes. */
 export const NOTE_CODE_LANGUAGES: Record<
   string,
   { name: string; aliases?: string[] }
@@ -77,12 +55,9 @@ const noteCodeBlockBaseSpec = createCodeBlockSpec({
 });
 
 /**
- * The note schema's code block: the default spec plus the language registry.
- * The wrapped `parse` keeps the editor from ever holding an unsupported
- * language (BlockNote's picker render would throw on it); JSON documents are
- * normalized separately via {@link normalizeNoteCodeLanguages}. The wrapped
- * `render` disables spellcheck on the code surface, so the browser never
- * underlines valid identifiers as if they were misspelled words.
+ * `parse` clamps unsupported languages because BlockNote's picker render
+ * throws on them; JSON documents go through {@link normalizeNoteCodeLanguages}
+ * instead.
  */
 const NOTE_CODE_BLOCK_SPEC = {
   ...noteCodeBlockBaseSpec,
@@ -93,7 +68,7 @@ const NOTE_CODE_BLOCK_SPEC = {
       if (
         props &&
         typeof props.language === "string" &&
-        !(props.language in NOTE_CODE_LANGUAGES)
+        !Object.hasOwn(NOTE_CODE_LANGUAGES, props.language)
       ) {
         return { ...props, language: NOTE_CODE_DEFAULT_LANGUAGE };
       }
@@ -123,7 +98,6 @@ const NOTE_CODE_BLOCK_SPEC = {
   },
 };
 
-/** The note editor schema: default blocks with the code block above. */
 export const NOTE_SCHEMA = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
@@ -131,10 +105,6 @@ export const NOTE_SCHEMA = BlockNoteSchema.create({
   },
 });
 
-/**
- * Grammars for every highlighted language, imported lazily so the browser
- * only fetches a grammar the first time that language is highlighted.
- */
 const NOTE_CODE_HIGHLIGHTER_LANGS = {
   javascript: () => import("@shikijs/langs/javascript"),
   typescript: () => import("@shikijs/langs/typescript"),
@@ -162,20 +132,10 @@ const NOTE_CODE_HIGHLIGHTER_LANGS = {
 };
 
 /**
- * A token theme adjusted for the note editor.
- *
- * The GitHub themes style the TextMate scope `variable.other.constant` blue.
- * The JavaScript/TypeScript grammars (and others) assign that scope to every
- * *variable declaration* identifier, while references to the same variable
- * get `variable.other.readwrite` (the default foreground) — so an identifier
- * changes color depending on whether it is being declared or referenced.
- *
- * Removing `variable.other.constant` from the theme's constant entry makes
- * declarations and references render in the same default foreground, in
- * every language whose grammar uses that scope, while genuinely constant
- * things (`constant`, `entity.name.constant`, `variable.other.enummember`,
- * `variable.language` — enum members, `undefined`, `true`, ...) keep their
- * color. The theme is deep-cloned so the frozen vendor object is untouched.
+ * Grammars tag variable declarations `variable.other.constant`, which the
+ * GitHub themes color blue while references stay default, so an identifier
+ * changed color between declaration and use. Dropping that scope keeps real
+ * constants colored. The vendor theme is frozen, hence the clone.
  */
 export function buildNoteCodeTheme(theme: ThemeRegistration): ThemeRegistration {
   const clone = structuredClone(theme);
@@ -199,10 +159,8 @@ export function buildNoteCodeTheme(theme: ThemeRegistration): ThemeRegistration 
 }
 
 /**
- * One light and one dark theme. BlockNote's highlighting extension picks the
- * light/dark theme pair by name (`/light/i`, `/dark/i`) and emits tokens
- * with `--shiki-light`/`--shiki-dark` color variables; note-theme.css
- * resolves them against the app's active color scheme.
+ * BlockNote picks the theme pair by name (`/light/i`, `/dark/i`);
+ * note-theme.css resolves the emitted `--shiki-*` variables.
  */
 const NOTE_CODE_HIGHLIGHTER_THEMES = {
   "github-light": async () =>
@@ -214,8 +172,7 @@ const NOTE_CODE_HIGHLIGHTER_THEMES = {
 const noteCodeHighlighterFactory = createBundledHighlighter({
   langs: NOTE_CODE_HIGHLIGHTER_LANGS,
   themes: NOTE_CODE_HIGHLIGHTER_THEMES,
-  // The JavaScript regex engine needs no WASM payload and supports all of
-  // the languages above; grammars load lazily through `loadLanguage`.
+  // No WASM payload, and it supports every language above.
   engine: () => createJavaScriptRegexEngine(),
 });
 
@@ -223,12 +180,6 @@ let noteCodeHighlighterPromise: ReturnType<
   typeof noteCodeHighlighterFactory
 > | null = null;
 
-/**
- * The Shiki highlighter for the note editor, created once and reused. Called
- * lazily by the syntax highlighting extension on the first highlighted code
- * block; the themes load then, while each language's grammar loads on first
- * use (BlockNote calls `loadLanguage` on the returned highlighter).
- */
 export function createNoteCodeHighlighter() {
   noteCodeHighlighterPromise ??= noteCodeHighlighterFactory({
     themes: ["github-light", "github-dark"],
@@ -237,31 +188,31 @@ export function createNoteCodeHighlighter() {
   return noteCodeHighlighterPromise;
 }
 
-/** Editor-wide syntax highlighting for plain-content blocks (code blocks). */
 export const NOTE_SYNTAX_HIGHLIGHTING = SyntaxHighlightingExtension({
   createHighlighter: () => createNoteCodeHighlighter(),
 });
 
-/**
- * Clamp every code block's stored language to the supported registry, so a
- * persisted or synced document can never put an unsupported language into
- * the editor. Blocks already using a supported language are returned
- * unchanged.
- */
 export function normalizeNoteCodeLanguages(
   blocks: NoteBlockRecord[],
 ): NoteBlockRecord[] {
   const normalize = (block: NoteBlockRecord): NoteBlockRecord => {
     if (block.type !== "codeBlock") {
-      const content = Array.isArray(block.content)
-        ? block.content.map((child) =>
-            child && typeof child === "object" && !Array.isArray(child)
-              ? normalize(child as NoteBlockRecord)
-              : child,
-          )
-        : block.content;
-      if (content === block.content) return block;
-      return { ...block, content };
+      const normalizeNested = (nested: unknown): unknown =>
+        Array.isArray(nested)
+          ? nested.map((child) =>
+              child && typeof child === "object" && !Array.isArray(child)
+                ? normalize(child as NoteBlockRecord)
+                : child,
+            )
+          : nested;
+      const content = normalizeNested(block.content);
+      const children = normalizeNested(block.children);
+      if (content === block.content && children === block.children) return block;
+      return {
+        ...block,
+        ...(block.content !== undefined ? { content } : {}),
+        ...(block.children !== undefined ? { children } : {}),
+      };
     }
 
     const props =
@@ -270,7 +221,7 @@ export function normalizeNoteCodeLanguages(
         : null;
     const language =
       typeof props?.language === "string" &&
-      props.language in NOTE_CODE_LANGUAGES
+      Object.hasOwn(NOTE_CODE_LANGUAGES, props.language)
         ? props.language
         : NOTE_CODE_DEFAULT_LANGUAGE;
     if (props && props.language === language) return block;

@@ -13,18 +13,17 @@ import {
 import type { NoteBlockRecord } from "@/lib/note-document";
 
 describe("note code block languages", () => {
-  it("registers plain text and at least a handful of real languages", () => {
-    expect(NOTE_CODE_LANGUAGES.text?.name).toBeDefined();
-    for (const language of [
-      "javascript",
-      "typescript",
-      "python",
-      "json",
-      "html",
-      "css",
-    ]) {
-      expect(NOTE_CODE_LANGUAGES[language]?.name).toBeDefined();
+  it("has a grammar for every selectable language except plain text", async () => {
+    const languages = Object.keys(NOTE_CODE_LANGUAGES).filter(
+      (language) => language !== NOTE_CODE_DEFAULT_LANGUAGE,
+    );
+    const highlighter = await createNoteCodeHighlighter();
+    for (const language of languages) {
+      await highlighter.loadLanguage(language as never);
     }
+    expect(highlighter.getLoadedLanguages()).toEqual(
+      expect.arrayContaining(languages),
+    );
   });
 
   it("keeps supported languages unchanged", () => {
@@ -51,29 +50,31 @@ describe("note code block languages", () => {
     });
   });
 
-  it("clamps missing or non-string language props", () => {
+  it("clamps missing, non-string and inherited-property language props", () => {
     const blocks: NoteBlockRecord[] = [
       { type: "codeBlock", props: {}, content: [] },
       { type: "codeBlock", content: [] },
       { type: "codeBlock", props: { language: 42 }, content: [] },
+      { type: "codeBlock", props: { language: "constructor" }, content: [] },
+      { type: "codeBlock", props: { language: "toString" }, content: [] },
     ];
     for (const normalized of normalizeNoteCodeLanguages(blocks)) {
-      expect(
-        normalized.props &&
-          typeof normalized.props === "object" &&
-          (normalized.props as Record<string, unknown>).language,
-      ).toBe(NOTE_CODE_DEFAULT_LANGUAGE);
+      expect(normalized).toMatchObject({
+        props: { language: NOTE_CODE_DEFAULT_LANGUAGE },
+      });
     }
   });
 
-  it("walks nested blocks inside column lists", () => {
+  it("walks blocks nested as children", () => {
     const blocks: NoteBlockRecord[] = [
       {
         type: "columnList",
-        content: [
+        content: [],
+        children: [
           {
             type: "column",
-            content: [
+            content: [],
+            children: [
               {
                 type: "codeBlock",
                 props: { language: "lolcode" },
@@ -85,11 +86,11 @@ describe("note code block languages", () => {
       },
     ];
     const [normalized] = normalizeNoteCodeLanguages(blocks);
-    const columnList = normalized as {
-      content?: Array<{ content?: Array<{ props?: { language?: unknown } }> }>;
-    };
-    const codeBlock = columnList.content?.[0]?.content?.[0];
-    expect(codeBlock?.props?.language).toBe(NOTE_CODE_DEFAULT_LANGUAGE);
+    expect(normalized).toMatchObject({
+      children: [
+        { children: [{ props: { language: NOTE_CODE_DEFAULT_LANGUAGE } }] },
+      ],
+    });
   });
 
   it("leaves non-code blocks untouched, including unknown fields", () => {
@@ -108,9 +109,7 @@ describe("note code theme normalization", () => {
       const scopes = (built.tokenColors ?? []).flatMap((entry) =>
         entry.scope ? (Array.isArray(entry.scope) ? entry.scope : [entry.scope]) : [],
       );
-      // The declaration-site scope is gone everywhere...
       expect(scopes).not.toContain("variable.other.constant");
-      // ...while the genuinely constant scopes keep their shared color.
       for (const scope of [
         "constant",
         "entity.name.constant",
@@ -126,18 +125,16 @@ describe("note code theme normalization", () => {
     const built = buildNoteCodeTheme(githubLight);
     expect(built).not.toBe(githubLight);
     expect(built.tokenColors).not.toBe(githubLight.tokenColors);
-    // The frozen vendor theme never gains a modification.
     expect(
       (githubLight.tokenColors ?? []).flatMap((entry) =>
         entry.scope ? (Array.isArray(entry.scope) ? entry.scope : [entry.scope]) : [],
       ),
     ).toContain("variable.other.constant");
-    // An entry that does not mention the scope is preserved as-is.
-    const keywordEntry = (built.tokenColors ?? []).find((entry) => {
-      const scopes = entry.scope ? (Array.isArray(entry.scope) ? entry.scope : [entry.scope]) : [];
-      return scopes.includes("keyword");
-    });
-    expect(keywordEntry).toBeDefined();
+    const hasKeyword = (entry: { scope?: string | string[] }) =>
+      (Array.isArray(entry.scope) ? entry.scope : [entry.scope]).includes("keyword");
+    const builtKeyword = (built.tokenColors ?? []).find(hasKeyword);
+    expect(builtKeyword).toBeDefined();
+    expect(builtKeyword).toEqual((githubLight.tokenColors ?? []).find(hasKeyword));
   });
 });
 
@@ -167,7 +164,6 @@ describe("note code highlighter colors", () => {
     );
     expect(variableStyles.size).toBe(1);
 
-    // Real constants keep a color of their own.
     const constantToken = tokens.find(
       (token) => token.content === "undefined",
     );
@@ -194,7 +190,6 @@ describe("note code highlighter colors", () => {
           themes: { light: "github-light", dark: "github-dark" },
         })
         .tokens.flat();
-      // At least one token carries a non-default theme color.
       const styles = new Set(
         tokens.map((token) => token.htmlStyle).filter(Boolean),
       );

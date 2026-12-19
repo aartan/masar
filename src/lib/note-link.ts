@@ -1,11 +1,6 @@
 /**
- * Strict link URL validation for the note editor.
- *
- * Only web, email and phone links are accepted: `https://`, `http://`,
- * `mailto:` and `tel:`. Bare entries are treated as web addresses and
- * prefixed with `https://` — the behaviour users expect from a friendly
- * editor — while anything else (`javascript:`, `data:`, `file:` and friends)
- * is rejected outright.
+ * Only https, http, mailto and tel links are accepted; bare entries become
+ * https links. Everything else (`javascript:`, `data:`, `file:`) is rejected.
  */
 
 export type NoteLinkValidation =
@@ -16,8 +11,9 @@ const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
 
 const HOST_LABEL_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
 
-/** True when the value looks like a usable web host (domain, IP, localhost). */
-function looksLikeHost(host: string): boolean {
+function looksLikeHost(hostWithPort: string): boolean {
+  const portMatch = /^(.*):(\d{1,5})$/.exec(hostWithPort);
+  const host = portMatch ? portMatch[1]! : hostWithPort;
   if (host === "localhost") return true;
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
   const labels = host.split(".");
@@ -27,23 +23,22 @@ function looksLikeHost(host: string): boolean {
 
 const TEL_CHARACTERS = /^[0-9+()#*.,-]+$/;
 
-/**
- * Validate and normalize a link entered by the user. Returns the final URL
- * (with `https://` added for bare web addresses) or a short, user-facing
- * message explaining what to fix.
- */
 export function validateNoteLinkUrl(input: string): NoteLinkValidation {
   const value = input.trim();
   if (value === "") {
     return { ok: false, message: "Enter a link." };
   }
 
-  const schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(value);
+  // `localhost:3000` and `example.com:8080` parse as a scheme; a colon
+  // followed only by a port number means a bare host instead.
+  const isBareHostWithPort = /^[^/:]+:\d{1,5}(?:[/?#]|$)/.test(value);
+  const schemeMatch = isBareHostWithPort
+    ? null
+    : /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(value);
   if (!schemeMatch) {
     if (/\s/.test(value)) {
       return { ok: false, message: "Links can’t contain spaces." };
     }
-    // Bare value: assume a web address.
     const bare = value.split(/[/?#]/, 1)[0] ?? value;
     if (!looksLikeHost(bare)) {
       return {
@@ -88,8 +83,6 @@ export function validateNoteLinkUrl(input: string): NoteLinkValidation {
     return { ok: true, url: value };
   }
 
-  // tel: — accept only phone characters (spaces are tolerated and stripped)
-  // and require at least one digit.
   const number = value.slice(scheme.length).replace(/\s/g, "");
   if (number === "" || !TEL_CHARACTERS.test(number) || !/\d/.test(number)) {
     return { ok: false, message: "Enter a valid phone number." };

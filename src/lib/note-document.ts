@@ -1,16 +1,9 @@
 /**
- * Helpers for the BlockNote document JSON shared by the renderer, the local
- * API and tests.
- *
- * Note images live in Cloudflare R2. A persisted document keeps the image's
- * URL (`/api/images/<imageId>`) in each image block's `url` prop; the renderer
- * hydrates those URLs from the local image cache when available. The free
- * local workspace never uploads images, so its documents keep the data URL
- * the BlockNote upload fallback produced — the same arrangement as whiteboard
- * scenes.
+ * Persisted documents keep `/api/images/<imageId>` URLs in image blocks; the
+ * renderer swaps in local-cache URLs. The free workspace never uploads, so
+ * its documents keep embedded data URLs.
  */
 
-/** The local API path an uploaded note image is served from. */
 export const NOTE_IMAGE_URL_PREFIX = "/api/images/";
 
 export interface NoteBlockRecord {
@@ -18,13 +11,10 @@ export interface NoteBlockRecord {
   type?: unknown;
   props?: unknown;
   content?: unknown;
+  children?: unknown;
 }
 
-/**
- * Parse a persisted document. Returns null for malformed JSON so callers can
- * keep the existing behaviour (store the opaque string) instead of failing a
- * save.
- */
+/** Null for malformed JSON, so callers store the opaque string instead of failing a save. */
 export function parseNoteDocument(raw: string): NoteBlockRecord[] | null {
   let parsed: unknown;
   try {
@@ -39,11 +29,7 @@ export function parseNoteDocument(raw: string): NoteBlockRecord[] | null {
   );
 }
 
-/**
- * True when the raw document is either empty or parses as a block array. A
- * non-empty document that cannot be parsed (or is not an array) is malformed:
- * callers must not let an editor silently overwrite it with an empty note.
- */
+/** Callers must not let an editor overwrite a malformed document with an empty note. */
 export function isWellFormedNoteDocument(
   raw: string | null | undefined,
 ): boolean {
@@ -52,11 +38,9 @@ export function isWellFormedNoteDocument(
   return parseNoteDocument(raw) !== null;
 }
 
-/** The local-cache serving URL pattern for a note image of a board. */
 const NOTE_IMAGE_CACHE_URL_PATTERN =
   /^\/api\/boards\/[^/]+\/images\/([^/]+)\/cache$/;
 
-/** The image id embedded in a note image URL, or null for other values. */
 export function noteImageUrlId(value: unknown): string | null {
   if (typeof value !== "string") return null;
   if (value.startsWith(NOTE_IMAGE_URL_PREFIX)) {
@@ -72,9 +56,7 @@ export function noteImageUrlId(value: unknown): string | null {
 }
 
 interface NoteBlockTraversal {
-  /** Image ids referenced by image blocks (top-level and nested). */
   imageIds: Set<string>;
-  /** Image URLs still present in the document (used for cache pruning). */
   liveUrls: Set<string>;
 }
 
@@ -87,9 +69,9 @@ function walkBlock(block: NoteBlockRecord, state: NoteBlockTraversal): void {
     const id = noteImageUrlId(url);
     if (id) state.imageIds.add(id);
   }
-  const content = block.content;
-  if (Array.isArray(content)) {
-    for (const child of content) {
+  for (const nested of [block.content, block.children]) {
+    if (!Array.isArray(nested)) continue;
+    for (const child of nested) {
       if (child && typeof child === "object" && !Array.isArray(child)) {
         walkBlock(child as NoteBlockRecord, state);
       }
@@ -97,11 +79,7 @@ function walkBlock(block: NoteBlockRecord, state: NoteBlockTraversal): void {
   }
 }
 
-/**
- * Image ids referenced by a persisted document. Note images are keyed in the
- * local image cache by their image id, so this doubles as the live-file-id
- * set for cache pruning.
- */
+/** Doubles as the live-file-id set for cache pruning (the cache is keyed by image id). */
 export function collectNoteImageIds(
   raw: string | null | undefined,
 ): string[] {
@@ -113,12 +91,7 @@ export function collectNoteImageIds(
   return [...state.imageIds];
 }
 
-/**
- * Image ids referenced by a raw markdown source (`![…](/api/images/<id>)`).
- * Markdown notes keep their images inline in the source instead of blocks, so
- * cache pruning and R2 cleanup must consult this alongside
- * {@link collectNoteImageIds}.
- */
+/** Cache pruning and R2 cleanup must consult this alongside {@link collectNoteImageIds}. */
 export function collectNoteMarkdownImageIds(
   markdown: string | null | undefined,
 ): string[] {
@@ -133,29 +106,18 @@ export function collectNoteMarkdownImageIds(
   return [...ids];
 }
 
-/** The local-cache serving URL for a note image of a board. */
 export function noteImageCacheUrl(boardId: string, imageId: string): string {
   return `/api/boards/${boardId}/images/${encodeURIComponent(imageId)}/cache`;
 }
 
-/**
- * Rewrite every image block URL in the document with `mapper`. The mapper
- * receives the image id extracted from the current URL (or null for URLs
- * that are not note image references) and returns the replacement URL, or
- * null to keep the current value. Unknown block fields are preserved.
- *
- * Documents without any local-cache serving URLs are returned unchanged so
- * the common save-loop comparison never pays a JSON round-trip on every
- * keystroke.
- */
+/** `mapper` returns the replacement URL, or null to keep the current one. */
 export function rewriteNoteImageUrls(
   raw: string,
   boardId: string,
   mapper: (imageId: string | null) => string | null,
 ): string {
-  // Fast path: a document without any note image references (canonical or
-  // cache-served) needs no rewrite, so the save-loop comparison never pays a
-  // JSON round-trip on every keystroke for plain-text notes.
+  // The save loop calls this on every keystroke; skip the JSON round-trip
+  // for documents without image references.
   if (!raw.includes("/cache") && !raw.includes(NOTE_IMAGE_URL_PREFIX)) {
     return raw;
   }
@@ -174,25 +136,35 @@ export function rewriteNoteImageUrls(
         nextProps = { ...props, url: replaced };
       }
     }
-    const content = Array.isArray(block.content)
-      ? block.content.map((child) =>
-          child && typeof child === "object" && !Array.isArray(child)
-            ? rewrite(child as NoteBlockRecord)
-            : child,
-        )
-      : block.content;
-    if (nextProps === props && content === block.content) return block;
-    return { ...block, ...(nextProps ? { props: nextProps } : {}), content };
+    const rewriteNested = (nested: unknown): unknown =>
+      Array.isArray(nested)
+        ? nested.map((child) =>
+            child && typeof child === "object" && !Array.isArray(child)
+              ? rewrite(child as NoteBlockRecord)
+              : child,
+          )
+        : nested;
+    const content = rewriteNested(block.content);
+    const children = rewriteNested(block.children);
+    if (
+      nextProps === props &&
+      content === block.content &&
+      children === block.children
+    ) {
+      return block;
+    }
+    return {
+      ...block,
+      ...(nextProps ? { props: nextProps } : {}),
+      ...(block.content !== undefined ? { content } : {}),
+      ...(block.children !== undefined ? { children } : {}),
+    };
   };
 
   return JSON.stringify(blocks.map(rewrite));
 }
 
-/**
- * Serialize a document for persistence: local-cache serving URLs are
- * canonicalized back to their `/api/images/<id>` references so the database
- * and every synced device only ever see the canonical URL.
- */
+/** The database and synced devices must only ever see canonical image URLs. */
 export function canonicalizeNoteDocument(raw: string, boardId: string): string {
   if (!raw.includes("/cache")) return raw;
   return rewriteNoteImageUrls(raw, boardId, (imageId) =>
@@ -200,17 +172,11 @@ export function canonicalizeNoteDocument(raw: string, boardId: string): string {
   );
 }
 
-/** A canonical image URL for a stored image id. */
 export function noteImageUrl(imageId: string): string {
   return `${NOTE_IMAGE_URL_PREFIX}${imageId}`;
 }
 
-/**
- * True when two documents represent the same content, ignoring how images
- * are served (a local-cache URL and the canonical `/api/images/<id>` URL
- * point at the same stored image). Used by the save loop so a hydrated
- * document is not re-saved just because the renderer swapped serving URLs.
- */
+/** Ignores whether images are served from the local cache or the canonical URL. */
 export function noteDocumentsEquivalent(
   a: string,
   b: string,
@@ -222,17 +188,12 @@ export function noteDocumentsEquivalent(
   );
 }
 
-/** A heading entry for the document outline. */
 export interface NoteHeading {
-  /** The heading block's id, used to jump the cursor to it. */
   id: string;
-  /** Heading level (1-6); the outline indents levels 1-3. */
   level: number;
-  /** Plain text of the heading (empty when the heading is blank). */
   text: string;
 }
 
-/** Collect the plain text of one inline content element, recursively. */
 function inlineText(node: unknown): string {
   if (!node || typeof node !== "object" || Array.isArray(node)) return "";
   const record = node as NoteBlockRecord;
@@ -244,10 +205,7 @@ function inlineText(node: unknown): string {
   return "";
 }
 
-/**
- * Top-level heading blocks of a persisted document, in document order. Used
- * to build the note outline. Malformed documents yield an empty outline.
- */
+/** Top-level headings only. */
 export function collectNoteHeadings(
   raw: string | null | undefined,
 ): NoteHeading[] {

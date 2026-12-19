@@ -313,20 +313,21 @@ function parseNoteDocumentBlocks(document: unknown): ParsedNoteBlocks | null {
   const collect = (list: unknown[]) => {
     for (const block of list) {
       if (!block || typeof block !== "object" || Array.isArray(block)) continue;
-      blocks.push(block as { id?: unknown });
-      const content = (block as { content?: unknown }).content;
+      const { id, content, children } = block as {
+        id?: unknown;
+        content?: unknown;
+        children?: unknown;
+      };
+      // Inline content (text, links) has no id and is not a block.
+      if (typeof id === "string") blocks.push(block as { id?: unknown });
       if (Array.isArray(content)) collect(content);
+      if (Array.isArray(children)) collect(children);
     }
   };
   collect(parsed);
   return { blocks };
 }
 
-/**
- * Compare two note documents by block identity, mirroring the whiteboard
- * element diff: added/removed/modified counts by block id, with nested blocks
- * included.
- */
 function buildNoteDiff(conflict: SyncConflictView): NoteDiff | null {
   const cloud = parseNoteDocumentBlocks(conflict.winningData.document);
   const local = parseNoteDocumentBlocks(conflict.incomingData.document);

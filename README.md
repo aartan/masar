@@ -1,5 +1,9 @@
 # Masar
 
+Masar (مسار) is Arabic for "path", representing direction, purpose, and the journey from an idea to achievement.
+
+Every project has a path. Masar helps you navigate it.
+
 Masar is a project management tool for organising work across projects and spaces. Group related work into projects, choose a Kanban space, a whiteboard, or a note for each space, and keep tasks, due dates, and progress in one place.
 
 ## Projects and spaces

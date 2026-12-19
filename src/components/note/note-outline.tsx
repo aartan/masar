@@ -11,11 +11,6 @@ import {
 } from "@/lib/note-document";
 import { cn } from "@/lib/utils";
 
-/**
- * Document outline generated from the note's heading blocks. Renders as a
- * pinned panel over the right edge of the editor area; clicking an entry
- * moves the cursor to the heading and scrolls it into view.
- */
 export function NoteOutline({
   editor,
   open,

@@ -1,10 +1,6 @@
 /**
- * Shared image upload policy for the renderer and the local API.
- *
- * Only raster formats that the Premium image processor can decode and
- * re-encode are accepted. The declared MIME type is checked for a supported
- * image family, but the file bytes are always sniffed and the detected format
- * is authoritative. File extensions are never used for validation.
+ * Only raster formats the Premium image processor can re-encode are accepted.
+ * The sniffed bytes are authoritative; file extensions are never used.
  */
 
 export const SUPPORTED_IMAGE_MIME_TYPES = [
@@ -56,7 +52,6 @@ const MIME_ALIASES: Record<string, SupportedImageMime> = {
 
 const SUPPORTED_MIME = new Set<string>(SUPPORTED_IMAGE_MIME_TYPES);
 
-/** Normalize a declared content type, mapping common aliases. */
 export function normalizeImageMime(value: string | null | undefined): string {
   const normalized =
     value?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
@@ -208,7 +203,6 @@ function hasAvifHeader(bytes: Uint8Array): boolean {
   );
 }
 
-/** The supported MIME type detected from the bytes, or null. */
 export function detectImageMime(
   bytes: Uint8Array,
 ): SupportedImageMime | null {
@@ -236,10 +230,7 @@ function looksLikeSvg(bytes: Uint8Array): boolean {
   return false;
 }
 
-/**
- * Identify well-known non-supported image formats so they can be rejected as
- * unsupported rather than as malformed files.
- */
+/** So known unsupported formats are rejected as unsupported, not malformed. */
 export function detectUnsupportedImageType(
   bytes: Uint8Array,
 ): string | null {
@@ -275,12 +266,9 @@ export function detectUnsupportedImageType(
 }
 
 /**
- * Validate a file against the upload policy.
- *
- * `declaredContentType` may be empty or `application/octet-stream` when the
- * browser could not determine it; in that case the sniffed format is used.
- * When it is a non-image or unsupported image type the upload is rejected
- * even if the bytes happen to contain a valid image.
+ * An empty or `application/octet-stream` declared type falls back to the
+ * sniffed format; any other non-supported declared type is rejected even if
+ * the bytes are a valid image.
  */
 export function checkImageBytes(
   bytes: Uint8Array,

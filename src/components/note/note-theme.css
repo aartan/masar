@@ -1,20 +1,10 @@
-/*
- * Masar's semantic theme for the BlockNote editor chrome.
- *
- * BlockNote exposes every color through `--bn-*` CSS custom properties that
- * its default light/dark themes set on the editor root. This overlay re-maps
- * them to Masar's design tokens (see globals.css) so menus, toolbars and
- * selection states match the rest of the app. Imported after BlockNote's own
- * stylesheet so these overrides win.
- */
+/* Must be imported after BlockNote's own stylesheet so these overrides win. */
 
 .masar-note .bn-container,
 .masar-note .bn-editor {
-  /* Typography follows the app: system sans for content, mono for code. */
   --bn-font-family: var(--font-sans);
   font-family: var(--font-sans);
 
-  /* Chrome surfaces. */
   --bn-colors-editor-background: transparent;
   --bn-colors-editor-text: var(--foreground);
   --bn-colors-menu-background: var(--popover);
@@ -33,16 +23,14 @@
   --bn-shadow-light: var(--shadow-soft);
   --bn-shadow-medium: var(--shadow-float);
 
-  /* Radii align with the app's control geometry. */
   --bn-border-radius: var(--radius-md);
   --bn-border-radius-medium: var(--radius-md);
   --bn-border-radius-large: var(--radius-lg);
   --bn-border-radius-small: var(--radius-sm);
 }
 
-/* Links and inline code use the app's accent and muted tokens. Inline code is
-   scoped to `:not(pre) > code` so the chip styling never leaks into the
-   `<pre><code>` markup of a code block. */
+/* Inline code is scoped to `:not(pre) > code` so the chip styling never leaks
+   into the `<pre><code>` markup of a code block. */
 .masar-note .bn-editor a {
   color: var(--primary);
   text-decoration: underline;
@@ -119,13 +107,9 @@
 }
 
 /*
- * Syntax highlighting (Shiki) decorates every token with `--shiki-light`
- * and `--shiki-dark` color variables. Resolve each token against the theme
- * matching the app's active color scheme: the editor root's
- * `data-color-scheme` attribute follows the `theme` prop BlockNoteView gets
- * from the app, so forced themes and system changes both apply. Tokens
- * without a theme color inherit the panel's foreground, which already
- * adapts per theme.
+ * Shiki gives every token `--shiki-light` and `--shiki-dark` variables. The
+ * editor root's `data-color-scheme` follows the app theme, so pick the matching
+ * one there.
  */
 .masar-note .bn-editor .shiki {
   color: var(--shiki-light);
@@ -135,7 +119,6 @@
   color: var(--shiki-dark);
 }
 
-/* Blocks render on the page surface; keep their spacing writing-focused. */
 .masar-note .bn-editor [data-content-type="blockContainer"] {
   margin-block: 0.2em;
 }
@@ -163,13 +146,8 @@
 }
 
 /*
- * Heading typography for the markdown preview mirrors what the rich editor
- * actually renders, so `#`, `##` and `###` always match the rich text
- * H1/H2/H3 exactly. The rich editor draws BlockNote's built-in heading scale
- * — 3em/2em/1.3em of the 0.9375rem reading size, weight 700, normal
- * tracking, line-height 1.5 — and the preview applies the same values
- * against the same base size. The e2e heading-consistency test compares the
- * two surfaces' computed styles so they can never drift.
+ * Markdown preview headings must match BlockNote's built-in heading scale
+ * exactly; e2e/note-markdown-headings.spec.ts compares the computed styles.
  */
 .masar-note {
   --masar-note-heading-1-size: 3em;
@@ -209,7 +187,6 @@
   letter-spacing: var(--masar-note-heading-3-tracking);
 }
 
-/* Quote blocks read as pulled-out text. */
 .masar-note .bn-editor [data-content-type="quote"] {
   border-left: 3px solid var(--border);
   padding-left: 0.9em;
@@ -222,7 +199,6 @@
   min-height: 1.9em;
 }
 
-/* Slash menu and toolbar popovers sit on the popover surface. */
 .masar-note [role="menu"],
 .masar-note .bn-suggestion-menu,
 .masar-note .mantine-Popover-dropdown {
@@ -346,7 +322,6 @@
   font-size: 0.72rem;
 }
 
-/* Outline entries keep the app's focus-ring convention. */
 .masar-note .masar-note-outline button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -457,11 +432,6 @@
   }
 }
 
-/*
- * Markdown mode: the Edit/Preview toggle, the source editor and the rendered
- * preview all reuse the note toolbar tokens and the reading typography, so
- * markdown mode feels like the same writing surface.
- */
 .masar-note .masar-note-mode-toggle {
   display: inline-flex;
   flex: 0 0 auto;
@@ -514,7 +484,6 @@
   outline-offset: 2px;
 }
 
-/* The raw markdown source editor fills the reading column. */
 .masar-note .masar-note-markdown-editor {
   width: 100%;
   height: 100%;
@@ -537,7 +506,6 @@
   outline: none;
 }
 
-/* The rendered preview mirrors the rich editor's reading typography. */
 .masar-note .masar-note-markdown {
   font-size: 0.9375rem;
   line-height: 1.7;

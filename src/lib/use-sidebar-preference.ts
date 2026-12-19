@@ -19,7 +19,6 @@ function readMode(): SidebarMode {
   }
 }
 
-/** Persists the desktop sidebar's expanded/collapsed state across reloads. */
 export function useSidebarPreference() {
   const [mode, setMode] = React.useState<SidebarMode>(readMode);
 

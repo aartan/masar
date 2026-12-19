@@ -22,7 +22,6 @@ export interface SidebarMenuAction {
   onSelect: () => void;
   variant?: "default" | "destructive";
   disabled?: boolean;
-  /** Draw a separator above this item. */
   separatorBefore?: boolean;
 }
 

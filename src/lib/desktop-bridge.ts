@@ -23,10 +23,9 @@ export interface MasarDesktopBridge {
   getPremiumStatus(): Promise<PremiumStatus>;
   login(input: PremiumCredentials): Promise<PremiumStatus>;
   register(input: PremiumRegistration): Promise<PremiumStatus>;
-  /** Request a generic password reset email; never reveals account existence. */
+  /** Never reveals whether an account exists. */
   requestPasswordReset(email: string): Promise<PasswordResetRequestResult>;
   logout(): Promise<PremiumStatus>;
-  /** Permanently delete the premium account after exact phrase confirmation. */
   deleteAccount(confirmation: string): Promise<AccountDeletionResult>;
   startCheckout(): Promise<{ url: string }>;
   openPortal(): Promise<{ url: string }>;

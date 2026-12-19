@@ -22,9 +22,8 @@ export function formatBillingDate(
 }
 
 /**
- * The date that describes the next lifecycle event for the current
- * entitlement. Stripe keeps trial timestamps after a trial converts to a paid
- * subscription, so `trialEnd` is only authoritative while trialing.
+ * Stripe keeps trial timestamps after a trial converts, so `trialEnd` is
+ * only authoritative while trialing.
  */
 export function entitlementEndDate(
   entitlement: EntitlementView,
@@ -39,7 +38,6 @@ export function entitlementEndDate(
   return periodEnd;
 }
 
-/** Human-readable label for the date returned by `entitlementEndDate`. */
 export function entitlementEndLabel(entitlement: EntitlementView): string {
   switch (entitlement.reason) {
     case "trialing":

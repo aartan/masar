@@ -7,10 +7,6 @@ import type { NoteSaveStatus } from "@/lib/note-save-loop";
 import type { BoardSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/**
- * The note's header row: space name and description, the save indicator, the
- * outline toggle and the settings entry point.
- */
 export function NoteHeader({
   board,
   readOnly,

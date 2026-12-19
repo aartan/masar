@@ -24,10 +24,6 @@ export function groupTasksByColumn(
   return grouped;
 }
 
-/**
- * Move a task to a target index within a column. Positions are normalized
- * across every column after the move so the persisted order is deterministic.
- */
 export function moveTaskToIndex(
   tasks: Task[],
   taskId: string,

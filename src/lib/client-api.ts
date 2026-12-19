@@ -64,7 +64,6 @@ export async function api<T>(
   return payload as T;
 }
 
-/** Fetch binary content (for example a whiteboard image) from the local API. */
 export async function apiBlob(
   path: string,
   options: RequestInit = {},

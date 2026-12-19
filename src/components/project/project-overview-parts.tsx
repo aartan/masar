@@ -29,10 +29,6 @@ import type { BoardType } from "@/lib/constants";
 import type { BoardSummary, FolderSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/**
- * Visual identity per item kind. Tones use the label palette tokens, which are
- * defined for both light and dark themes in `globals.css`.
- */
 export const SPACE_TYPE_META: Record<
   BoardType,
   { icon: LucideIcon; label: string; tone: string }
@@ -347,7 +343,6 @@ export function FolderSection({
   );
 }
 
-/** Indented container with a vertical rail, shared by the project root and folders. */
 export function TreeChildren({
   id,
   children,
@@ -365,7 +360,6 @@ export function TreeChildren({
   );
 }
 
-/** Root node of the contents tree: the project itself. */
 export function ProjectRootRow({
   name,
   folderCount,

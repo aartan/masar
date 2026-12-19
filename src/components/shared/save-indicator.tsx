@@ -7,7 +7,6 @@ import type { WhiteboardSaveStatus } from "@/lib/whiteboard-save-loop";
 
 export type SaveStatus = WhiteboardSaveStatus | NoteSaveStatus;
 
-/** Compact "just now / 5m ago" label for the last successful save. */
 function compactRelative(timestamp: number): string {
   const elapsed = Date.now() - timestamp;
   if (elapsed < 5_000) return "just now";
@@ -21,13 +20,8 @@ function compactRelative(timestamp: number): string {
 }
 
 /**
- * Subtle autosave indicator shared by the whiteboard and note editors.
- * Renders nothing while idle, so it only appears once a save is in flight,
- * failed, or has confirmed a user-visible "Saved" state.
- *
- * `offline` marks the device as disconnected: saves land in the local
- * database and synchronize when connectivity returns, which the indicator
- * reflects. `lastSavedAt` shows the time of the last successful save.
+ * Renders nothing while idle. `offline` reflects that saves land in the local
+ * database and synchronize when connectivity returns.
  */
 export function SaveIndicator({
   status,

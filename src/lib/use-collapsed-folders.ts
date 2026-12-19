@@ -15,10 +15,7 @@ function readCollapsed(projectId: string): Set<string> {
   }
 }
 
-/**
- * Remembers which folders are collapsed on a project overview, per project.
- * Folders are expanded by default so new folders are always visible.
- */
+/** Expanded by default so new folders are always visible. */
 export function useCollapsedFolders(projectId: string) {
   const [collapsed, setCollapsed] = React.useState<Set<string>>(() =>
     readCollapsed(projectId),

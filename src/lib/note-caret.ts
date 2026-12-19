@@ -1,16 +1,9 @@
 /**
- * Helpers for placing the note editor's caret from a click on the writing
- * canvas.
- *
- * BlockNote handles clicks that land inside its contenteditable element
- * natively. The note also has padding and side margins around that element,
- * and those clicks should behave like a native note canvas: clicking above or
- * below the document moves the caret to its start or end, and clicking beside
- * a line moves the caret to that line's nearest edge.
+ * BlockNote only handles clicks inside its contenteditable. Clicks in the
+ * surrounding margins should still place the caret, as on a native canvas.
  */
 
 export interface NoteCaretBlock {
-  /** The BlockNote block id the caret should move into. */
   blockId: string;
   /** Viewport coordinates of the block's text content box. */
   top: number;
@@ -24,12 +17,7 @@ export interface NoteCaretTarget {
   placement: "start" | "end";
 }
 
-/**
- * Pick the caret target nearest to a pointer on the note canvas.
- *
- * `blocks` must be ordered top to bottom. Returns null when the document has
- * no text-bearing blocks.
- */
+/** `blocks` must be ordered top to bottom. */
 export function pickNoteCaretTarget(
   blocks: NoteCaretBlock[],
   point: { x: number; y: number },

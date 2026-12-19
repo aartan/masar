@@ -60,9 +60,8 @@ function collectEmbeddedImages(
 }
 
 /**
- * Register existing embedded images as local-only dock items. This is
- * idempotent and only runs when premium storage is available; in a free
- * workspace embedded images are the expected permanent state.
+ * Idempotent. Only runs with premium storage; in a free workspace embedded
+ * images are the expected permanent state.
  */
 export function registerEmbeddedNoteImages(
   editor: BlockNoteEditor,
@@ -89,10 +88,7 @@ function dataUrlContentType(url: string): string {
   return url.slice(5, comma).split(";", 1)[0] || "image/png";
 }
 
-/**
- * Upload every embedded note image with premium storage available. Blocks
- * sharing the same data URL are uploaded once and all rewritten together.
- */
+/** Blocks sharing a data URL are uploaded once. */
 export async function retryEmbeddedNoteImages({
   editor,
   boardId,

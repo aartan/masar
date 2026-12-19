@@ -83,7 +83,6 @@ async function adoptLegacyBaseRevision(
   );
 }
 
-/** Apply pending local SQLite migrations, repairing legacy pre-rewrite DBs. */
 export async function migrateDatabase(
   client: Client,
   migrationsFolder: string,

@@ -16,7 +16,6 @@ export interface NoteDropBlock {
   bottom: number;
 }
 
-/** True while a drag carries files rather than text or editor blocks. */
 export function hasFileDrag(dataTransfer: DataTransfer | null): boolean {
   return Boolean(
     dataTransfer && Array.from(dataTransfer.types).includes("Files"),
@@ -38,11 +37,6 @@ export function isNoteEditorTarget(
   );
 }
 
-/**
- * Choose the block a drop should be inserted next to. Drops above or below the
- * document go before the first block or after the last one; otherwise the drop
- * lands before/after the block under the pointer by its vertical midpoint.
- */
 export function pickNoteDropAnchor(
   blocks: NoteDropBlock[],
   clientY: number,
@@ -109,12 +103,8 @@ function uploadedImageUrl(result: string | Record<string, unknown>): string {
 }
 
 /**
- * Insert image blocks at the drop position immediately, then upload the files
- * and fill each block in. Starting from empty blocks gives BlockNote's own
- * per-block loading state and the shared upload dock immediate feedback,
- * instead of leaving the drop looking ignored until the network finishes.
- * Upload failures are reported by `uploadFile`; insertion failures are left
- * to the caller.
+ * Inserts empty image blocks first so the drop gets immediate loading
+ * feedback, then uploads. Insertion failures are left to the caller.
  */
 export async function insertDroppedNoteImages({
   editor,
@@ -148,7 +138,6 @@ export async function insertDroppedNoteImages({
         throw new Error("BlockNote did not insert the image block");
       }
       placements.push({ file, blockId: inserted.id });
-      // Keep multiple dropped images in the order they were dropped.
       anchor = { blockId: inserted.id, placement: "after" };
     }
   } catch (error) {

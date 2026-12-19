@@ -19,7 +19,6 @@ interface WorkspaceContextValue {
   folders: FolderSummary[];
   boards: BoardSummary[];
   user: WorkspaceUser;
-  /** True when premium image storage is configured for this workspace. */
   imageStorage: boolean;
   conflictCount: number;
   loading: boolean;
@@ -37,7 +36,6 @@ interface WorkspaceContextValue {
     folderId: string | null,
     boardIds: string[],
   ): Promise<void>;
-  /** Re-parent and re-index a folder among its new siblings. */
   moveFolder(
     folderId: string,
     parentId: string | null,
@@ -123,7 +121,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     async (projectId: string, folderId: string | null, boardIds: string[]) => {
       const request = ++requestRef.current;
       const previous = boards;
-      // Optimistically re-home and re-order the affected boards.
       const order = new Map(boardIds.map((id, index) => [id, index]));
       setBoards((current) =>
         current.map((board) =>

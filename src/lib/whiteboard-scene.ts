@@ -1,12 +1,7 @@
 /**
- * Helpers for the whiteboard scene JSON shared by the renderer, the local API
- * and tests.
- *
- * Whiteboard images live in Cloudflare R2. A persisted scene keeps only a
- * `masar://<imageId>` reference in each Excalidraw file's `dataURL` field; the
- * renderer swaps the reference for a temporary data URL when it loads the
- * canvas and swaps it back when it saves. The free local workspace never
- * externalises images, so its scenes keep the data URL.
+ * Persisted scenes keep a `masar://<imageId>` reference in each file's
+ * `dataURL`; the renderer swaps in real data URLs on load and back on save.
+ * The free workspace never externalises images, so it keeps data URLs.
  */
 
 export const IMAGE_REFERENCE_PREFIX = "masar://";
@@ -31,7 +26,6 @@ export function imageReference(imageId: string): string {
   return `${IMAGE_REFERENCE_PREFIX}${imageId}`;
 }
 
-/** Return the image id when `value` is a stored image reference. */
 export function imageReferenceId(value: unknown): string | null {
   if (typeof value !== "string") return null;
   if (!value.startsWith(IMAGE_REFERENCE_PREFIX)) return null;
@@ -39,10 +33,7 @@ export function imageReferenceId(value: unknown): string | null {
   return id.length > 0 ? id : null;
 }
 
-/**
- * Parse a persisted scene. Returns null for malformed JSON so callers can keep
- * the existing behaviour (store the opaque string) instead of failing a save.
- */
+/** Null for malformed JSON, so callers store the opaque string instead of failing a save. */
 export function parseSceneDocument(raw: string): SceneDocument | null {
   let parsed: unknown;
   try {
@@ -66,7 +57,6 @@ export function parseSceneDocument(raw: string): SceneDocument | null {
   return { root, files };
 }
 
-/** Image ids referenced by a persisted scene, in file order. */
 export function collectSceneImageIds(raw: string | null | undefined): string[] {
   if (!raw) return [];
   const document = parseSceneDocument(raw);
@@ -104,10 +94,8 @@ function markerForFile(
 }
 
 /**
- * Serialize an Excalidraw state for persistence. Files that no live element
- * references are dropped (this is also how deleted images leave the scene and
- * become eligible for R2 cleanup), and already-stored images are written as
- * references instead of re-uploading their data URL.
+ * Files no live element references are dropped, which is how deleted images
+ * become eligible for R2 cleanup.
  */
 export function serializeWhiteboardScene(
   snapshot: WhiteboardSceneSnapshot,
@@ -132,11 +120,6 @@ export function serializeWhiteboardScene(
   });
 }
 
-/**
- * File ids whose persisted scene still carries embedded image bytes. Files
- * already represented by a `masar://` reference are excluded. Used to show
- * local-only image status and to retry cloud externalisation.
- */
 export function fileIdsWithEmbeddedImages(
   raw: string,
   references: ReadonlyMap<string, string> = new Map(),
@@ -153,7 +136,6 @@ export function fileIdsWithEmbeddedImages(
   return ids;
 }
 
-/** Map every stored image reference in a scene back to its file id. */
 export function sceneImageReferences(raw: string): Map<string, string> {
   const references = new Map<string, string>();
   const document = parseSceneDocument(raw);
@@ -166,12 +148,10 @@ export function sceneImageReferences(raw: string): Map<string, string> {
 }
 
 /**
- * True when two serialized scenes represent the same canvas content even
- * though their files reference images differently. `masar://` ids can differ
- * between saves (an image uploaded twice gets two ids), and a file may be
- * embedded in one scene while its stored counterpart is a reference. File ids
- * are content hashes, so a file present under the same id in both scenes
- * holds the same bytes; only the referencing style differs.
+ * Ignores how files reference their images: `masar://` ids differ when an
+ * image is uploaded twice, and a file may be embedded in one scene but a
+ * reference in the other. Excalidraw file ids are content hashes, so the same
+ * id means the same bytes.
  */
 export function sameSceneContent(a: string, b: string): boolean {
   if (a === b) return true;

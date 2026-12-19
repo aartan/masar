@@ -295,6 +295,102 @@ test.describe("note workflows", () => {
     }
   });
 
+  test("highlights code blocks by selected language", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const noteName = uniqueName("E2E Note Code");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, noteName, {
+        type: "note",
+      });
+      boardId = board.id;
+
+      await page.goto(`/boards/${boardId}`);
+      const editor = page.locator(".masar-note .bn-editor");
+      await expect(editor).toBeVisible();
+
+      // Convert the empty title block into a code block via the More menu.
+      await editor.click();
+      const toolbar = page.locator(".masar-note-toolbar");
+      await toolbar.getByRole("button", { name: "More formatting" }).click();
+      await page.getByRole("menuitem", { name: "Code block" }).click();
+      const codeBlock = editor
+        .locator('[data-content-type="codeBlock"]')
+        .first();
+      await expect(codeBlock).toBeVisible();
+
+      // The language picker appears once languages are supported. Click
+      // into the code surface before typing: closing the More menu hands
+      // focus back to its trigger button, not the editor.
+      await codeBlock.locator("pre").click();
+      await page.keyboard.type(`const myVariable = 42;
+console.log(myVariable);`);
+      await codeBlock.locator("select").selectOption("javascript");
+      await expect(codeBlock.locator("select")).toHaveValue("javascript");
+
+      // Shiki decorations apply asynchronously; the keyword and string
+      // tokens must end up with distinct colors.
+      const tokens = codeBlock.locator(".shiki");
+      await expect(tokens.first()).toBeAttached();
+      await expect
+        .poll(async () => {
+          const colors = await tokens.evaluateAll((spans) =>
+            Array.from(
+              new Set(spans.map((span) => getComputedStyle(span).color)),
+            ),
+          );
+          return colors.length;
+        })
+        .toBeGreaterThan(1);
+
+      // The same identifier is colored identically at its declaration and
+      // at its reference.
+      await expect
+        .poll(async () => {
+          const colors = await tokens.evaluateAll((spans) => {
+            const named = spans.filter((span) =>
+              span.textContent?.includes("myVariable"),
+            );
+            if (named.length < 2) return null;
+            return Array.from(
+              new Set(named.map((span) => getComputedStyle(span).color)),
+            );
+          });
+          return colors?.length ?? 0;
+        })
+        .toBe(1);
+
+      // Code blocks are not spellchecked: valid identifiers never get
+      // squiggly underlines.
+      await expect(codeBlock.locator("code")).toHaveJSProperty(
+        "spellcheck",
+        false,
+      );
+
+      // The language choice and the highlighting persist across a reload.
+      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      await page.reload({ waitUntil: "networkidle" });
+      const reloadedBlock = page
+        .locator('.masar-note .bn-editor [data-content-type="codeBlock"]')
+        .first();
+      await expect(reloadedBlock.locator("select")).toHaveValue("javascript");
+      await expect(reloadedBlock).toContainText(
+        "const myVariable = 42;",
+      );
+      await expect(reloadedBlock).toContainText("console.log(myVariable);");
+      await expect(reloadedBlock.locator(".shiki").first()).toBeAttached();
+      await expect(reloadedBlock.locator("code")).toHaveJSProperty(
+        "spellcheck",
+        false,
+      );
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
   test("shows an error for damaged note content without overwriting it", async ({
     page,
   }) => {

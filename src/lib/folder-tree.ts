@@ -1,10 +1,5 @@
 import type { BoardSummary, FolderSummary } from "@/lib/types";
 
-/**
- * A folder with its direct children already resolved. The tree is built from
- * flat lists so the same shape can serve the sidebar, the project overview,
- * and keyboard-accessible move dialogs.
- */
 export interface FolderTreeNode {
   folder: FolderSummary;
   folders: FolderTreeNode[];
@@ -12,13 +7,11 @@ export interface FolderTreeNode {
 }
 
 export interface ProjectHierarchy {
-  /** Root-level folders, ordered by position. */
   folders: FolderTreeNode[];
-  /** Spaces that live directly in the project root. */
   boards: BoardSummary[];
 }
 
-function comparePosition(
+export function comparePosition(
   a: { position: number; createdAt: string },
   b: { position: number; createdAt: string },
 ): number {
@@ -26,12 +19,8 @@ function comparePosition(
 }
 
 /**
- * Build the optional folder tree for a project. Folders are always rendered
- * before spaces in a container, so ordering is stable even after moves.
- *
- * Defensive handling keeps corrupt sync data visible: a folder whose parent is
- * missing or belongs to another project becomes a root folder, and a cyclic
- * parent chain is broken rather than recursing forever.
+ * Keeps corrupt sync data visible: a folder whose parent is missing or in
+ * another project becomes a root, and cyclic parent chains are broken.
  */
 export function buildProjectHierarchy(
   projectId: string,
@@ -99,11 +88,7 @@ export function buildProjectHierarchy(
   };
 }
 
-/**
- * Ancestor chain for a folder, nearest parent first, ending at the root folder.
- * Used for breadcrumbs and move dialogs. Returns an empty array for a root
- * folder and stops safely on corrupt cycles.
- */
+/** Nearest parent first; stops on corrupt cycles. */
 export function folderAncestors(
   folders: FolderSummary[],
   folderId: string | null,
@@ -138,7 +123,7 @@ export function folderPathLabel(
     .join(" / ");
 }
 
-/** Descendant ids of a folder, including itself, for move-target filtering. */
+/** Includes the folder itself. */
 export function folderSubtreeIds(
   folders: FolderSummary[],
   folderId: string,

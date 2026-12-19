@@ -118,7 +118,6 @@ function createTableBlock(): PartialBlock {
   } as unknown as PartialBlock;
 }
 
-/** Whether the editor's history extension can step back/forward. */
 function editorHistory(editor: BlockNoteEditor): { undo: boolean; redo: boolean } {
   try {
     const can = editor._tiptapEditor.can() as unknown as {
@@ -132,7 +131,6 @@ function editorHistory(editor: BlockNoteEditor): { undo: boolean; redo: boolean 
   }
 }
 
-/** An icon-only toolbar button with tooltip, shared with the markdown surface. */
 export function NoteToolbarButton({
   label,
   selected = false,
@@ -190,7 +188,6 @@ function NoteToolbarGroup({
   );
 }
 
-/** The note width icon, shared with the markdown surface toolbar. */
 export function NoteWidthIcon({ width }: { width: NoteWidth }) {
   const lineWidth = width === "narrow" ? 6 : width === "standard" ? 12 : 18;
   const x = (24 - lineWidth) / 2;
@@ -211,7 +208,6 @@ export function NoteWidthIcon({ width }: { width: NoteWidth }) {
   );
 }
 
-/** A toolbar menu item with icon, label and optional selected check. */
 function NoteMenuItem({
   label,
   selected = false,
@@ -657,7 +653,18 @@ export function NoteFormattingToolbar({
                 <MoreHorizontal />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-56">
+            <DropdownMenuContent
+              align="end"
+              className="min-w-56"
+              // Return focus to the editor rather than the trigger, but only
+              // when it was lost with the menu: by now the user may already
+              // have clicked into the editor or reopened the menu.
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                const active = document.activeElement;
+                if (!active || active === document.body) editor.focus();
+              }}
+            >
               <DropdownMenuGroup className="sm:hidden">
                 <DropdownMenuLabel>Turn into</DropdownMenuLabel>
                 <NoteMenuItem

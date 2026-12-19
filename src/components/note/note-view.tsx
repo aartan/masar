@@ -74,15 +74,12 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
   /** True while the loaded content started empty (brand-new note). */
   const [noteIsEmpty, setNoteIsEmpty] = React.useState(false);
 
-  /** The note's authoring format, adopted from the loaded content. */
   const [format, setFormat] = React.useState<NoteFormat>("rich");
-  /** The raw markdown source while the note is in markdown mode. */
   const [markdownSource, setMarkdownSource] = React.useState("");
   const markdownSurfaceRef = React.useRef<NoteMarkdownSurfaceHandle | null>(null);
   /** Files behind markdown upload dock items, kept for retries. */
   const markdownUploadFilesRef = React.useRef(new Map<string, File>());
   const markdownUploadSequenceRef = React.useRef(0);
-  /** The board the markdown image upload was requested for. */
   const boardIdRef = React.useRef(board.id);
   boardIdRef.current = board.id;
   /** A rich document to mount the editor from instead of the persisted one. */
@@ -90,7 +87,6 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     document: string;
     updatedAt: string | null;
   } | null>(null);
-  /** The document adoption has run for the currently loaded board. */
   const documentAdoptedRef = React.useRef(false);
   /** The export prepared for a pending rich -> markdown switch. */
   const markdownSwitchRef = React.useRef<string | null>(null);
@@ -229,13 +225,6 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     registerEmbeddedNoteImages(editor, uploads, embeddedRegisteredRef.current);
   }, [editor, imageStorage, readOnly, uploads]);
 
-  /**
-   * Upload an image picked from the markdown surface and insert its markdown
-   * reference at the caret once it is stored. Reuses the exact rich-mode
-   * upload path (R2 in premium, embedded data URLs in the free workspace)
-   * and the shared progress dock; the inserted reference saves through the
-   * normal autosave flow like any other edit.
-   */
   const insertMarkdownImage = React.useCallback(
     async (file: File, existingId?: string) => {
       const targetBoardId = boardIdRef.current;
@@ -328,40 +317,29 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
    * Focus the title of a brand-new empty note so writing can start
    * immediately. Existing notes are left untouched: opening one must not
    * steal focus, place an invisible caret at the end of a long document or
-   * jump its scroll position. BlockNoteView mounts the editor
-   * asynchronously, so retry briefly until the editor DOM exists.
+   * jump its scroll position. BlockNoteView can mount the editor view more
+   * than once while the page settles (a remount drops focus), so the title is
+   * focused again on every mount until the note has content.
    */
   React.useEffect(() => {
     if (!editor || readOnly || !noteIsEmpty) return;
-    let cancelled = false;
-    const attempt = (remaining: number) => {
-      if (cancelled) return;
+    const focusTitle = () => {
       const element = editor.domElement;
-      if (element) {
-        // A click may have focused and positioned the editor while the DOM
-        // was mounting; never override that user intent.
-        const active = window.document.activeElement;
-        if (active && element.contains(active)) return;
-        const firstBlock = editor.document[0];
-        if (firstBlock) editor.setTextCursorPosition(firstBlock, "end");
-        editor.focus();
-        return;
-      }
-      if (remaining > 0) {
-        window.setTimeout(() => attempt(remaining - 1), 20);
-      }
+      if (!element?.isConnected) return;
+      // A click may have focused and positioned the editor while the DOM
+      // was mounting; never override that user intent.
+      const active = window.document.activeElement;
+      if (active && element.contains(active)) return;
+      const firstBlock = editor.document[0];
+      if (firstBlock) editor.setTextCursorPosition(firstBlock, "end");
+      editor.focus();
     };
-    attempt(25);
-    return () => {
-      cancelled = true;
-    };
+    focusTitle();
+    return editor.onMount(focusTitle);
   }, [editor, readOnly, noteIsEmpty]);
 
-  /**
-   * Cmd/Ctrl+S is muscle memory in a note editor. Autosave already persists
-   * changes, so this shortcut simply flushes the pending save immediately
-   * (and retries a failed one) instead of opening the browser's save dialog.
-   */
+  // Cmd/Ctrl+S flushes (or retries) the pending save instead of opening the
+  // browser's save dialog.
   const getSaveLoop = autosave.loop;
   React.useEffect(() => {
     if (readOnly) return;
@@ -382,7 +360,6 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     return () => window.removeEventListener("keydown", handleSaveShortcut);
   }, [getSaveLoop, readOnly]);
 
-  // Create the rich editor once the content for the current board is ready.
   const { setSavedDocument, adoptAndFlush, markSaved } = autosave;
   React.useEffect(() => {
     if (format !== "rich") return;
@@ -475,12 +452,7 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     return () => observer.disconnect();
   }, []);
 
-  /**
-   * Switch the note to markdown mode. The current blocks are exported to a
-   * markdown source and the format switch is persisted immediately; the rich
-   * document in storage is left untouched. A confirm dialog warns first when
-   * the note uses formatting markdown cannot keep.
-   */
+  // The rich document in storage is left untouched by a switch to markdown.
   const switchToMarkdown = React.useCallback(
     (source: string) => {
       autosave.switchFormat("markdown", source);
@@ -516,11 +488,8 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     if (source !== null) switchToMarkdown(source);
   }, [switchToMarkdown]);
 
-  /**
-   * Switch the note back to rich text. The markdown source is parsed into
-   * blocks and persisted as the rich document. When parsing fails the switch
-   * is refused and the source stays intact — never an empty note.
-   */
+  // When parsing fails the switch is refused and the source stays intact, so a
+  // note never ends up empty.
   const switchToRichText = React.useCallback(() => {
     const blocks = parseNoteMarkdownSafe(markdownSource);
     if (blocks === null) {

@@ -93,7 +93,6 @@ function sceneDataUrls(scene: string): Record<string, string> {
   );
 }
 
-/** Mimic the renderer removing an image element and its file before saving. */
 function sceneWithoutFile(scene: string, fileId: string): string {
   const parsed = JSON.parse(scene) as {
     elements: Array<{ fileId?: string }>;
@@ -269,6 +268,39 @@ describe("whiteboard image externalisation", () => {
       .from(imagesTable)
       .where(eq(imagesTable.boardId, board.id));
     expect(rows.map((row) => row.id)).toEqual(["image-1"]);
+  });
+
+  it("keeps an image removed from one canvas while another still references it", async () => {
+    const first = await makeWhiteboard();
+    const second = await makeWhiteboard();
+    const images = new FakeImageStorage();
+
+    const saved = await saveWhiteboardScene(
+      first.id,
+      sceneWithFiles({ "file-a": PNG_DATA_URL }),
+      owner.id,
+      test.db,
+      images,
+    );
+    await saveWhiteboardScene(second.id, saved.scene, owner.id, test.db, images);
+
+    await saveWhiteboardScene(
+      first.id,
+      sceneWithoutFile(saved.scene, "file-a"),
+      owner.id,
+      test.db,
+      images,
+    );
+    expect(images.removed).toEqual([]);
+
+    await saveWhiteboardScene(
+      second.id,
+      sceneWithoutFile(saved.scene, "file-a"),
+      owner.id,
+      test.db,
+      images,
+    );
+    expect(images.removed).toEqual(["image-1"]);
   });
 
   it("falls back to embedded images when storage is unavailable", async () => {

@@ -3,7 +3,6 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
-  Menu,
   nativeTheme,
   net,
   shell,
@@ -23,7 +22,7 @@ import {
   parseRegistration,
 } from "../../src/lib/premium-credentials";
 import type { DesktopState, ThemePreference } from "../../src/lib/desktop-bridge";
-import { buildMenu } from "./menu";
+import { installAppMenu } from "./menu";
 import { registerLifecycle } from "./lifecycle";
 import {
   databaseUrl,
@@ -118,7 +117,6 @@ function handleSessionExpired(): void {
     } catch (error) {
       log(`[premium] could not restore the local workspace: ${String(error)}`);
     }
-    refreshMenu();
   })();
 }
 
@@ -514,14 +512,6 @@ async function bootstrap(): Promise<void> {
   if (session) void syncEngine.syncNow("startup");
 }
 
-function showAccount(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
-  mainWindow.webContents.send("masar:navigate", "/account");
-}
-
 function requireClient(): PremiumApiClient {
   if (!premiumClient) {
     throw new Error("Sign in to premium sync first.");
@@ -564,7 +554,6 @@ async function adoptSession(
     premiumClient = null;
     throw error;
   }
-  refreshMenu();
 }
 
 /**
@@ -583,7 +572,6 @@ async function disconnectSession(): Promise<void> {
   expireSession();
   await syncEngine.idle();
   await switchWorkspace(null);
-  refreshMenu();
 }
 
 /**
@@ -648,7 +636,6 @@ async function deletePremiumAccount(
   }
 
   deletingPremiumAccount = false;
-  refreshMenu();
   if (cleanupWarning && mainWindow && !mainWindow.isDestroyed()) {
     void dialog
       .showMessageBox(mainWindow, {
@@ -883,44 +870,6 @@ function registerIpc(): void {
   });
 }
 
-function refreshMenu(): void {
-  Menu.setApplicationMenu(
-    buildMenu({
-      onOpenAccount: showAccount,
-      onSyncNow: () => void syncEngine.syncNow("menu"),
-      canImportLocal: Boolean(session),
-      workspaceLabel: session
-        ? `Premium workspace — ${session.user.email}`
-        : "Masar Local Workspace",
-      onImportLocal: () => {
-        void importLocalWorkspace()
-          .then((result) => {
-            void syncEngine.syncNow("import");
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              dialog.showMessageBox(mainWindow, {
-                type: "info",
-                title: "Import complete",
-                message:
-                  result.boards === 0
-                    ? "There is no local workspace to import."
-                    : `Imported ${result.boards} space(s) and ${result.tasks} task(s) into your premium workspace.`,
-              });
-            }
-          })
-          .catch((error) => {
-            log(`[premium] import failed: ${String(error)}`);
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              dialog.showErrorBox(
-                "Import failed",
-                error instanceof Error ? error.message : String(error),
-              );
-            }
-          });
-      },
-    }),
-  );
-}
-
 app.on("before-quit", () => {
   shuttingDown = true;
   syncEngine.stop();
@@ -951,7 +900,7 @@ if (!app.requestSingleInstanceLock()) {
     try {
       nativeTheme.themeSource = readThemePreference();
       registerIpc();
-      refreshMenu();
+      installAppMenu();
       await bootstrap();
     } catch (error) {
       fatal("Masar failed to start", error instanceof Error ? error.message : String(error));

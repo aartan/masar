@@ -41,7 +41,6 @@ export interface MasarDesktopBridge {
   importLocalWorkspace(): Promise<{ boards: number; tasks: number }>;
   notifyDataChanged(): Promise<void>;
   onSyncStatus(listener: (status: SyncStatus) => void): () => void;
-  onNavigate(listener: (path: string) => void): () => void;
 }
 
 declare global {

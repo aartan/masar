@@ -42,8 +42,8 @@ import {
   Pencil,
   PenLine,
   Plus,
+  RefreshCw,
   Search,
-  Settings2,
   Trash2,
   TriangleAlert,
   UserRound,
@@ -946,15 +946,23 @@ export function SidebarContent({
                 })}
               </DropdownMenuLabel>
             )}
-            {sync?.phase === "error" && sync.lastError && (
-              <DropdownMenuItem
-                onSelect={() => void window.masarDesktop?.syncNow()}
-                className="text-warning"
-              >
-                <Settings2 />
-                Retry sync
-              </DropdownMenuItem>
-            )}
+            {sync &&
+              sync.phase !== "disconnected" &&
+              sync.phase !== "subscription_required" && (
+                <DropdownMenuItem
+                  onSelect={() => void window.masarDesktop?.syncNow()}
+                  disabled={sync.phase === "syncing"}
+                  className={sync.phase === "error" ? "text-warning" : undefined}
+                >
+                  <RefreshCw
+                    className={cn(
+                      "size-3.5",
+                      sync.phase === "syncing" && "animate-spin",
+                    )}
+                  />
+                  {sync.phase === "error" ? "Retry sync" : "Sync now"}
+                </DropdownMenuItem>
+              )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

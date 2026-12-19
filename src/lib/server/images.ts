@@ -4,13 +4,8 @@ import { checkImageBytes } from "@/lib/image-file";
 import { collectSceneImageIds } from "@/lib/whiteboard-scene";
 
 /**
- * Premium image storage proxy.
- *
- * Image binaries and their metadata live only in the Premium API (Cloudflare
- * R2 + PostgreSQL). The local API never receives R2 credentials: Electron
- * passes it the signed-in session token and API URL, and this module forwards
- * uploads and downloads with that token. The local SQLite database only keeps
- * image ids and metadata.
+ * Image binaries live only in the Premium API (R2). The local API never holds
+ * R2 credentials; it forwards requests with the session token Electron passes.
  */
 
 export type ImageVariant = "original" | "thumb";
@@ -40,10 +35,6 @@ export interface ImageContent {
   contentType: string;
 }
 
-/**
- * The part of the image service a whiteboard save needs. Tests can supply a
- * fake without making HTTP requests.
- */
 export interface SceneImageStorage {
   upload(input: UploadImageInput): Promise<RemoteImage>;
   remove(imageId: string): Promise<void>;
@@ -76,9 +67,8 @@ export function imageStorageConfigured(
 }
 
 /**
- * Whether this local API is serving a premium sync mirror with image storage
- * credentials. This is the single availability check shared by the image
- * proxy, whiteboard save externalisation and the renderer's capability flag.
+ * The single availability check shared by the image proxy, scene
+ * externalisation and the renderer's capability flag.
  */
 export function imageStorageEnabled(
   env: NodeJS.ProcessEnv = process.env,
@@ -244,7 +234,6 @@ export async function removeSceneImages(
   }
 }
 
-/** Union of image ids recorded in a board's whiteboard scene and metadata. */
 export function sceneImageIds(scene: string | null | undefined): Set<string> {
   return new Set(collectSceneImageIds(scene));
 }

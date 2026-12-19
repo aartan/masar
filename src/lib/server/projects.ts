@@ -78,11 +78,6 @@ export async function createProject(
   return summary;
 }
 
-/**
- * Create the default project of a brand-new workspace (or return it if one
- * already exists). Used when a board is created without a project so there is
- * always somewhere for boards to live.
- */
 export async function ensureDefaultProject(
   ownerId: string,
   name: string,
@@ -234,11 +229,9 @@ export async function getProjectDeletionSummary(
 }
 
 /**
- * Permanent deletion. Children are deleted explicitly, child-first, inside one
- * transaction so the SQLite delete triggers queue a tombstone for every row —
- * relying on FK cascade would skip the row triggers and leave orphaned cloud
- * data after the next sync. The caller must have archived the project and
- * typed its exact name to confirm the destructive action.
+ * Children are deleted explicitly, child-first, so the SQLite delete triggers
+ * queue a tombstone for every row; the FK cascade would skip them and leave
+ * orphaned cloud data. The project must be archived first.
  */
 export async function deleteProject(
   projectId: string,
@@ -299,7 +292,6 @@ export async function deleteProject(
     }
   }
 
-  // Local image copies must not outlive the project.
   await deleteBoardsCache(boardIds, database);
 
   await database.transaction(async (tx) => {

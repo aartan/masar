@@ -22,7 +22,6 @@ const LOCAL_USER = {
 
 let ensured = false;
 
-/** Ensure the single local account row exists and return it. Idempotent. */
 export async function getLocalUser() {
   const db = getDb();
   if (!ensured) {

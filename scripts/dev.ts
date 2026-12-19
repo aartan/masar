@@ -1,7 +1,3 @@
-/**
- * Browser development launcher: applies migrations, starts the local SQLite
- * API and Vite. Use `npm run desktop:dev` for the Electron shell.
- */
 import { spawn } from "node:child_process";
 import path from "node:path";
 

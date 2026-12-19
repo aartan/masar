@@ -17,17 +17,11 @@ import {
 } from "@/db/schema";
 import { buildSampleWorkspace } from "./sample-data";
 
-/** Key of the marker row recording that the sample workspace was seeded. */
 export const SAMPLE_MARKER_KEY = "sample-workspace-seeded";
 
 /**
- * Whether the local API process may seed the sample workspace at startup.
- *
- * The sample is only ever created in the free local workspace:
- * - Premium sync mirrors run with `MASAR_SYNC_SCOPE` set, and their content
- *   belongs to the signed-in account, so the sample never enters sync.
- * - Tests and other embedding harnesses can opt out with
- *   `MASAR_NO_SAMPLE_SEED=1` so they keep a deterministic empty workspace.
+ * Premium sync mirrors (`MASAR_SYNC_SCOPE`) never get the sample, so it never
+ * enters sync. `MASAR_NO_SAMPLE_SEED=1` opts tests out.
  */
 export function isSampleSeedingEnabled(
   env: NodeJS.ProcessEnv = process.env,
@@ -37,7 +31,6 @@ export function isSampleSeedingEnabled(
   return true;
 }
 
-/** True when the workspace marker row already exists. */
 export async function isSampleSeeded(
   database: AppDatabase = getDb(),
 ): Promise<boolean> {
@@ -49,11 +42,6 @@ export async function isSampleSeeded(
   return Boolean(row);
 }
 
-/**
- * True when the workspace owns any projects, folders or boards. Seeding only
- * ever targets a truly fresh workspace, so existing installations (including
- * upgrades from versions without the sample) are never touched.
- */
 export async function workspaceHasContent(
   ownerId: string,
   database: AppDatabase = getDb(),
@@ -79,15 +67,9 @@ export async function workspaceHasContent(
 }
 
 /**
- * Seed the sample project into a fresh local workspace.
- *
- * Idempotent and safe by construction: it refuses to run when the workspace
- * marker exists or the workspace already has any content, and the marker is
- * written in the same transaction as the rows, so the sample is created
- * exactly once per installation. The sample lives in its own project, which
- * the user can rename, archive or delete like any other.
- *
- * @returns true when the sample was created, false when it was skipped.
+ * Runs only on a workspace with no marker and no content, and writes the
+ * marker in the same transaction as the rows, so the sample is created at
+ * most once per installation.
  */
 export async function ensureSampleWorkspace(
   ownerId: string,

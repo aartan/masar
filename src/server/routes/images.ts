@@ -24,11 +24,7 @@ const boardIdSchema = z.string().trim().min(1).max(120);
 const fileIdSchema = z.string().trim().min(1).max(160);
 const variantSchema = z.enum(["original", "thumb"]).default("original");
 
-/**
- * Shared image storage proxy for the renderer. The Premium API and Cloudflare
- * R2 own every binary; this route only forwards the signed-in session token so
- * the renderer never sees R2 credentials.
- */
+/** Proxies to the Premium API so the renderer never sees R2 credentials. */
 export const imageRoutes = new Hono();
 
 function requireImageStorage() {
@@ -118,17 +114,13 @@ imageRoutes.delete("/images/:imageId", async (c) => {
 });
 
 /**
- * Local image cache. The renderer retains a copy of every newly added image
- * here before its R2 upload completes, so the image survives navigation and
- * stays visible while the remote copy is unreachable. The copy is removed
- * only once the renderer confirms the remote image is available and
- * displayed (DELETE).
+ * Local copies of images not yet confirmed in R2. The renderer DELETEs a copy
+ * only after the remote image has been displayed.
  */
 imageRoutes.put("/boards/:boardId/images/:fileId/cache", async (c) => {
   try {
     const user = await requireApiUser();
-    // This cache is local SQLite bookkeeping. It must work in the free
-    // workspace too, so it deliberately does not require premium storage.
+    // Must work in the free workspace too, so no premium storage check.
     const boardId = boardIdSchema.parse(c.req.param("boardId"));
     const fileId = fileIdSchema.parse(c.req.param("fileId"));
     await requireImageBoard(getDb(), boardId, user.id);

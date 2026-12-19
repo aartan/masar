@@ -2,10 +2,8 @@ import { app } from "electron";
 
 import type { ServerHandle } from "./server/start";
 
-/**
- * Wire up platform-correct lifecycle behavior. All `process.platform`
- * branching for lifecycle lives here so shared code stays platform-free.
- */
+// All `process.platform` lifecycle branching lives here so shared code stays
+// platform-free.
 export function registerLifecycle(options: {
   getServer: () => ServerHandle | null;
   createWindow: () => void;

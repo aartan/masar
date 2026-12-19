@@ -1,8 +1,6 @@
 import { app, Menu } from "electron";
 
 /**
- * Install a minimal, platform-appropriate application menu.
- *
  *   - Windows/Linux: no menu at all. The in-window menu bar disappears, and
  *     Chromium still provides the standard editing, reload and zoom shortcuts
  *     (Ctrl+C/V/X/Z/A, Ctrl+R, Ctrl+0/=/-) natively.

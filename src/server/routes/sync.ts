@@ -211,11 +211,6 @@ syncRoutes.post("/sync/conflicts/:conflictId/keep-local", async (c) => {
   }
 });
 
-/**
- * Explicit one-way copy of the local workspace into the currently connected
- * premium workspace. This replaces the pre-migration "Import local workspace"
- * menu action; unlike background sync it is always user-initiated.
- */
 syncRoutes.post("/sync/import-local", async (_c) => {
   try {
     requireSyncScope();

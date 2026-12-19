@@ -4,20 +4,12 @@ import { getDb, type AppDatabase } from "@/db";
 import { imageCache } from "@/db/schema";
 
 /**
- * Local copy of whiteboard image bytes (see the `image_cache` table docs in
- * the schema). The cache is the durable fallback while an upload is in
- * flight, the display source when the remote copy is unreachable, and the
- * upload ledger that prevents duplicate R2 uploads on later saves.
+ * The cache is the fallback while an upload is in flight, the display source
+ * when R2 is unreachable, and the ledger that prevents duplicate uploads.
  */
 
-/** Largest single image accepted into the local cache. */
 export const MAX_CACHED_IMAGE_BYTES = 25 * 1024 * 1024;
 
-/**
- * Soft cap for the whole cache. When exceeded, the oldest rows that already
- * have a remote copy are dropped first (their bytes are safe in R2), then the
- * oldest rows overall.
- */
 export const MAX_CACHE_TOTAL_BYTES = 512 * 1024 * 1024;
 
 export interface CachedImageContent {
@@ -25,7 +17,6 @@ export interface CachedImageContent {
   bytes: Buffer;
 }
 
-/** Upsert the local copy of a canvas file's bytes. */
 export async function putCachedImage(
   boardId: string,
   fileId: string,
@@ -56,7 +47,6 @@ export async function putCachedImage(
   await pruneCache(database);
 }
 
-/** Read the local copy for a canvas file, or null when it is not cached. */
 export async function getCachedImage(
   boardId: string,
   fileId: string,
@@ -71,7 +61,6 @@ export async function getCachedImage(
   return { contentType: row.contentType, bytes: row.bytes };
 }
 
-/** The remote image id recorded for an uploaded file, if any. */
 export async function getCachedRemoteId(
   boardId: string,
   fileId: string,
@@ -85,7 +74,6 @@ export async function getCachedRemoteId(
   return row?.remoteImageId ?? null;
 }
 
-/** Record the remote id assigned to an uploaded file (the upload ledger). */
 export async function setCachedRemoteId(
   boardId: string,
   fileId: string,
@@ -98,10 +86,6 @@ export async function setCachedRemoteId(
     .where(and(eq(imageCache.boardId, boardId), eq(imageCache.fileId, fileId)));
 }
 
-/**
- * Remote ids for every cached file of a board. Saves use this map to replace
- * embedded bytes with their references without uploading them again.
- */
 export async function cachedRemoteIdsFor(
   boardId: string,
   database: AppDatabase = getDb(),
@@ -117,10 +101,6 @@ export async function cachedRemoteIdsFor(
   return map;
 }
 
-/**
- * Remove the local copy now that the renderer has confirmed the remote image
- * is available and displayed.
- */
 export async function deleteCachedImage(
   boardId: string,
   fileId: string,
@@ -132,7 +112,6 @@ export async function deleteCachedImage(
   return result.rowsAffected > 0;
 }
 
-/** Drop the local copies of files that are no longer part of the scene. */
 export async function pruneBoardCache(
   boardId: string,
   liveFileIds: ReadonlySet<string>,
@@ -153,7 +132,6 @@ export async function pruneBoardCache(
     );
 }
 
-/** Remove every local copy for a board (board/project deletion). */
 export async function deleteBoardCache(
   boardId: string,
   database: AppDatabase = getDb(),
@@ -186,7 +164,6 @@ export async function pruneCache(
   let total = totalRow?.total ?? 0;
   if (total <= keepBytes) return;
 
-  // Prefer dropping rows that already have a remote copy.
   for (const confirmedOnly of [true, false]) {
     if (total <= keepBytes) break;
     for (;;) {

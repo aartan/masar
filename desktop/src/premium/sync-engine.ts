@@ -40,7 +40,6 @@ export class SyncEngine {
   private interval: NodeJS.Timeout | null = null;
   private debounce: NodeJS.Timeout | null = null;
   private rerunTimer: NodeJS.Timeout | null = null;
-  /** A local change arrived while a cycle was already running. */
   private rerunRequested = false;
 
   constructor(private readonly options: SyncEngineOptions) {}
@@ -105,7 +104,6 @@ export class SyncEngine {
     return this.inFlight;
   }
 
-  /** Resolves once any in-flight sync cycle has finished (or immediately). */
   idle(): Promise<void> {
     if (!this.inFlight) return Promise.resolve();
     return this.inFlight.then(() => undefined);

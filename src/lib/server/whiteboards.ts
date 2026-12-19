@@ -29,19 +29,12 @@ import {
 import { assertProjectWritable } from "./queries";
 
 /**
- * Maximum serialized scene size after images have been externalised. Premium
- * whiteboards store only `masar://` references, so this cap is generous; the
- * free local workspace keeps embedded images under the same limit. The
- * transient embedded scene written before externalisation is also bounded by
- * this cap so a sync cycle can never push an oversized entity.
+ * Also bounds the transient embedded scene written before externalisation,
+ * so a sync cycle can never push an oversized entity.
  */
 export const MAX_SCENE_BYTES = 2 * 1024 * 1024;
 
-/**
- * Resolve a board that may carry images (a whiteboard, note or kanban board
- * with task attachments) owned by the caller, or throw 404. The image-cache
- * routes serve all space types.
- */
+/** Any space type can carry images (task attachments, notes, scenes). */
 export async function requireImageBoard(
   database: AppDatabase,
   boardId: string,
@@ -63,7 +56,6 @@ export async function requireImageBoard(
   return row.board;
 }
 
-/** Resolve a whiteboard board owned by the caller, or throw 404. */
 export async function requireWhiteboardBoard(
   database: AppDatabase,
   boardId: string,
@@ -96,15 +88,9 @@ interface ExternalizedScene {
 }
 
 /**
- * Replace embedded Excalidraw files with `masar://<imageId>` references.
- * Already-referenced files are left untouched, and files whose bytes were
- * uploaded by an earlier save are remapped from the local cache instead of
- * being uploaded again.
- *
- * If image storage is unavailable during a rolling deploy (or the premium
- * session has expired) the save falls back to the embedded scene. Local work
- * is never lost just because R2 is unreachable; it can be externalised on a
- * later save.
+ * Files uploaded by an earlier save are remapped from the local cache instead
+ * of uploaded again. If storage is unavailable the embedded scene is kept and
+ * externalised on a later save.
  */
 async function externalizeImages(
   boardId: string,
@@ -309,7 +295,6 @@ export async function saveWhiteboardScene(
   const nextIds = sceneImageIds(savedScene);
   const removedIds = [...previousIds].filter((id) => !nextIds.has(id));
 
-  // Cache rows for files that no longer exist in the scene are stale.
   const liveFileIds = new Set<string>();
   const finalDocument = parseSceneDocument(savedScene);
   if (finalDocument) {
@@ -386,11 +371,8 @@ export async function saveWhiteboardScene(
   }
   await pruneBoardCache(boardId, liveFileIds, database);
 
-  // Do not touch the board row here. It used to refresh boards.updated_at for
-  // activity, but activity already reads whiteboards.updated_at and the extra
-  // board write queued a board sync change on every scene autosave. Two open
-  // devices then raced meaningless board revisions and produced conflicts for
-  // changes whose actual fields were identical.
+  // Do not touch the board row: a board write queues a board sync change on
+  // every autosave, and two open devices then conflict on identical fields.
 
   return { boardId, scene: savedScene, updatedAt: now.toISOString() };
 }

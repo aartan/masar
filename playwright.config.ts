@@ -38,6 +38,8 @@ export default defineConfig({
       PORT: String(PORT),
       HOSTNAME: "127.0.0.1",
       MASAR_STATIC_DIR: "dist/renderer",
+      // E2E suites expect a deterministic empty workspace.
+      MASAR_NO_SAMPLE_SEED: "1",
     },
   },
 });

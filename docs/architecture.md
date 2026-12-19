@@ -45,8 +45,8 @@ Two independently deployable projects:
   subtasks, comments, search and dashboard.
 - UI components, design system, drag-and-drop, filters, themes and responsive
   behaviour.
-- Electron lifecycle, menu, context isolation, sandboxing, packaging targets
-  for macOS, Windows and Linux.
+- Electron lifecycle, minimal platform menu, context isolation, sandboxing,
+  packaging targets for macOS, Windows and Linux.
 - Existing Stripe price/trial concepts, moved into the API.
 
 ## What moved

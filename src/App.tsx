@@ -2,7 +2,6 @@ import * as React from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { AppShell } from "@/components/layout/app-shell";
-import { DesktopNavigation } from "@/components/layout/desktop-navigation";
 import { OfflineBanner } from "@/components/layout/offline-banner";
 import { WorkspaceProvider } from "@/components/layout/workspace-provider";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -60,7 +59,6 @@ export function App() {
         <OfflineBanner />
         <AppErrorBoundary>
           <BrowserRouter>
-            <DesktopNavigation />
             <WorkspaceProvider>
               <AppShell>
                 <Routes>

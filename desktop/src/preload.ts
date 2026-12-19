@@ -54,9 +54,4 @@ contextBridge.exposeInMainWorld("masarDesktop", {
     ipcRenderer.on("masar:sync-status", handler);
     return () => ipcRenderer.removeListener("masar:sync-status", handler);
   },
-  onNavigate: (listener: (path: string) => void) => {
-    const handler = (_event: unknown, path: string) => listener(path);
-    ipcRenderer.on("masar:navigate", handler);
-    return () => ipcRenderer.removeListener("masar:navigate", handler);
-  },
 });

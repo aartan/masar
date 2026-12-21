@@ -142,6 +142,25 @@ interface ErrorBody {
   fieldErrors?: Record<string, string>;
 }
 
+export function rateLimitMessage(
+  retryAfter: string | null,
+  now = Date.now(),
+): string {
+  const header = retryAfter?.trim() ?? "";
+  let seconds = Number.NaN;
+  if (/^\d+$/.test(header)) {
+    seconds = Number(header);
+  } else if (header) {
+    const at = Date.parse(header);
+    if (!Number.isNaN(at)) seconds = (at - now) / 1_000;
+  }
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return "Too many attempts. Please wait a few minutes and try again.";
+  }
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return `Too many attempts. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+}
+
 export class PremiumApiClient {
   private readonly apiUrl: string;
   private token: string | null;
@@ -202,6 +221,15 @@ export class PremiumApiClient {
 
     if (!response.ok) {
       const body = payload as ErrorBody | null;
+      // Render/Cloudflare can send 429s with no JSON body, so don't rely on the
+      // API's message here.
+      if (response.status === 429) {
+        throw new PremiumApiError(
+          rateLimitMessage(response.headers.get("retry-after")),
+          429,
+          body?.code ?? "rate_limited",
+        );
+      }
       const firstFieldError = body?.fieldErrors
         ? Object.values(body.fieldErrors)[0]
         : undefined;

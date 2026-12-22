@@ -72,3 +72,16 @@ export function formatCalendarPeriod(view: CalendarViewMode, cursor: Date): stri
   }
   return format(cursor, "EEEE, MMMM d, yyyy");
 }
+
+const STATUS_DOT: Record<CalendarTaskStatus, string> = {
+  completed: "bg-emerald-500",
+  overdue: "bg-rose-500",
+  today: "bg-amber-500",
+  upcoming: "bg-sky-500",
+};
+
+/** Dot colour for a calendar task, shared by the chip and the month view. */
+export function getTaskStatusDotClass(task: CalendarTask): string {
+  if (!task.dueDate) return "bg-muted-foreground/30";
+  return STATUS_DOT[getCalendarTaskStatus(task.dueDate, task.columnDone)];
+}

@@ -162,7 +162,7 @@ function BlockView({ block }: { block: NoteBlockRecord }) {
         <li>
           <InlineContent content={block.content} />
           {Array.isArray(block.children) && block.children.length > 0 && (
-            <ListChildren children={block.children} ordered={ordered} />
+            <ListChildren ordered={ordered}>{block.children}</ListChildren>
           )}
         </li>
       );
@@ -181,7 +181,7 @@ function BlockView({ block }: { block: NoteBlockRecord }) {
           <span className="min-w-0">
             <InlineContent content={block.content} />
             {Array.isArray(block.children) && block.children.length > 0 && (
-              <ListChildren children={block.children} ordered={false} />
+              <ListChildren ordered={false}>{block.children}</ListChildren>
             )}
           </span>
         </li>

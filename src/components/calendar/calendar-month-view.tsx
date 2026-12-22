@@ -3,8 +3,13 @@
 import { useDroppable } from "@dnd-kit/core";
 import { format, isToday } from "date-fns";
 
-import { CalendarTaskChip, getTaskStatusDotClass } from "@/components/calendar/calendar-task-chip";
-import { isSameCalendarMonth, monthGridDates, type CalendarTask } from "@/lib/calendar";
+import { CalendarTaskChip } from "@/components/calendar/calendar-task-chip";
+import {
+  getTaskStatusDotClass,
+  isSameCalendarMonth,
+  monthGridDates,
+  type CalendarTask,
+} from "@/lib/calendar";
 import { todayIso } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 

@@ -14,18 +14,6 @@ const STATUS_BORDER: Record<CalendarTaskStatus, string> = {
   upcoming: "border-l-sky-500/70",
 };
 
-const STATUS_DOT: Record<CalendarTaskStatus, string> = {
-  completed: "bg-emerald-500",
-  overdue: "bg-rose-500",
-  today: "bg-amber-500",
-  upcoming: "bg-sky-500",
-};
-
-export function getTaskStatusDotClass(task: CalendarTask): string {
-  if (!task.dueDate) return "bg-muted-foreground/30";
-  return STATUS_DOT[getCalendarTaskStatus(task.dueDate, task.columnDone)];
-}
-
 export function CalendarTaskChip({
   task,
   layout = "compact",

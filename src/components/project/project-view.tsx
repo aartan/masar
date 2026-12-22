@@ -25,18 +25,20 @@ import {
 } from "@/components/project/folder-dialogs";
 import {
   BoardCard,
-  FOLDER_TONE,
   FolderSection,
   IconTile,
   ProjectRootRow,
-  SPACE_TYPE_META,
   SpaceGrid,
   StatTile,
   TreeChildren,
+} from "@/components/project/project-overview-parts";
+import {
+  FOLDER_TONE,
+  SPACE_TYPE_META,
   collectFolderIds,
   plural,
   spaceMeta,
-} from "@/components/project/project-overview-parts";
+} from "@/components/project/project-overview-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

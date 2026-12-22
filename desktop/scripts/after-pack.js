@@ -10,12 +10,7 @@ exports.default = async function afterPack(context) {
 
   const resourcesDir =
     electronPlatformName === "darwin"
-      ? path.join(
-          appOutDir,
-          `${packager.appInfo.productFilename}.app`,
-          "Contents",
-          "Resources",
-        )
+      ? path.join(appOutDir, `${packager.appInfo.productFilename}.app`, "Contents", "Resources")
       : path.join(appOutDir, "resources");
 
   const from = path.join(repoRoot, "desktop", "runtime");

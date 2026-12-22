@@ -1,9 +1,4 @@
-import {
-  expect,
-  type APIRequestContext,
-  type Locator,
-  type Page,
-} from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 export const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl9sAAAAASUVORK5CYII=",
@@ -57,10 +52,7 @@ export async function createProject(
   return body.project;
 }
 
-export async function deleteProject(
-  request: APIRequestContext,
-  projectId: string,
-): Promise<void> {
+export async function deleteProject(request: APIRequestContext, projectId: string): Promise<void> {
   const archive = await request.post(`/api/projects/${projectId}/archive`);
   expect(archive.ok(), `Project archive failed with ${archive.status()}`).toBeTruthy();
   const detail = await request.get(`/api/projects/${projectId}`);
@@ -134,10 +126,7 @@ export async function createTask(
   return body.task;
 }
 
-export async function deleteBoard(
-  request: APIRequestContext,
-  boardId: string,
-): Promise<void> {
+export async function deleteBoard(request: APIRequestContext, boardId: string): Promise<void> {
   const response = await request.delete(`/api/boards/${boardId}`);
   expect(response.ok(), `Board deletion failed with ${response.status()}`).toBeTruthy();
 }
@@ -179,9 +168,7 @@ export async function expectStoredNote(
   boardId: string,
   expected: Partial<Record<keyof StoredNote, unknown>>,
 ): Promise<void> {
-  await expect
-    .poll(() => readStoredNote(request, boardId))
-    .toMatchObject(expected);
+  await expect.poll(() => readStoredNote(request, boardId)).toMatchObject(expected);
 }
 
 export function uniqueName(prefix: string): string {
@@ -266,14 +253,10 @@ export async function installDesktopBridge(
   );
 }
 
-export async function emitSyncStatus(
-  page: Page,
-  phase: "syncing" | "idle",
-): Promise<void> {
+export async function emitSyncStatus(page: Page, phase: "syncing" | "idle"): Promise<void> {
   await page.evaluate((value) => {
-    const emit = (
-      window as unknown as { __masarEmitSync?: (phase: string) => void }
-    ).__masarEmitSync;
+    const emit = (window as unknown as { __masarEmitSync?: (phase: string) => void })
+      .__masarEmitSync;
     emit?.(value);
   }, phase);
 }
@@ -305,9 +288,7 @@ export async function dropFiles(
     (entries) => {
       const transfer = new DataTransfer();
       for (const entry of entries) {
-        const bytes = Uint8Array.from(atob(entry.base64), (char) =>
-          char.charCodeAt(0),
-        );
+        const bytes = Uint8Array.from(atob(entry.base64), (char) => char.charCodeAt(0));
         transfer.items.add(new File([bytes], entry.name, { type: entry.type }));
       }
       return transfer;

@@ -16,11 +16,7 @@ import {
 import type { TaskImage } from "@/lib/types";
 import { parseImageDataUrl, verifyImageBytes } from "./image-data";
 import { deleteCachedImage } from "./image-cache";
-import {
-  premiumImageClient,
-  removeSceneImages,
-  type SceneImageStorage,
-} from "./images";
+import { premiumImageClient, removeSceneImages, type SceneImageStorage } from "./images";
 import { assertTaskWritable } from "./queries";
 
 export interface AddTaskImageInput {
@@ -75,10 +71,7 @@ export async function addTaskImage(
     .from(taskImages)
     .where(eq(taskImages.taskId, taskId));
   if ((countRow?.value ?? 0) >= MAX_TASK_IMAGES) {
-    throw new ApiError(
-      `A task can have at most ${MAX_TASK_IMAGES} images.`,
-      413,
-    );
+    throw new ApiError(`A task can have at most ${MAX_TASK_IMAGES} images.`, 413);
   }
 
   let url: string;
@@ -102,26 +95,15 @@ export async function addTaskImage(
       throw new ApiError(parsed.message, parsed.status);
     }
     if (parsed.bytes.byteLength > MAX_EMBEDDED_TASK_IMAGE_BYTES) {
-      throw new ApiError(
-        "This image is too large to attach without premium image storage.",
-        413,
-      );
+      throw new ApiError("This image is too large to attach without premium image storage.", 413);
     }
     verifyImageBytes(parsed.bytes, parsed.declaredContentType);
 
     const embedded = await database
       .select({ url: taskImages.url })
       .from(taskImages)
-      .where(
-        and(
-          eq(taskImages.taskId, taskId),
-          sql`${taskImages.url} like 'data:image/%'`,
-        ),
-      );
-    const total = embedded.reduce(
-      (sum, row) => sum + dataUrlByteSize(row.url),
-      0,
-    );
+      .where(and(eq(taskImages.taskId, taskId), sql`${taskImages.url} like 'data:image/%'`));
+    const total = embedded.reduce((sum, row) => sum + dataUrlByteSize(row.url), 0);
     if (total + parsed.bytes.byteLength > MAX_EMBEDDED_TASK_TOTAL_BYTES) {
       throw new ApiError(
         "This task has too many embedded images. Remove one or use premium image storage.",
@@ -178,19 +160,14 @@ export async function reuploadTaskImage(
   const [row] = await database
     .select()
     .from(taskImages)
-    .where(
-      and(eq(taskImages.id, attachmentId), eq(taskImages.taskId, taskId)),
-    )
+    .where(and(eq(taskImages.id, attachmentId), eq(taskImages.taskId, taskId)))
     .limit(1);
   if (!row) throw new ApiError("Image not found.", 404);
 
   // Already canonical (or concurrently retried): idempotent success.
   if (taskImageUrlId(row.url)) return { url: row.url, updated: 0 };
   if (!images) {
-    throw new ApiError(
-      "Sign in to premium sync to store images in the cloud.",
-      409,
-    );
+    throw new ApiError("Sign in to premium sync to store images in the cloud.", 409);
   }
 
   const url = taskImageUrl(imageId);
@@ -226,12 +203,7 @@ export async function deleteTaskImage(
   const [referenceRow] = await database
     .select({ value: count() })
     .from(taskImages)
-    .where(
-      and(
-        eq(taskImages.url, row.url),
-        sql`${taskImages.id} <> ${attachmentId}`,
-      ),
-    );
+    .where(and(eq(taskImages.url, row.url), sql`${taskImages.id} <> ${attachmentId}`));
 
   await database.delete(taskImages).where(eq(taskImages.id, attachmentId));
 

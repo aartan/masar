@@ -109,8 +109,7 @@ export function BoardPage() {
       ? requestedTask
       : undefined;
   const readOnly =
-    projects.find((project) => project.id === data.board.projectId)?.archived ??
-    false;
+    projects.find((project) => project.id === data.board.projectId)?.archived ?? false;
 
   if (data.board.type === "whiteboard") {
     return (

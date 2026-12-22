@@ -3,10 +3,7 @@ interface AccountSettingsHeadingProps {
   description: string;
 }
 
-export function AccountSettingsHeading({
-  title,
-  description,
-}: AccountSettingsHeadingProps) {
+export function AccountSettingsHeading({ title, description }: AccountSettingsHeadingProps) {
   return (
     <div>
       <p className="text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">

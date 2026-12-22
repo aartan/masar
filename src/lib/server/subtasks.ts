@@ -7,11 +7,7 @@ import { subtasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { Subtask } from "@/lib/types";
 import type { SubtaskUpdateInput } from "@/lib/validation";
-import {
-  assertSubtaskWritable,
-  assertTaskWritable,
-  requireTask,
-} from "./queries";
+import { assertSubtaskWritable, assertTaskWritable, requireTask } from "./queries";
 import { serializeSubtask } from "./tasks";
 
 export async function createSubtask(
@@ -63,11 +59,7 @@ export async function updateSubtask(
     })
     .where(eq(subtasks.id, subtaskId));
 
-  const [row] = await database
-    .select()
-    .from(subtasks)
-    .where(eq(subtasks.id, subtaskId))
-    .limit(1);
+  const [row] = await database.select().from(subtasks).where(eq(subtasks.id, subtaskId)).limit(1);
   if (!row) throw new ApiError("Subtask not found.", 404);
   return serializeSubtask(row);
 }

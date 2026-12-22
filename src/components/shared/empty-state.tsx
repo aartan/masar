@@ -34,12 +34,7 @@ export function EmptyState({
         <Icon className={compact ? "size-4" : "size-5"} strokeWidth={1.7} />
       </div>
       <div className="space-y-1">
-        <p
-          className={cn(
-            "font-medium text-foreground",
-            compact ? "text-[13px]" : "text-sm",
-          )}
-        >
+        <p className={cn("font-medium text-foreground", compact ? "text-[13px]" : "text-sm")}>
           {title}
         </p>
         {description && (
@@ -58,13 +53,7 @@ export function EmptyState({
   );
 }
 
-export function Kbd({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
+export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <kbd
       className={cn(
@@ -86,9 +75,7 @@ export function PageSectionTitle({
 }) {
   return (
     <div className="mb-3 flex items-end justify-between gap-4">
-      <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
-        {children}
-      </h2>
+      <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">{children}</h2>
       {action}
     </div>
   );

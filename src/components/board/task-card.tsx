@@ -25,12 +25,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  SizeBadge,
-  DueDateChip,
-  LabelChip,
-  PriorityBars,
-} from "@/components/shared/task-meta";
+import { SizeBadge, DueDateChip, LabelChip, PriorityBars } from "@/components/shared/task-meta";
 import type { BoardColumn, Label, Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -82,11 +77,9 @@ export function TaskCard({
     .slice(0, 3);
   const extraLabels = task.labelIds.length - taskLabels.length;
   const otherColumns = columns.filter((item) => item.id !== column.id);
-  const subtaskComplete =
-    task.subtaskCount > 0 && task.subtaskDoneCount === task.subtaskCount;
+  const subtaskComplete = task.subtaskCount > 0 && task.subtaskDoneCount === task.subtaskCount;
   const handlePointerDown = listeners?.onPointerDown as
-    | React.PointerEventHandler<HTMLElement>
-    | undefined;
+    React.PointerEventHandler<HTMLElement> | undefined;
 
   return (
     <article
@@ -118,85 +111,78 @@ export function TaskCard({
             <LabelChip key={label.id} label={label} />
           ))}
           {extraLabels > 0 && (
-            <span className="text-[10px] font-medium text-muted-foreground">
-              +{extraLabels}
-            </span>
+            <span className="text-[10px] font-medium text-muted-foreground">+{extraLabels}</span>
           )}
         </div>
         {!readOnly && (
-        <div
-          className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-          onClick={(event) => event.stopPropagation()}
-          onPointerDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          <button
-            ref={setActivatorNodeRef}
-            type="button"
-            className={cn(
-              "grid size-5 cursor-grab place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing",
-              disabled && "cursor-not-allowed opacity-30",
-            )}
-            aria-label={`Drag task: ${task.title}`}
-            title={
-              disabled ? "Clear filters to reorder tasks" : "Drag to reorder"
-            }
+          <div
+            className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            onClick={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
-            {...attributes}
-            {...listeners}
-            disabled={disabled}
+            onKeyDown={(event) => event.stopPropagation()}
           >
-            <GripVertical className="size-3.5" />
-          </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                aria-label={`Task actions for ${task.title}`}
-              >
-                <MoreHorizontal className="size-3.5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onSelect={onOpen}>
-                <PencilLine />
-                Open task
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onDuplicate}>
-                <Copy />
-                Duplicate
-              </DropdownMenuItem>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger disabled={otherColumns.length === 0}>
-                  <Check />
-                  Move to
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-44">
-                  {otherColumns.map((item) => (
-                    <DropdownMenuItem
-                      key={item.id}
-                      onSelect={() => onMoveTo(item.id)}
-                    >
-                      <span
-                        className={cn(
-                          "size-1.5 rounded-full",
-                          item.isDone ? "bg-primary" : "bg-muted-foreground/40",
-                        )}
-                      />
-                      {item.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-                <Trash2 />
-                Delete task
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+            <button
+              ref={setActivatorNodeRef}
+              type="button"
+              className={cn(
+                "grid size-5 cursor-grab place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing",
+                disabled && "cursor-not-allowed opacity-30",
+              )}
+              aria-label={`Drag task: ${task.title}`}
+              title={disabled ? "Clear filters to reorder tasks" : "Drag to reorder"}
+              onPointerDown={(event) => event.stopPropagation()}
+              {...attributes}
+              {...listeners}
+              disabled={disabled}
+            >
+              <GripVertical className="size-3.5" />
+            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                  aria-label={`Task actions for ${task.title}`}
+                >
+                  <MoreHorizontal className="size-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onSelect={onOpen}>
+                  <PencilLine />
+                  Open task
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onDuplicate}>
+                  <Copy />
+                  Duplicate
+                </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger disabled={otherColumns.length === 0}>
+                    <Check />
+                    Move to
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-44">
+                    {otherColumns.map((item) => (
+                      <DropdownMenuItem key={item.id} onSelect={() => onMoveTo(item.id)}>
+                        <span
+                          className={cn(
+                            "size-1.5 rounded-full",
+                            item.isDone ? "bg-primary" : "bg-muted-foreground/40",
+                          )}
+                        />
+                        {item.name}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                  <Trash2 />
+                  Delete task
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         )}
       </div>
 

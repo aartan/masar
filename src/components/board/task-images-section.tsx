@@ -44,10 +44,7 @@ import {
   taskImageUrlId,
 } from "@/lib/task-image";
 import type { TaskImage } from "@/lib/types";
-import {
-  isActiveImageUpload,
-  useImageUploads,
-} from "@/lib/use-image-uploads";
+import { isActiveImageUpload, useImageUploads } from "@/lib/use-image-uploads";
 import { useOnline } from "@/lib/use-online";
 import { blobToDataUrl } from "@/lib/whiteboard-image-hydration";
 import { cn } from "@/lib/utils";
@@ -71,22 +68,14 @@ function TaskImageSource({
   className?: string;
 }) {
   const imageId = taskImageUrlId(image.url);
-  const [stage, setStage] = React.useState<ImageStage>(
-    imageId ? "cache" : "original",
-  );
+  const [stage, setStage] = React.useState<ImageStage>(imageId ? "cache" : "original");
 
   React.useEffect(() => {
     setStage(imageId ? "cache" : "original");
   }, [image.url, imageId]);
 
   if (!imageId) {
-    return (
-      <img
-        src={image.url}
-        alt={image.name ?? "Task image"}
-        className={className}
-      />
-    );
+    return <img src={image.url} alt={image.name ?? "Task image"} className={className} />;
   }
 
   if (stage === "failed") {
@@ -127,19 +116,12 @@ function TaskImageSource({
   );
 }
 
-export type TaskImageProgressPhase =
-  | "uploading"
-  | "processing"
-  | "caching"
-  | "embedding";
+export type TaskImageProgressPhase = "uploading" | "processing" | "caching" | "embedding";
 
 export interface TaskImageUploadOptions {
   /** False in a free workspace, where R2 is not configured. */
   imageStorageAvailable?: boolean;
-  onProgress?: (progress: {
-    phase: TaskImageProgressPhase;
-    fraction: number | null;
-  }) => void;
+  onProgress?: (progress: { phase: TaskImageProgressPhase; fraction: number | null }) => void;
 }
 
 async function attachEmbeddedTaskImage(
@@ -148,19 +130,14 @@ async function attachEmbeddedTaskImage(
   options: TaskImageUploadOptions,
 ): Promise<TaskImage> {
   if (file.size > MAX_EMBEDDED_TASK_IMAGE_BYTES) {
-    throw new Error(
-      "Image storage is unavailable and this file is too large to attach locally.",
-    );
+    throw new Error("Image storage is unavailable and this file is too large to attach locally.");
   }
   options.onProgress?.({ phase: "embedding", fraction: null });
   const dataURL = await blobToDataUrl(file);
-  const result = await api<{ image: TaskImage }>(
-    `/api/tasks/${taskId}/images`,
-    {
-      method: "POST",
-      body: JSON.stringify({ dataURL, name: file.name }),
-    },
-  );
+  const result = await api<{ image: TaskImage }>(`/api/tasks/${taskId}/images`, {
+    method: "POST",
+    body: JSON.stringify({ dataURL, name: file.name }),
+  });
   return result.image;
 }
 
@@ -195,13 +172,10 @@ function uploadTaskImage(
 
       let created: TaskImage;
       try {
-        const result = await api<{ image: TaskImage }>(
-          `/api/tasks/${taskId}/images`,
-          {
-            method: "POST",
-            body: JSON.stringify({ imageId, name: validatedFile.name }),
-          },
-        );
+        const result = await api<{ image: TaskImage }>(`/api/tasks/${taskId}/images`, {
+          method: "POST",
+          body: JSON.stringify({ imageId, name: validatedFile.name }),
+        });
         created = result.image;
       } catch (error) {
         // The upload succeeded but the attachment row did not; do not leave an
@@ -222,13 +196,10 @@ function uploadTaskImage(
       options.onProgress?.({ phase: "caching", fraction: null });
       try {
         const dataURL = await blobToDataUrl(validatedFile);
-        await api(
-          `/api/boards/${boardId}/images/${encodeURIComponent(imageId)}/cache`,
-          {
-            method: "PUT",
-            body: JSON.stringify({ dataURL }),
-          },
-        );
+        await api(`/api/boards/${boardId}/images/${encodeURIComponent(imageId)}/cache`, {
+          method: "PUT",
+          body: JSON.stringify({ dataURL }),
+        });
       } catch {
         /* The remote copy is the durable source. */
       }
@@ -300,17 +271,11 @@ export function TaskImagesSection({
     setRemovingId(null);
   }, [taskId, clearUploads]);
 
-  const activeUploads = uploads.items.filter((item) =>
-    isActiveImageUpload(item.phase),
-  );
-  const failedUploads = uploads.items.filter(
-    (item) => item.phase === "failed",
-  );
-  const canAdd =
-    !readOnly && images.length + activeUploads.length < MAX_TASK_IMAGES;
+  const activeUploads = uploads.items.filter((item) => isActiveImageUpload(item.phase));
+  const failedUploads = uploads.items.filter((item) => item.phase === "failed");
+  const canAdd = !readOnly && images.length + activeUploads.length < MAX_TASK_IMAGES;
   const embeddedImages = images.filter((image) => isImageDataUrl(image.url));
-  const canRetryEmbedded =
-    imageStorage && !readOnly && online && embeddedImages.length > 0;
+  const canRetryEmbedded = imageStorage && !readOnly && online && embeddedImages.length > 0;
 
   function updateProgress(
     id: string,
@@ -331,15 +296,10 @@ export function TaskImagesSection({
   async function runUpload(id: string, file: File): Promise<void> {
     const requestTaskId = taskId;
     try {
-      const { image, embedded } = await uploadTaskImage(
-        requestTaskId,
-        boardId,
-        file,
-        {
-          imageStorageAvailable: imageStorage,
-          onProgress: (progress) => updateProgress(id, progress),
-        },
-      );
+      const { image, embedded } = await uploadTaskImage(requestTaskId, boardId, file, {
+        imageStorageAvailable: imageStorage,
+        onProgress: (progress) => updateProgress(id, progress),
+      });
       if (taskIdRef.current !== requestTaskId) {
         // The sheet moved to another task while this upload finished. The
         // attachment belongs to the previous task; never merge it into the
@@ -380,8 +340,7 @@ export function TaskImagesSection({
 
   async function addFiles(files: File[]) {
     if (!files.length || readOnly) return;
-    const available =
-      MAX_TASK_IMAGES - imagesRef.current.length - activeUploads.length;
+    const available = MAX_TASK_IMAGES - imagesRef.current.length - activeUploads.length;
     const accepted = files.slice(0, Math.max(0, available));
     if (accepted.length < files.length) {
       toast.error(`A task can have at most ${MAX_TASK_IMAGES} images.`);
@@ -466,13 +425,8 @@ export function TaskImagesSection({
       try {
         const comma = dataUrl.indexOf(",");
         const contentType =
-          comma > 5
-            ? dataUrl.slice(5, comma).split(";", 1)[0] || "image/png"
-            : "image/png";
-        const file = await dataUrlToFile(
-          dataUrl,
-          embeddedImageFileName(contentType),
-        );
+          comma > 5 ? dataUrl.slice(5, comma).split(";", 1)[0] || "image/png" : "image/png";
+        const file = await dataUrlToFile(dataUrl, embeddedImageFileName(contentType));
         const uploaded = await uploadImageFile(file, "task", {
           onProgress: (progress) =>
             updateProgress(id, {
@@ -485,13 +439,10 @@ export function TaskImagesSection({
         updateUpload(id, { phase: "saving", progress: null });
         try {
           const cached = await blobToDataUrl(uploaded.file);
-          await api(
-            `/api/boards/${boardId}/images/${encodeURIComponent(uploaded.imageId)}/cache`,
-            {
-              method: "PUT",
-              body: JSON.stringify({ dataURL: cached }),
-            },
-          );
+          await api(`/api/boards/${boardId}/images/${encodeURIComponent(uploaded.imageId)}/cache`, {
+            method: "PUT",
+            body: JSON.stringify({ dataURL: cached }),
+          });
         } catch {
           /* The remote copy is durable; the cache is a fallback. */
         }
@@ -506,15 +457,12 @@ export function TaskImagesSection({
         // Another sheet or device may have promoted the shared data URL while
         // this upload was running. The server keeps the existing reference;
         // discard the object this request uploaded.
-        if (
-          result.updated === 0 &&
-          result.url !== `/api/images/${uploaded.imageId}`
-        ) {
+        if (result.updated === 0 && result.url !== `/api/images/${uploaded.imageId}`) {
           try {
-            await fetch(
-              `/api/images/${encodeURIComponent(uploaded.imageId)}`,
-              { method: "DELETE", cache: "no-store" },
-            );
+            await fetch(`/api/images/${encodeURIComponent(uploaded.imageId)}`, {
+              method: "DELETE",
+              cache: "no-store",
+            });
           } catch {
             /* Best effort. */
           }
@@ -526,18 +474,16 @@ export function TaskImagesSection({
         imagesRef.current = next;
         onImagesChange(next);
         setPreview((current) =>
-          current && current.url === dataUrl
-            ? { ...current, url: result.url }
-            : current,
+          current && current.url === dataUrl ? { ...current, url: result.url } : current,
         );
         finishUpload(id, "done", { autoDismissMs: 3_000 });
       } catch (error) {
         if (uploadedImageId) {
           try {
-            await fetch(
-              `/api/images/${encodeURIComponent(uploadedImageId)}`,
-              { method: "DELETE", cache: "no-store" },
-            );
+            await fetch(`/api/images/${encodeURIComponent(uploadedImageId)}`, {
+              method: "DELETE",
+              cache: "no-store",
+            });
           } catch {
             /* Best effort. */
           }
@@ -612,9 +558,7 @@ export function TaskImagesSection({
               accept={IMAGE_ACCEPT}
               multiple
               className="hidden"
-              onChange={(event) =>
-                void addFiles(Array.from(event.target.files ?? []))
-              }
+              onChange={(event) => void addFiles(Array.from(event.target.files ?? []))}
             />
             <Button
               type="button"
@@ -640,8 +584,7 @@ export function TaskImagesSection({
           <CloudOff className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1">
             {embeddedImages.length} image
-            {embeddedImages.length === 1 ? " is" : "s are"} stored on this
-            device.
+            {embeddedImages.length === 1 ? " is" : "s are"} stored on this device.
           </span>
           <button
             type="button"
@@ -658,14 +601,11 @@ export function TaskImagesSection({
 
       {!readOnly && !imageStorage && embeddedImages.length > 0 && (
         <p className="mt-2 text-[10.5px] text-muted-foreground">
-          Images are stored on this device. Premium sync stores them in the
-          cloud.
+          Images are stored on this device. Premium sync stores them in the cloud.
         </p>
       )}
 
-      {images.length === 0 &&
-      activeUploads.length === 0 &&
-      failedUploads.length === 0 ? (
+      {images.length === 0 && activeUploads.length === 0 && failedUploads.length === 0 ? (
         <p className="mt-2 text-[11.5px] text-muted-foreground">
           {readOnly
             ? "No images attached."
@@ -808,9 +748,7 @@ export function TaskImagesSection({
                   {previewId ? "Stored in premium image storage" : "Stored locally"}
                 </span>
                 <a
-                  href={
-                    previewId ? taskImageUrl(previewId) : preview.url
-                  }
+                  href={previewId ? taskImageUrl(previewId) : preview.url}
                   download={preview.name ?? "task-image"}
                   className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-[11.5px] font-medium transition-colors hover:bg-accent"
                 >

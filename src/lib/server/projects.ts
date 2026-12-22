@@ -15,10 +15,7 @@ import {
   whiteboards,
 } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import {
-  collectNoteImageIds,
-  collectNoteMarkdownImageIds,
-} from "@/lib/note-document";
+import { collectNoteImageIds, collectNoteMarkdownImageIds } from "@/lib/note-document";
 import type { ProjectDetail, ProjectSummary } from "@/lib/types";
 import type { ProjectCreateInput, ProjectUpdateInput } from "@/lib/validation";
 import {
@@ -30,7 +27,8 @@ import {
 import { deleteBoardsCache } from "./image-cache";
 import { imageIdsReferencedElsewhere } from "./image-references";
 import { taskImageIdsForBoards } from "./task-images";
-import { assertProjectWritable,
+import {
+  assertProjectWritable,
   fetchBoardSummaries,
   fetchFolderSummaries,
   fetchProjectSummaries,
@@ -242,10 +240,7 @@ export async function deleteProject(
 ): Promise<void> {
   const project = await requireProject(database, projectId, ownerId);
   if (!project.archived) {
-    throw new ApiError(
-      "Archive this project before deleting it permanently.",
-      409,
-    );
+    throw new ApiError("Archive this project before deleting it permanently.", 409);
   }
   if (confirmation.trim() !== project.name) {
     throw new ApiError(`Type "${project.name}" exactly to confirm deletion.`, 400);
@@ -330,16 +325,10 @@ export async function deleteProject(
       }
     }
 
-    await tx
-      .delete(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)));
+    await tx.delete(projects).where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)));
   });
 
-  const shared = await imageIdsReferencedElsewhere(
-    database,
-    imageIds,
-    boardIds,
-  );
+  const shared = await imageIdsReferencedElsewhere(database, imageIds, boardIds);
   await removeSceneImages(
     images,
     [...imageIds].filter((imageId) => !shared.has(imageId)),

@@ -43,11 +43,7 @@ export function SidebarContextMenuContent({
   actions,
   className,
   ...props
-}: Omit<
-  React.ComponentProps<typeof ContextMenuContent>,
-  "children"
-> &
-  SidebarMenuActionsProps) {
+}: Omit<React.ComponentProps<typeof ContextMenuContent>, "children"> & SidebarMenuActionsProps) {
   return (
     <ContextMenuContent className={cn("w-[190px]", className)} {...props}>
       {actions.map((action) => (

@@ -13,9 +13,7 @@ import {
   uniqueName,
 } from "./helpers";
 
-test("rejects non-image task attachments with a clear error", async ({
-  page,
-}) => {
+test("rejects non-image task attachments with a clear error", async ({ page }) => {
   const boardName = uniqueName("Task Image Rejection");
   const taskTitle = "Attachment rejection";
   let boardId: string | undefined;
@@ -31,9 +29,7 @@ test("rejects non-image task attachments with a clear error", async ({
     });
 
     await page.goto(`/boards/${boardId}`);
-    await page
-      .getByRole("button", { name: `Open task: ${taskTitle}` })
-      .click();
+    await page.getByRole("button", { name: `Open task: ${taskTitle}` }).click();
 
     const sheet = page.getByRole("dialog", { name: "Task details" });
     await sheet.locator('input[type="file"]').setInputFiles({
@@ -57,9 +53,7 @@ test("rejects non-image task attachments with a clear error", async ({
   }
 });
 
-test("shows upload progress while a task image is stored in cloud storage", async ({
-  page,
-}) => {
+test("shows upload progress while a task image is stored in cloud storage", async ({ page }) => {
   const boardName = uniqueName("Task Image Progress");
   const taskTitle = "Progress task";
   const imageId = "image-e2e-task";
@@ -79,9 +73,7 @@ test("shows upload progress while a task image is stored in cloud storage", asyn
     await mockPremiumImageStorage(page, imageId, uploadGate.wait);
 
     await page.goto(`/boards/${boardId}`);
-    await page
-      .getByRole("button", { name: `Open task: ${taskTitle}` })
-      .click();
+    await page.getByRole("button", { name: `Open task: ${taskTitle}` }).click();
 
     const sheet = page.getByRole("dialog", { name: "Task details" });
     await sheet.locator('input[type="file"]').setInputFiles({
@@ -111,9 +103,7 @@ test("shows upload progress while a task image is stored in cloud storage", asyn
   }
 });
 
-test("attaches, previews, persists and removes a task image offline", async ({
-  page,
-}) => {
+test("attaches, previews, persists and removes a task image offline", async ({ page }) => {
   const errors = collectPageErrors(page);
   const boardName = uniqueName("Task Images");
   const taskTitle = "Attachment task";
@@ -130,9 +120,7 @@ test("attaches, previews, persists and removes a task image offline", async ({
     });
 
     await page.goto(`/boards/${boardId}`);
-    await page
-      .getByRole("button", { name: `Open task: ${taskTitle}` })
-      .click();
+    await page.getByRole("button", { name: `Open task: ${taskTitle}` }).click();
 
     const sheet = page.getByRole("dialog", { name: "Task details" });
     await sheet.locator('input[type="file"]').setInputFiles({
@@ -147,10 +135,7 @@ test("attaches, previews, persists and removes a task image offline", async ({
     await expect(thumbnail).toBeVisible();
     // No premium storage is configured in E2E, so the renderer embeds the
     // bytes as a data URL rather than pointing at /api/images.
-    await expect(thumbnail.locator("img")).toHaveAttribute(
-      "src",
-      /^data:image\/png;base64,/,
-    );
+    await expect(thumbnail.locator("img")).toHaveAttribute("src", /^data:image\/png;base64,/);
 
     await expect
       .poll(async () => {
@@ -177,9 +162,7 @@ test("attaches, previews, persists and removes a task image offline", async ({
     });
     await expect(reloadedThumbnail).toBeVisible();
 
-    await reloadedSheet
-      .getByRole("button", { name: "Remove reference.png" })
-      .click();
+    await reloadedSheet.getByRole("button", { name: "Remove reference.png" }).click();
     await expect(reloadedThumbnail).toHaveCount(0);
     await expect
       .poll(async () => {
@@ -193,9 +176,7 @@ test("attaches, previews, persists and removes a task image offline", async ({
 
     // The free workspace probes premium image storage first; the resulting
     // 409 is the expected fallback signal, not an application error.
-    expect(
-      errors.filter((message) => !message.includes("409 (Conflict)")),
-    ).toEqual([]);
+    expect(errors.filter((message) => !message.includes("409 (Conflict)"))).toEqual([]);
   } finally {
     if (boardId) await deleteBoard(page.request, boardId);
   }

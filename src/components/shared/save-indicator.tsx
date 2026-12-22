@@ -40,10 +40,7 @@ export function SaveIndicator({
     return (
       <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
         {offline && (
-          <CloudOff
-            className="size-3.5"
-            aria-label="Offline — changes are kept on this device"
-          />
+          <CloudOff className="size-3.5" aria-label="Offline — changes are kept on this device" />
         )}
         Unsaved changes
       </span>

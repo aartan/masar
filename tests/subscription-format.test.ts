@@ -8,9 +8,7 @@ import {
   formatBillingDate,
 } from "@/lib/subscription-format";
 
-function entitlement(
-  overrides: Partial<EntitlementView> = {},
-): EntitlementView {
+function entitlement(overrides: Partial<EntitlementView> = {}): EntitlementView {
   return {
     entitled: true,
     reason: "active",
@@ -27,27 +25,21 @@ describe("entitlementSummary", () => {
     const summary = entitlementSummary(entitlement());
 
     expect(summary.title).toBe("Renews on December 15, 2026.");
-    expect(formatBillingDate(entitlementEndDate(entitlement()))).toBe(
-      "December 15, 2026",
-    );
+    expect(formatBillingDate(entitlementEndDate(entitlement()))).toBe("December 15, 2026");
     expect(entitlementEndLabel(entitlement())).toBe("Renews on");
   });
 
   it("does not fall back to a stale trial date when the period end is missing", () => {
     const active = entitlement({ currentPeriodEnd: null });
 
-    expect(entitlementSummary(active).title).toBe(
-      "Your subscription is active.",
-    );
+    expect(entitlementSummary(active).title).toBe("Your subscription is active.");
     expect(entitlementEndDate(active)).toBeNull();
   });
 
   it("uses the trial end while trialing", () => {
     const trialing = entitlement({ reason: "trialing", status: "trialing" });
 
-    expect(entitlementSummary(trialing).title).toBe(
-      "Your trial ends on November 15, 2026.",
-    );
+    expect(entitlementSummary(trialing).title).toBe("Your trial ends on November 15, 2026.");
     expect(entitlementEndLabel(trialing)).toBe("Trial ends");
   });
 
@@ -58,9 +50,7 @@ describe("entitlementSummary", () => {
       trialEnd: null,
     });
 
-    expect(entitlementSummary(trialing).title).toBe(
-      "Your trial ends on December 15, 2026.",
-    );
+    expect(entitlementSummary(trialing).title).toBe("Your trial ends on December 15, 2026.");
   });
 
   it("uses the period end for a canceling subscription", () => {
@@ -84,9 +74,7 @@ describe("entitlementSummary", () => {
       trialEnd: "2026-11-01T00:00:00.000Z",
     });
 
-    expect(entitlementSummary(expired).title).toBe(
-      "Your subscription ended on November 15, 2026.",
-    );
+    expect(entitlementSummary(expired).title).toBe("Your subscription ended on November 15, 2026.");
     expect(entitlementEndLabel(expired)).toBe("Ended on");
   });
 });

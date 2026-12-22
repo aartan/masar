@@ -13,9 +13,7 @@ import {
 } from "./helpers";
 
 test.describe("board workflows", () => {
-  test("refreshes an open board when a sync cycle completes", async ({
-    page,
-  }) => {
+  test("refreshes an open board when a sync cycle completes", async ({ page }) => {
     await installDesktopBridge(page);
     const boardName = uniqueName("Auto refresh board");
     const taskTitle = uniqueName("Synced task");
@@ -28,9 +26,7 @@ test.describe("board workflows", () => {
 
       await page.goto(`/boards/${board.id}`);
       await expect(page.getByRole("heading", { name: boardName })).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: `Open task: ${taskTitle}` }),
-      ).toHaveCount(0);
+      await expect(page.getByRole("button", { name: `Open task: ${taskTitle}` })).toHaveCount(0);
 
       // Change the backing data without touching this page, then emit the same
       // status transition the Electron sync engine broadcasts.
@@ -41,17 +37,13 @@ test.describe("board workflows", () => {
       await emitSyncStatus(page, "syncing");
       await emitSyncStatus(page, "idle");
 
-      await expect(
-        page.getByRole("button", { name: `Open task: ${taskTitle}` }),
-      ).toBeVisible();
+      await expect(page.getByRole("button", { name: `Open task: ${taskTitle}` })).toBeVisible();
     } finally {
       if (boardId) await deleteBoard(page.request, boardId);
     }
   });
 
-  test("creates a board, edits a task, filters, switches views, and searches", async ({
-    page,
-  }) => {
+  test("creates a board, edits a task, filters, switches views, and searches", async ({ page }) => {
     const errors = collectPageErrors(page);
     const boardName = uniqueName("E2E Board");
     const taskTitle = "E2E task";
@@ -90,23 +82,13 @@ test.describe("board workflows", () => {
       const titleBox = sheet.getByRole("textbox", { name: "Task title" });
       await expect(titleBox).toHaveValue(taskTitle);
 
-      await sheet
-        .getByRole("combobox")
-        .filter({ hasText: "No priority" })
-        .click();
+      await sheet.getByRole("combobox").filter({ hasText: "No priority" }).click();
       await page.getByRole("option", { name: "High" }).click();
-      await expect(
-        sheet.getByRole("combobox").filter({ hasText: "High" }),
-      ).toBeVisible();
+      await expect(sheet.getByRole("combobox").filter({ hasText: "High" })).toBeVisible();
 
-      await sheet
-        .getByRole("combobox")
-        .filter({ hasText: "No effort" })
-        .click();
+      await sheet.getByRole("combobox").filter({ hasText: "No effort" }).click();
       await page.getByRole("option", { name: /^Large\b/ }).click();
-      await expect(
-        sheet.getByRole("combobox").filter({ hasText: "Large" }),
-      ).toBeVisible();
+      await expect(sheet.getByRole("combobox").filter({ hasText: "Large" })).toBeVisible();
 
       await sheet.getByRole("button", { name: "Manage" }).click();
       await page.getByPlaceholder("New label").fill("Design");
@@ -131,8 +113,7 @@ test.describe("board workflows", () => {
       const subtaskRenameResponse = await subtaskRenamePatch;
       expect(subtaskRenameResponse.ok()).toBe(true);
       expect(
-        ((await subtaskRenameResponse.json()) as { subtask: { title: string } })
-          .subtask.title,
+        ((await subtaskRenameResponse.json()) as { subtask: { title: string } }).subtask.title,
       ).toBe(updatedSubtaskTitle);
       const subtaskCheckbox = sheet.getByRole("checkbox", {
         name: `Subtask: ${updatedSubtaskTitle}`,
@@ -167,9 +148,7 @@ test.describe("board workflows", () => {
       expect(patched.task.title).toBe(updatedTitle);
       await sheet.getByRole("button", { name: "Close task details" }).click();
 
-      await expect(
-        page.getByRole("button", { name: `Open task: ${updatedTitle}` }),
-      ).toBeVisible();
+      await expect(page.getByRole("button", { name: `Open task: ${updatedTitle}` })).toBeVisible();
       await expect(
         page
           .getByRole("button", { name: `Open task: ${updatedTitle}` })
@@ -177,25 +156,17 @@ test.describe("board workflows", () => {
       ).toBeVisible();
 
       await page.reload();
-      await page
-        .getByRole("button", { name: `Open task: ${updatedTitle}` })
-        .click();
+      await page.getByRole("button", { name: `Open task: ${updatedTitle}` }).click();
       const reopened = page.getByRole("dialog", { name: "Task details" });
-      await expect(
-        reopened.getByText(updatedSubtaskTitle, { exact: true }),
-      ).toBeVisible();
+      await expect(reopened.getByText(updatedSubtaskTitle, { exact: true })).toBeVisible();
       await expect(
         reopened.getByRole("checkbox", {
           name: `Subtask: ${updatedSubtaskTitle}`,
         }),
       ).toBeChecked();
       await expect(reopened.getByText("Ready for review.", { exact: true })).toBeVisible();
-      await expect(
-        reopened.getByRole("combobox").filter({ hasText: "High" }),
-      ).toBeVisible();
-      await expect(
-        reopened.getByRole("combobox").filter({ hasText: "Large" }),
-      ).toBeVisible();
+      await expect(reopened.getByRole("combobox").filter({ hasText: "High" })).toBeVisible();
+      await expect(reopened.getByRole("combobox").filter({ hasText: "Large" })).toBeVisible();
       await expect(reopened.getByText("Design", { exact: true })).toBeVisible();
       await reopened.getByRole("button", { name: "Close task details" }).click();
 
@@ -209,9 +180,7 @@ test.describe("board workflows", () => {
         .click();
 
       await page.getByRole("button", { name: "List", exact: true }).click();
-      await page
-        .getByRole("button", { name: `Open task: ${updatedTitle}` })
-        .click();
+      await page.getByRole("button", { name: `Open task: ${updatedTitle}` }).click();
       await expect(page.getByRole("dialog", { name: "Task details" })).toBeVisible();
       await page.getByRole("button", { name: "Close task details" }).click();
       await page.getByRole("button", { name: "Kanban", exact: true }).click();
@@ -261,20 +230,15 @@ test.describe("board workflows", () => {
 
       const createLabel = page.waitForResponse(
         (response) =>
-          /\/api\/boards\/[^/]+\/labels$/.test(
-            new URL(response.url()).pathname,
-          ) && response.request().method() === "POST",
+          /\/api\/boards\/[^/]+\/labels$/.test(new URL(response.url()).pathname) &&
+          response.request().method() === "POST",
       );
       await page.getByPlaceholder("New label").fill(labelName);
       await page.getByRole("button", { name: "Add", exact: true }).click();
       expect((await createLabel).ok()).toBe(true);
 
-      await page
-        .getByRole("button", { name: `Edit label ${labelName}` })
-        .click();
-      await page
-        .getByRole("textbox", { name: "Label name", exact: true })
-        .fill(renamedLabel);
+      await page.getByRole("button", { name: `Edit label ${labelName}` }).click();
+      await page.getByRole("textbox", { name: "Label name", exact: true }).fill(renamedLabel);
       await page.getByRole("button", { name: "Color violet" }).first().click();
       const updateLabel = page.waitForResponse(
         (response) =>
@@ -284,27 +248,20 @@ test.describe("board workflows", () => {
       await page.getByRole("button", { name: "Save label" }).click();
       const updateResponse = await updateLabel;
       expect(updateResponse.ok()).toBe(true);
-      expect(
-        ((await updateResponse.json()) as { label: { color: string } }).label
-          .color,
-      ).toBe("violet");
+      expect(((await updateResponse.json()) as { label: { color: string } }).label.color).toBe(
+        "violet",
+      );
 
       await page.keyboard.press("Escape");
-      await expect(
-        settings.getByText(renamedLabel, { exact: true }),
-      ).toBeVisible();
+      await expect(settings.getByText(renamedLabel, { exact: true })).toBeVisible();
 
       await settings.getByRole("button", { name: "Close" }).click();
       await expect(settings).toHaveCount(0);
 
-      await page
-        .getByRole("button", { name: `Open task: ${taskTitle}` })
-        .click();
+      await page.getByRole("button", { name: `Open task: ${taskTitle}` }).click();
       const sheet = page.getByRole("dialog", { name: "Task details" });
       await sheet.getByRole("button", { name: "Manage" }).click();
-      await page
-        .getByRole("button", { name: renamedLabel, exact: true })
-        .click();
+      await page.getByRole("button", { name: renamedLabel, exact: true }).click();
       await page.keyboard.press("Escape");
       await expect(sheet.getByText(renamedLabel, { exact: true })).toBeVisible();
       await sheet.getByRole("button", { name: "Close task details" }).click();
@@ -318,9 +275,7 @@ test.describe("board workflows", () => {
         name: "Space settings",
       });
       await reopenedSettings.getByRole("button", { name: "Manage" }).click();
-      await page
-        .getByRole("button", { name: `Delete label ${renamedLabel}` })
-        .click();
+      await page.getByRole("button", { name: `Delete label ${renamedLabel}` }).click();
       const confirm = page.getByRole("alertdialog");
       await expect(confirm.getByText(`Delete ${renamedLabel}?`)).toBeVisible();
       const deleteLabel = page.waitForResponse(
@@ -330,21 +285,17 @@ test.describe("board workflows", () => {
       );
       await confirm.getByRole("button", { name: "Delete label" }).click();
       expect((await deleteLabel).ok()).toBe(true);
-      await expect(
-        page.getByRole("button", { name: `Delete label ${renamedLabel}` }),
-      ).toHaveCount(0);
-      await expect(
-        reopenedSettings.getByText(renamedLabel, { exact: true }),
-      ).toHaveCount(0);
+      await expect(page.getByRole("button", { name: `Delete label ${renamedLabel}` })).toHaveCount(
+        0,
+      );
+      await expect(reopenedSettings.getByText(renamedLabel, { exact: true })).toHaveCount(0);
       await expect(confirm).toHaveCount(0);
 
       await page.keyboard.press("Escape");
       await expect(page.getByPlaceholder("New label")).toHaveCount(0);
       await reopenedSettings.getByRole("button", { name: "Close" }).click();
       await expect(reopenedSettings).toHaveCount(0);
-      await expect(
-        card.getByText(renamedLabel, { exact: true }),
-      ).toHaveCount(0);
+      await expect(card.getByText(renamedLabel, { exact: true })).toHaveCount(0);
 
       await page.reload();
       await expect(
@@ -390,19 +341,14 @@ test.describe("board workflows", () => {
         await page.mouse.move(source.x + source.width / 2 + 10, source.y + 46, {
           steps: 4,
         });
-        await page.mouse.move(
-          target.x + target.width / 2,
-          target.y + 260,
-          { steps: 24 },
-        );
+        await page.mouse.move(target.x + target.width / 2, target.y + 260, { steps: 24 });
         await page.mouse.up();
       };
 
       // Each move is saved as its own reorder request.
       const firstReorder = page.waitForResponse(
         (response) =>
-          response.url().includes("/tasks/reorder") &&
-          response.request().method() === "POST",
+          response.url().includes("/tasks/reorder") && response.request().method() === "POST",
       );
       const inProgressRegion = page.getByRole("region", {
         name: "In Progress column",
@@ -421,8 +367,7 @@ test.describe("board workflows", () => {
 
       const secondReorder = page.waitForResponse(
         (response) =>
-          response.url().includes("/tasks/reorder") &&
-          response.request().method() === "POST",
+          response.url().includes("/tasks/reorder") && response.request().method() === "POST",
       );
       const reviewRegion = page.getByRole("region", {
         name: "In Review column",
@@ -481,9 +426,7 @@ test.describe("board workflows", () => {
       const cardOrder = () =>
         todoRegion
           .locator("[data-task-id]")
-          .evaluateAll((nodes) =>
-            nodes.map((node) => node.getAttribute("data-task-id")),
-          );
+          .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id")));
 
       await expect(todoRegion.locator("[data-task-id]")).toHaveCount(3);
       expect(await cardOrder()).toEqual([first.id, second.id, third.id]);
@@ -498,21 +441,14 @@ test.describe("board workflows", () => {
 
       const saved = page.waitForResponse(
         (response) =>
-          response.url().includes("/tasks/reorder") &&
-          response.request().method() === "POST",
+          response.url().includes("/tasks/reorder") && response.request().method() === "POST",
       );
       await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + 24);
       await page.mouse.down();
-      await page.mouse.move(
-        firstBox.x + firstBox.width / 2 + 10,
-        firstBox.y + 34,
-        { steps: 4 },
-      );
-      await page.mouse.move(
-        secondBox.x + secondBox.width / 2,
-        secondBox.y + secondBox.height / 2,
-        { steps: 20 },
-      );
+      await page.mouse.move(firstBox.x + firstBox.width / 2 + 10, firstBox.y + 34, { steps: 4 });
+      await page.mouse.move(secondBox.x + secondBox.width / 2, secondBox.y + secondBox.height / 2, {
+        steps: 20,
+      });
       await page.mouse.up();
       await saved;
 
@@ -528,9 +464,7 @@ test.describe("board workflows", () => {
     }
   });
 
-  test("confirms destructive actions before deleting tasks and boards", async ({
-    page,
-  }) => {
+  test("confirms destructive actions before deleting tasks and boards", async ({ page }) => {
     const errors = collectPageErrors(page);
     const boardName = uniqueName("E2E Delete");
     const taskTitle = "Delete me";
@@ -549,16 +483,12 @@ test.describe("board workflows", () => {
       const taskDialog = page.getByRole("alertdialog");
       await expect(taskDialog.getByText("Delete this task?")).toBeVisible();
       await taskDialog.getByRole("button", { name: "Delete task" }).click();
-      await expect(
-        page.getByRole("button", { name: `Open task: ${taskTitle}` }),
-      ).toHaveCount(0);
+      await expect(page.getByRole("button", { name: `Open task: ${taskTitle}` })).toHaveCount(0);
 
       await page.getByRole("button", { name: "Space actions" }).click();
       await page.getByRole("menuitem", { name: "Delete space" }).click();
       const boardDialog = page.getByRole("alertdialog");
-      await expect(
-        boardDialog.getByText(`Delete ${boardName}?`),
-      ).toBeVisible();
+      await expect(boardDialog.getByText(`Delete ${boardName}?`)).toBeVisible();
       await boardDialog.getByRole("button", { name: "Delete space" }).click();
       await expect(page).toHaveURL("/");
       await expect(page.getByRole("link", { name: boardName })).toHaveCount(0);
@@ -632,9 +562,7 @@ test.describe("board workflows", () => {
       });
 
       await page.goto(`/boards/${boardId}`);
-      await page
-        .getByRole("button", { name: `Open task: ${taskTitle}`, exact: true })
-        .click();
+      await page.getByRole("button", { name: `Open task: ${taskTitle}`, exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "Task details" });
       await expect(sheet).toBeVisible();
       const dueInput = sheet.getByLabel("Due date", { exact: true });
@@ -650,13 +578,10 @@ test.describe("board workflows", () => {
       expect(setDueResponse.ok()).toBe(true);
       expect(setDueResponse.request().postDataJSON()).toMatchObject({ dueDate });
       expect(
-        ((await setDueResponse.json()) as { task: { dueDate: string | null } })
-          .task.dueDate,
+        ((await setDueResponse.json()) as { task: { dueDate: string | null } }).task.dueDate,
       ).toBe(dueDate);
       await expect(dueInput).toHaveValue(dueDate);
-      await expect(
-        sheet.getByRole("button", { name: "Clear due date" }),
-      ).toBeVisible();
+      await expect(sheet.getByRole("button", { name: "Clear due date" })).toBeVisible();
       await expect
         .poll(async () => {
           const response = await page.request.get(`/api/tasks/${task.id}`);
@@ -667,9 +592,7 @@ test.describe("board workflows", () => {
         })
         .toBe(dueDate);
 
-      await sheet
-        .getByRole("button", { name: "Close task details" })
-        .click();
+      await sheet.getByRole("button", { name: "Close task details" }).click();
       await expect(sheet).toHaveCount(0);
       const card = page.getByRole("button", {
         name: `Open task: ${taskTitle}`,
@@ -682,9 +605,7 @@ test.describe("board workflows", () => {
       await card.click();
       await expect(sheet).toBeVisible();
       await expect(dueInput).toHaveValue(dueDate);
-      await expect(
-        sheet.getByRole("button", { name: "Clear due date" }),
-      ).toBeVisible();
+      await expect(sheet.getByRole("button", { name: "Clear due date" })).toBeVisible();
 
       const clearDuePatch = page.waitForResponse(
         (response) =>
@@ -698,14 +619,14 @@ test.describe("board workflows", () => {
         dueDate: null,
       });
       expect(
-        ((await clearDueResponse.json()) as {
-          task: { dueDate: string | null };
-        }).task.dueDate,
+        (
+          (await clearDueResponse.json()) as {
+            task: { dueDate: string | null };
+          }
+        ).task.dueDate,
       ).toBeNull();
       await expect(dueInput).toHaveValue("");
-      await expect(
-        sheet.getByRole("button", { name: "Clear due date" }),
-      ).toHaveCount(0);
+      await expect(sheet.getByRole("button", { name: "Clear due date" })).toHaveCount(0);
       await expect
         .poll(async () => {
           const response = await page.request.get(`/api/tasks/${task.id}`);
@@ -716,9 +637,7 @@ test.describe("board workflows", () => {
         })
         .toBeNull();
 
-      await sheet
-        .getByRole("button", { name: "Close task details" })
-        .click();
+      await sheet.getByRole("button", { name: "Close task details" }).click();
       await expect(card.locator(`[title="Due ${dueDate}"]`)).toHaveCount(0);
       await page.reload();
       await expect(card).toBeVisible();
@@ -750,22 +669,17 @@ test.describe("board workflows", () => {
       });
 
       await page.goto(`/boards/${boardId}`);
-      await page
-        .getByRole("button", { name: `Open task: ${taskTitle}`, exact: true })
-        .click();
+      await page.getByRole("button", { name: `Open task: ${taskTitle}`, exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "Task details" });
       await expect(sheet).toBeVisible();
 
       const duplicateResponsePromise = page.waitForResponse(
         (response) =>
-          new URL(response.url()).pathname ===
-            `/api/tasks/${task.id}/duplicate` &&
+          new URL(response.url()).pathname === `/api/tasks/${task.id}/duplicate` &&
           response.request().method() === "POST",
       );
       await sheet.getByRole("button", { name: "Task actions" }).click();
-      await page
-        .getByRole("menuitem", { name: "Duplicate task", exact: true })
-        .click();
+      await page.getByRole("menuitem", { name: "Duplicate task", exact: true }).click();
       const duplicateResponse = await duplicateResponsePromise;
       expect(duplicateResponse.status()).toBe(201);
       const copyTitle = `${taskTitle} (copy)`;
@@ -783,18 +697,12 @@ test.describe("board workflows", () => {
       expect(duplicated.task.columnId).toBe(todo.id);
       expect(duplicated.task.priority).toBe("high");
       expect(duplicated.task.dueDate).toBe(dueDate);
+      await expect(page.getByText("Task duplicated", { exact: true })).toBeVisible();
       await expect(
-        page.getByText("Task duplicated", { exact: true }),
-      ).toBeVisible();
-      await expect(
-        page
-          .locator("[data-sonner-toast]")
-          .filter({ hasText: "Task duplicated" }),
+        page.locator("[data-sonner-toast]").filter({ hasText: "Task duplicated" }),
       ).toContainText(copyTitle);
 
-      await sheet
-        .getByRole("button", { name: "Close task details" })
-        .click();
+      await sheet.getByRole("button", { name: "Close task details" }).click();
       await expect(sheet).toHaveCount(0);
       const copyCard = page.getByRole("button", {
         name: `Open task: ${copyTitle}`,
@@ -817,14 +725,14 @@ test.describe("board workflows", () => {
 
       await page.reload();
       await expect(copyCard).toBeVisible();
-      const copiedDetail = await page.request.get(
-        `/api/tasks/${duplicated.task.id}`,
-      );
+      const copiedDetail = await page.request.get(`/api/tasks/${duplicated.task.id}`);
       expect(copiedDetail.ok()).toBeTruthy();
       expect(
-        ((await copiedDetail.json()) as {
-          task: { dueDate: string | null; priority: string };
-        }).task,
+        (
+          (await copiedDetail.json()) as {
+            task: { dueDate: string | null; priority: string };
+          }
+        ).task,
       ).toMatchObject({ dueDate, priority: "high" });
 
       expect(errors).toEqual([]);
@@ -833,9 +741,7 @@ test.describe("board workflows", () => {
     }
   });
 
-  test("moves a task between columns from the task detail sheet", async ({
-    page,
-  }) => {
+  test("moves a task between columns from the task detail sheet", async ({ page }) => {
     const errors = collectPageErrors(page);
     const boardName = uniqueName("E2E Status Move");
     const taskTitle = "Status move task";
@@ -853,14 +759,10 @@ test.describe("board workflows", () => {
       });
 
       await page.goto(`/boards/${boardId}`);
-      await page
-        .getByRole("button", { name: `Open task: ${taskTitle}`, exact: true })
-        .click();
+      await page.getByRole("button", { name: `Open task: ${taskTitle}`, exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "Task details" });
       await expect(sheet).toBeVisible();
-      const statusSelect = sheet
-        .getByRole("combobox")
-        .filter({ hasText: "To Do" });
+      const statusSelect = sheet.getByRole("combobox").filter({ hasText: "To Do" });
       await expect(statusSelect).toBeVisible();
 
       const movePatch = page.waitForResponse(
@@ -869,28 +771,19 @@ test.describe("board workflows", () => {
           response.request().method() === "PATCH",
       );
       await statusSelect.click();
-      await page
-        .getByRole("option", { name: "In Progress", exact: true })
-        .click();
+      await page.getByRole("option", { name: "In Progress", exact: true }).click();
       const moveResponse = await movePatch;
       expect(moveResponse.ok()).toBe(true);
       expect(moveResponse.request().postDataJSON()).toMatchObject({
         columnId: inProgress.id,
       });
-      expect(
-        ((await moveResponse.json()) as { task: { columnId: string } }).task
-          .columnId,
-      ).toBe(inProgress.id);
-      await expect(
-        page.getByText("Moved to In Progress", { exact: true }),
-      ).toBeVisible();
-      await expect(
-        sheet.getByRole("combobox").filter({ hasText: "In Progress" }),
-      ).toBeVisible();
+      expect(((await moveResponse.json()) as { task: { columnId: string } }).task.columnId).toBe(
+        inProgress.id,
+      );
+      await expect(page.getByText("Moved to In Progress", { exact: true })).toBeVisible();
+      await expect(sheet.getByRole("combobox").filter({ hasText: "In Progress" })).toBeVisible();
 
-      await sheet
-        .getByRole("button", { name: "Close task details" })
-        .click();
+      await sheet.getByRole("button", { name: "Close task details" }).click();
       await expect(sheet).toHaveCount(0);
       const inProgressRegion = page.getByRole("region", {
         name: "In Progress column",
@@ -901,12 +794,10 @@ test.describe("board workflows", () => {
       });
       await expect(movedCard).toBeVisible();
       await expect(
-        page
-          .getByRole("region", { name: "To Do column" })
-          .getByRole("button", {
-            name: `Open task: ${taskTitle}`,
-            exact: true,
-          }),
+        page.getByRole("region", { name: "To Do column" }).getByRole("button", {
+          name: `Open task: ${taskTitle}`,
+          exact: true,
+        }),
       ).toHaveCount(0);
       await expect
         .poll(async () => {
@@ -924,9 +815,7 @@ test.describe("board workflows", () => {
     }
   });
 
-  test("mobile navigation and dark theme work at a phone viewport", async ({
-    page,
-  }) => {
+  test("mobile navigation and dark theme work at a phone viewport", async ({ page }) => {
     const errors = collectPageErrors(page);
     const boardName = uniqueName("E2E Mobile");
     let boardId: string | undefined;

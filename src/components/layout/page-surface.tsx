@@ -12,12 +12,7 @@ interface PageSurfaceProps extends React.ComponentProps<"div"> {
  * main element (instead of individual pages) prevents the large surface color
  * from jumping between routes, especially in dark mode.
  */
-export function PageSurface({
-  className,
-  scroll = false,
-  children,
-  ...props
-}: PageSurfaceProps) {
+export function PageSurface({ className, scroll = false, children, ...props }: PageSurfaceProps) {
   return (
     <div
       className={cn(

@@ -4,16 +4,9 @@ import type { BlockNoteEditor } from "@blocknote/core";
 import { toast } from "sonner";
 
 import { api, errorMessage } from "@/lib/client-api";
-import {
-  isImageStorageUnavailable,
-  uploadImageFile,
-  validateImageFile,
-} from "@/lib/client-image";
+import { isImageStorageUnavailable, uploadImageFile, validateImageFile } from "@/lib/client-image";
 import type { ImageUploadProgress } from "@/lib/client-image";
-import {
-  useImageUploads,
-  type ImageUploads,
-} from "@/lib/use-image-uploads";
+import { useImageUploads, type ImageUploads } from "@/lib/use-image-uploads";
 import { blobToDataUrl } from "@/lib/whiteboard-image-hydration";
 
 /**
@@ -22,11 +15,7 @@ import { blobToDataUrl } from "@/lib/whiteboard-image-hydration";
  * caller so it never claims the image reached R2.
  */
 
-export type NoteImageProgressPhase =
-  | "uploading"
-  | "processing"
-  | "caching"
-  | "embedding";
+export type NoteImageProgressPhase = "uploading" | "processing" | "caching" | "embedding";
 
 export interface NoteImageProgress {
   phase: NoteImageProgressPhase;
@@ -41,10 +30,7 @@ export interface NoteImageUploadOptions {
   onStoredInCloud?: (stored: boolean) => void;
 }
 
-async function embedNoteImage(
-  file: File,
-  options: NoteImageUploadOptions,
-): Promise<string> {
+async function embedNoteImage(file: File, options: NoteImageUploadOptions): Promise<string> {
   options.onProgress?.({ phase: "embedding", fraction: null });
   const dataURL = await blobToDataUrl(file);
   options.onStoredInCloud?.(false);
@@ -87,13 +73,10 @@ export async function uploadNoteImage(
     options.onProgress?.({ phase: "caching", fraction: null });
     try {
       const dataURL = await blobToDataUrl(validatedFile);
-      await api(
-        `/api/boards/${boardId}/images/${encodeURIComponent(imageId)}/cache`,
-        {
-          method: "PUT",
-          body: JSON.stringify({ dataURL }),
-        },
-      );
+      await api(`/api/boards/${boardId}/images/${encodeURIComponent(imageId)}/cache`, {
+        method: "PUT",
+        body: JSON.stringify({ dataURL }),
+      });
     } catch {
       /* The remote copy is already stored; the cache is only a fallback. */
     }
@@ -128,8 +111,7 @@ export function useNoteImages(
   const imageStorageRef = React.useRef(options.imageStorageAvailable ?? true);
   imageStorageRef.current = options.imageStorageAvailable ?? true;
   const uploads = useImageUploads();
-  const { start: startUpload, update: updateUpload, finish: finishUpload } =
-    uploads;
+  const { start: startUpload, update: updateUpload, finish: finishUpload } = uploads;
   const sequenceRef = React.useRef(0);
 
   const uploadFile = React.useCallback(

@@ -33,15 +33,11 @@ export async function getLocalUser() {
     await db
       .update(projects)
       .set({ ownerId: LOCAL_USER_ID })
-      .where(
-        or(isNull(projects.ownerId), eq(projects.ownerId, LEGACY_WORKSPACE_ID)),
-      );
+      .where(or(isNull(projects.ownerId), eq(projects.ownerId, LEGACY_WORKSPACE_ID)));
     await db
       .update(boards)
       .set({ ownerId: LOCAL_USER_ID })
-      .where(
-        or(isNull(boards.ownerId), eq(boards.ownerId, LEGACY_WORKSPACE_ID)),
-      );
+      .where(or(isNull(boards.ownerId), eq(boards.ownerId, LEGACY_WORKSPACE_ID)));
 
     // Databases created before projects (or by the rollout-era app) can still
     // contain boards without a project. Keep every board visible by putting it
@@ -52,17 +48,11 @@ export async function getLocalUser() {
       .where(and(eq(boards.ownerId, LOCAL_USER_ID), isNull(boards.projectId)))
       .limit(1);
     if (unscoped) {
-      const projectId = await ensureDefaultProject(
-        LOCAL_USER_ID,
-        DEFAULT_PROJECT_NAME,
-        db,
-      );
+      const projectId = await ensureDefaultProject(LOCAL_USER_ID, DEFAULT_PROJECT_NAME, db);
       await db
         .update(boards)
         .set({ projectId })
-        .where(
-          and(eq(boards.ownerId, LOCAL_USER_ID), isNull(boards.projectId)),
-        );
+        .where(and(eq(boards.ownerId, LOCAL_USER_ID), isNull(boards.projectId)));
     }
     ensured = true;
   }

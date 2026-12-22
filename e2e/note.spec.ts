@@ -13,9 +13,7 @@ import {
 } from "./helpers";
 
 test.describe("note workflows", () => {
-  test("creates, edits, autosaves, reloads, renames and deletes a note", async ({
-    page,
-  }) => {
+  test("creates, edits, autosaves, reloads, renames and deletes a note", async ({ page }) => {
     const errors = collectPageErrors(page);
     const noteName = uniqueName("E2E Note");
     const noteDescription = uniqueName("E2E Note description");
@@ -39,24 +37,18 @@ test.describe("note workflows", () => {
       await expect(page).toHaveURL(/\/boards\/[0-9a-f-]+$/);
       boardId = page.url().split("/boards/")[1];
 
-      await expect(
-        page.getByRole("heading", { level: 1, name: noteName }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: noteName })).toBeVisible();
       const editor = page.locator(".masar-note .bn-editor");
-      await expect(
-        editor.locator('[data-content-type="heading"]').first(),
-      ).toBeVisible();
-      await expect(
-        page.getByText(noteDescription, { exact: true }),
-      ).toBeVisible();
+      await expect(editor.locator('[data-content-type="heading"]').first()).toBeVisible();
+      await expect(page.getByText(noteDescription, { exact: true })).toBeVisible();
 
       // The title placeholder must stay visible even though the editor opens
       // focused.
       const emptyDocumentPlaceholder = editor.locator(".bn-block-content").first();
       await expect
         .poll(() =>
-          emptyDocumentPlaceholder.evaluate((element) =>
-            getComputedStyle(element, "::after").content,
+          emptyDocumentPlaceholder.evaluate(
+            (element) => getComputedStyle(element, "::after").content,
           ),
         )
         .toContain("Title");
@@ -75,9 +67,7 @@ test.describe("note workflows", () => {
       const nextLinePlaceholder = editor.locator(".bn-block-content").last();
       await expect
         .poll(() =>
-          nextLinePlaceholder.evaluate((element) =>
-            getComputedStyle(element, "::after").content,
-          ),
+          nextLinePlaceholder.evaluate((element) => getComputedStyle(element, "::after").content),
         )
         .not.toContain("Title");
       await expect(page.locator(".masar-note .bn-side-menu")).toHaveCount(0);
@@ -108,9 +98,7 @@ test.describe("note workflows", () => {
         "Wide note width",
         "More formatting",
       ]) {
-        await expect(
-          toolbar.getByRole("button", { name: label, exact: true }),
-        ).toBeVisible();
+        await expect(toolbar.getByRole("button", { name: label, exact: true })).toBeVisible();
       }
 
       const wideWidthButton = toolbar.getByRole("button", {
@@ -146,9 +134,7 @@ test.describe("note workflows", () => {
         "Align right",
         "Justify",
       ]) {
-        await expect(
-          page.getByRole("menuitem", { name: label, exact: true }),
-        ).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: label, exact: true })).toBeVisible();
       }
 
       await page.getByRole("menuitem", { name: "Divider" }).click();
@@ -164,18 +150,15 @@ test.describe("note workflows", () => {
       // share one history entry), so start a fresh one under the heading and
       // convert that instead; the outline check below still needs the heading.
       await editor.locator('[data-content-type="heading"]').first().click();
-      await expect(
-        toolbar.getByRole("button", { name: "Heading 1", exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
+      await expect(toolbar.getByRole("button", { name: "Heading 1", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       await page.keyboard.press("End");
       await page.keyboard.press("Enter");
-      await expect(
-        editor.locator('[data-content-type="paragraph"]').first(),
-      ).toBeVisible();
+      await expect(editor.locator('[data-content-type="paragraph"]').first()).toBeVisible();
       await toolbar.getByRole("button", { name: "Checklist" }).click();
-      await expect(
-        editor.locator('[data-content-type="checkListItem"]').first(),
-      ).toBeVisible();
+      await expect(editor.locator('[data-content-type="checkListItem"]').first()).toBeVisible();
       await toolbar.getByRole("button", { name: "Paragraph" }).click();
 
       await page.getByRole("button", { name: "Show outline" }).click();
@@ -199,25 +182,16 @@ test.describe("note workflows", () => {
       });
 
       await page.reload();
-      await expect(page.locator(".masar-note .bn-editor")).toContainText(
-        "Hello from the note",
-      );
-      await expect(page.locator(".masar-note-content")).toHaveCSS(
-        "max-width",
-        "1040px",
-      );
-      await expect(
-        page.getByText(noteDescription, { exact: true }),
-      ).toBeVisible();
+      await expect(page.locator(".masar-note .bn-editor")).toContainText("Hello from the note");
+      await expect(page.locator(".masar-note-content")).toHaveCSS("max-width", "1040px");
+      await expect(page.getByText(noteDescription, { exact: true })).toBeVisible();
 
       const renamed = `${noteName} renamed`;
       await page.getByRole("button", { name: "Note settings" }).click();
       const settings = page.getByRole("dialog", { name: "Space settings" });
       await settings.getByRole("textbox", { name: "Name" }).fill(renamed);
       await settings.getByRole("button", { name: "Save changes" }).click();
-      await expect(
-        page.getByRole("heading", { level: 1, name: renamed }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: renamed })).toBeVisible();
 
       await page.getByRole("button", { name: "Note settings" }).click();
       await page.getByRole("button", { name: "Delete space…" }).click();
@@ -225,9 +199,7 @@ test.describe("note workflows", () => {
       await expect(confirm.getByText(`Delete ${renamed}?`)).toBeVisible();
       await confirm.getByRole("button", { name: "Delete note" }).click();
       await expect(page).toHaveURL("/");
-      await expect(
-        page.getByRole("heading", { level: 1, name: renamed }),
-      ).toHaveCount(0);
+      await expect(page.getByRole("heading", { level: 1, name: renamed })).toHaveCount(0);
 
       boardId = undefined;
       expect(errors).toEqual([]);
@@ -278,9 +250,7 @@ test.describe("note workflows", () => {
       const toolbar = page.locator(".masar-note-toolbar");
       await toolbar.getByRole("button", { name: "More formatting" }).click();
       await page.getByRole("menuitem", { name: "Code block" }).click();
-      const codeBlock = editor
-        .locator('[data-content-type="codeBlock"]')
-        .first();
+      const codeBlock = editor.locator('[data-content-type="codeBlock"]').first();
       await expect(codeBlock).toBeVisible();
       // Focus returns to the editor once the menu has finished closing.
       await expect(page.getByRole("menu")).toHaveCount(0);
@@ -296,9 +266,7 @@ console.log(myVariable);`);
       await expect
         .poll(async () => {
           const colors = await tokens.evaluateAll((spans) =>
-            Array.from(
-              new Set(spans.map((span) => getComputedStyle(span).color)),
-            ),
+            Array.from(new Set(spans.map((span) => getComputedStyle(span).color))),
           );
           return colors.length;
         })
@@ -307,22 +275,15 @@ console.log(myVariable);`);
       await expect
         .poll(async () => {
           const colors = await tokens.evaluateAll((spans) => {
-            const named = spans.filter((span) =>
-              span.textContent?.includes("myVariable"),
-            );
+            const named = spans.filter((span) => span.textContent?.includes("myVariable"));
             if (named.length < 2) return null;
-            return Array.from(
-              new Set(named.map((span) => getComputedStyle(span).color)),
-            );
+            return Array.from(new Set(named.map((span) => getComputedStyle(span).color)));
           });
           return colors?.length ?? 0;
         })
         .toBe(1);
 
-      await expect(codeBlock.locator("code")).toHaveJSProperty(
-        "spellcheck",
-        false,
-      );
+      await expect(codeBlock.locator("code")).toHaveJSProperty("spellcheck", false);
 
       await expectStoredNote(page.request, boardId, {
         document: expect.stringMatching(
@@ -334,15 +295,10 @@ console.log(myVariable);`);
         .locator('.masar-note .bn-editor [data-content-type="codeBlock"]')
         .first();
       await expect(reloadedBlock.locator("select")).toHaveValue("javascript");
-      await expect(reloadedBlock).toContainText(
-        "const myVariable = 42;",
-      );
+      await expect(reloadedBlock).toContainText("const myVariable = 42;");
       await expect(reloadedBlock).toContainText("console.log(myVariable);");
       await expect(reloadedBlock.locator(".shiki").first()).toBeAttached();
-      await expect(reloadedBlock.locator("code")).toHaveJSProperty(
-        "spellcheck",
-        false,
-      );
+      await expect(reloadedBlock.locator("code")).toHaveJSProperty("spellcheck", false);
 
       expect(errors).toEqual([]);
     } finally {
@@ -350,9 +306,7 @@ console.log(myVariable);`);
     }
   });
 
-  test("shows an error for damaged note content without overwriting it", async ({
-    page,
-  }) => {
+  test("shows an error for damaged note content without overwriting it", async ({ page }) => {
     const noteName = uniqueName("E2E Damaged Note");
     let boardId: string | undefined;
 
@@ -368,9 +322,7 @@ console.log(myVariable);`);
       expect(damaged.ok()).toBeTruthy();
 
       await page.goto(`/boards/${boardId}`);
-      await expect(
-        page.getByText("This note could not be read"),
-      ).toBeVisible();
+      await expect(page.getByText("This note could not be read")).toBeVisible();
       // No editor is mounted, so nothing can overwrite the damaged payload.
       await expect(page.locator(".masar-note .bn-editor")).toHaveCount(0);
 
@@ -382,9 +334,7 @@ console.log(myVariable);`);
     }
   });
 
-  test("keeps unsaved edits when switching notes before autosave lands", async ({
-    page,
-  }) => {
+  test("keeps unsaved edits when switching notes before autosave lands", async ({ page }) => {
     const errors = collectPageErrors(page);
     const noteA = uniqueName("E2E Switch A");
     const noteB = uniqueName("E2E Switch B");
@@ -428,17 +378,13 @@ console.log(myVariable);`);
         .first()
         .click();
       await expect(page).toHaveURL(new RegExp(`/boards/${a.id}$`));
-      await expect(page.locator(".masar-note .bn-editor")).toContainText(
-        "Unsaved work in A",
-      );
+      await expect(page.locator(".masar-note .bn-editor")).toContainText("Unsaved work in A");
       await expectStoredNote(page.request, a.id, {
         document: expect.stringContaining("Unsaved work in A"),
       });
 
       await page.reload();
-      await expect(page.locator(".masar-note .bn-editor")).toContainText(
-        "Unsaved work in A",
-      );
+      await expect(page.locator(".masar-note .bn-editor")).toContainText("Unsaved work in A");
 
       expect(errors).toEqual([]);
     } finally {
@@ -447,9 +393,7 @@ console.log(myVariable);`);
     }
   });
 
-  test("shows upload progress while a note image is stored in cloud storage", async ({
-    page,
-  }) => {
+  test("shows upload progress while a note image is stored in cloud storage", async ({ page }) => {
     const noteName = uniqueName("E2E Note Upload Progress");
     let boardId: string | undefined;
     const imageId = "image-e2e-note";
@@ -480,30 +424,27 @@ console.log(myVariable);`);
       });
 
       await expect(page.getByText(/Uploading 1 image/)).toBeVisible();
-      await expect(
-        editor.locator('[data-content-type="image"]'),
-      ).toHaveCount(1);
+      await expect(editor.locator('[data-content-type="image"]')).toHaveCount(1);
       uploadGate.release();
-      await expect(
-        editor.locator('[data-content-type="image"] img'),
-      ).toHaveAttribute("src", `/api/images/${imageId}`);
+      await expect(editor.locator('[data-content-type="image"] img')).toHaveAttribute(
+        "src",
+        `/api/images/${imageId}`,
+      );
       await expect(page.getByText("Uploaded to cloud storage")).toBeVisible();
       await expectStoredNote(page.request, boardId, {
         document: expect.stringContaining(`/api/images/${imageId}`),
       });
 
       await page.reload();
-      await expect(
-        page.locator('.masar-note .bn-editor [data-content-type="image"]'),
-      ).toHaveCount(1);
+      await expect(page.locator('.masar-note .bn-editor [data-content-type="image"]')).toHaveCount(
+        1,
+      );
     } finally {
       if (boardId) await deleteBoard(page.request, boardId);
     }
   });
 
-  test("uploads images dropped anywhere on the note surface", async ({
-    page,
-  }) => {
+  test("uploads images dropped anywhere on the note surface", async ({ page }) => {
     const noteName = uniqueName("E2E Note Drop");
     let boardId: string | undefined;
 
@@ -525,19 +466,12 @@ console.log(myVariable);`);
         throw new Error("Could not measure the note surface");
       }
 
-      const dropImage = (
-        point: { clientX: number; clientY: number },
-        name: string,
-      ) => dropFiles(page, content, [{ name, buffer: PNG }], point);
+      const dropImage = (point: { clientX: number; clientY: number }, name: string) =>
+        dropFiles(page, content, [{ name, buffer: PNG }], point);
 
       // Both drop points are outside BlockNote's editable element.
-      await dropImage(
-        { clientX: contentBox.x + 2, clientY: editorBox.y + 10 },
-        "left-margin.png",
-      );
-      await expect(
-        editor.locator('[data-content-type="image"]'),
-      ).toHaveCount(1);
+      await dropImage({ clientX: contentBox.x + 2, clientY: editorBox.y + 10 }, "left-margin.png");
+      await expect(editor.locator('[data-content-type="image"]')).toHaveCount(1);
 
       const grownContentBox = await content.boundingBox();
       if (!grownContentBox) {
@@ -550,25 +484,21 @@ console.log(myVariable);`);
         },
         "bottom-margin.png",
       );
-      await expect(
-        editor.locator('[data-content-type="image"]'),
-      ).toHaveCount(2);
+      await expect(editor.locator('[data-content-type="image"]')).toHaveCount(2);
       await expectStoredNote(page.request, boardId, {
         document: expect.stringMatching(/"type":"image"[\s\S]*"type":"image"/),
       });
 
       await page.reload();
-      await expect(
-        page.locator('.masar-note .bn-editor [data-content-type="image"]'),
-      ).toHaveCount(2);
+      await expect(page.locator('.masar-note .bn-editor [data-content-type="image"]')).toHaveCount(
+        2,
+      );
     } finally {
       if (boardId) await deleteBoard(page.request, boardId);
     }
   });
 
-  test("reports a failed save and persists the edit on retry", async ({
-    page,
-  }) => {
+  test("reports a failed save and persists the edit on retry", async ({ page }) => {
     const noteName = uniqueName("E2E Note Save Failure");
     let boardId: string | undefined;
 

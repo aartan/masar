@@ -17,9 +17,7 @@ function readCollapsed(projectId: string): Set<string> {
 
 /** Expanded by default so new folders are always visible. */
 export function useCollapsedFolders(projectId: string) {
-  const [collapsed, setCollapsed] = React.useState<Set<string>>(() =>
-    readCollapsed(projectId),
-  );
+  const [collapsed, setCollapsed] = React.useState<Set<string>>(() => readCollapsed(projectId));
 
   React.useEffect(() => {
     try {
@@ -31,10 +29,7 @@ export function useCollapsedFolders(projectId: string) {
     }
   }, [collapsed, projectId]);
 
-  const isCollapsed = React.useCallback(
-    (folderId: string) => collapsed.has(folderId),
-    [collapsed],
-  );
+  const isCollapsed = React.useCallback((folderId: string) => collapsed.has(folderId), [collapsed]);
 
   const toggle = React.useCallback((folderId: string) => {
     setCollapsed((current) => {

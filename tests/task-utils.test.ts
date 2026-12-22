@@ -43,11 +43,7 @@ function task(overrides: Partial<Task> & Pick<Task, "id">): Task {
   };
 }
 
-function column(
-  id: string,
-  position: number,
-  overrides: Partial<BoardColumn> = {},
-): BoardColumn {
+function column(id: string, position: number, overrides: Partial<BoardColumn> = {}): BoardColumn {
   return {
     id,
     boardId: BOARD_ID,
@@ -73,11 +69,7 @@ describe("getOrderedTasks", () => {
       task({ id: "c", position: 0 }),
     ];
 
-    expect(getOrderedTasks(tasks, "todo").map((item) => item.id)).toEqual([
-      "c",
-      "a",
-      "b",
-    ]);
+    expect(getOrderedTasks(tasks, "todo").map((item) => item.id)).toEqual(["c", "a", "b"]);
   });
 
   it("only returns tasks in the requested column and does not mutate input", () => {
@@ -88,10 +80,7 @@ describe("getOrderedTasks", () => {
     ];
     const before = tasks.map((item) => item.id);
 
-    expect(getOrderedTasks(tasks, "todo").map((item) => item.id)).toEqual([
-      "b",
-      "a",
-    ]);
+    expect(getOrderedTasks(tasks, "todo").map((item) => item.id)).toEqual(["b", "a"]);
     expect(tasks.map((item) => item.id)).toEqual(before);
   });
 });
@@ -134,15 +123,9 @@ describe("moveTaskToIndex", () => {
     const result = moveTaskToIndex(tasks, "a", "done", 1);
 
     expect(getOrderedTasks(result, "todo")).toEqual([]);
-    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual([
-      "b",
-      "a",
-      "c",
-    ]);
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual(["b", "a", "c"]);
     expect(result.find((item) => item.id === "a")?.columnId).toBe("done");
-    expect(getOrderedTasks(result, "done").map((item) => item.position)).toEqual([
-      0, 1, 2,
-    ]);
+    expect(getOrderedTasks(result, "done").map((item) => item.position)).toEqual([0, 1, 2]);
   });
 
   it("clamps out-of-range target indexes", () => {
@@ -179,11 +162,7 @@ describe("moveTaskToColumnEnd", () => {
       task({ id: "c", columnId: "done", position: 1 }),
     ];
     const result = moveTaskToColumnEnd(tasks, "a", "done");
-    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual([
-      "b",
-      "c",
-      "a",
-    ]);
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual(["b", "c", "a"]);
   });
 
   it("is a no-op when the task is already last in its column", () => {
@@ -205,35 +184,18 @@ describe("moveTaskOverTask", () => {
 
   it("moves a task down to the hovered task's index", () => {
     const result = moveTaskOverTask(tasks, "a", "todo", "c");
-    expect(getOrderedTasks(result, "todo").map((item) => item.id)).toEqual([
-      "b",
-      "c",
-      "a",
-      "d",
-    ]);
-    expect(
-      getOrderedTasks(result, "todo").map((item) => item.position),
-    ).toEqual([0, 1, 2, 3]);
+    expect(getOrderedTasks(result, "todo").map((item) => item.id)).toEqual(["b", "c", "a", "d"]);
+    expect(getOrderedTasks(result, "todo").map((item) => item.position)).toEqual([0, 1, 2, 3]);
   });
 
   it("moves a task down by one slot", () => {
     const result = moveTaskOverTask(tasks, "a", "todo", "b");
-    expect(getOrderedTasks(result, "todo").map((item) => item.id)).toEqual([
-      "b",
-      "a",
-      "c",
-      "d",
-    ]);
+    expect(getOrderedTasks(result, "todo").map((item) => item.id)).toEqual(["b", "a", "c", "d"]);
   });
 
   it("moves a task up to the hovered task's index", () => {
     const result = moveTaskOverTask(tasks, "d", "todo", "b");
-    expect(getOrderedTasks(result, "todo").map((item) => item.id)).toEqual([
-      "a",
-      "d",
-      "b",
-      "c",
-    ]);
+    expect(getOrderedTasks(result, "todo").map((item) => item.id)).toEqual(["a", "d", "b", "c"]);
   });
 
   it("inserts before the hovered task when entering its column", () => {
@@ -243,11 +205,7 @@ describe("moveTaskOverTask", () => {
       task({ id: "c", columnId: "done", position: 1 }),
     ];
     const result = moveTaskOverTask(source, "a", "done", "c");
-    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual([
-      "b",
-      "a",
-      "c",
-    ]);
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual(["b", "a", "c"]);
   });
 
   it("is a no-op when dropped on itself", () => {
@@ -323,25 +281,15 @@ describe("matchesFilters", () => {
 
   it("matches any of the selected priorities", () => {
     const item = task({ id: "a", priority: "high" });
-    expect(
-      matchesFilters(item, filters({ priorities: ["urgent", "high"] }), reference),
-    ).toBe(true);
-    expect(
-      matchesFilters(item, filters({ priorities: ["low"] }), reference),
-    ).toBe(false);
+    expect(matchesFilters(item, filters({ priorities: ["urgent", "high"] }), reference)).toBe(true);
+    expect(matchesFilters(item, filters({ priorities: ["low"] }), reference)).toBe(false);
   });
 
   it("matches tasks containing at least one selected label", () => {
     const item = task({ id: "a", labelIds: ["design", "eng"] });
-    expect(
-      matchesFilters(item, filters({ labelIds: ["design"] }), reference),
-    ).toBe(true);
-    expect(
-      matchesFilters(item, filters({ labelIds: ["design", "ops"] }), reference),
-    ).toBe(true);
-    expect(
-      matchesFilters(item, filters({ labelIds: ["ops"] }), reference),
-    ).toBe(false);
+    expect(matchesFilters(item, filters({ labelIds: ["design"] }), reference)).toBe(true);
+    expect(matchesFilters(item, filters({ labelIds: ["design", "ops"] }), reference)).toBe(true);
+    expect(matchesFilters(item, filters({ labelIds: ["ops"] }), reference)).toBe(false);
   });
 
   it("filters by column", () => {
@@ -371,11 +319,41 @@ describe("sortTasks", () => {
   // Every sort mode yields a different order, and "a"/"e" tie on due date
   // while "c"/"d" tie on priority.
   const tasks = [
-    task({ id: "a", priority: "low", dueDate: "2026-06-20", createdAt: "2026-01-01T00:00:00.000Z", position: 3 }),
-    task({ id: "b", priority: "urgent", dueDate: null, createdAt: "2026-02-01T00:00:00.000Z", position: 0 }),
-    task({ id: "c", priority: "high", dueDate: "2026-06-15", createdAt: "2026-04-01T00:00:00.000Z", position: 2 }),
-    task({ id: "d", priority: "high", dueDate: "2026-06-10", createdAt: "2026-03-01T00:00:00.000Z", position: 1 }),
-    task({ id: "e", priority: "medium", dueDate: "2026-06-20", createdAt: "2026-05-01T00:00:00.000Z", position: 4 }),
+    task({
+      id: "a",
+      priority: "low",
+      dueDate: "2026-06-20",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      position: 3,
+    }),
+    task({
+      id: "b",
+      priority: "urgent",
+      dueDate: null,
+      createdAt: "2026-02-01T00:00:00.000Z",
+      position: 0,
+    }),
+    task({
+      id: "c",
+      priority: "high",
+      dueDate: "2026-06-15",
+      createdAt: "2026-04-01T00:00:00.000Z",
+      position: 2,
+    }),
+    task({
+      id: "d",
+      priority: "high",
+      dueDate: "2026-06-10",
+      createdAt: "2026-03-01T00:00:00.000Z",
+      position: 1,
+    }),
+    task({
+      id: "e",
+      priority: "medium",
+      dueDate: "2026-06-20",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      position: 4,
+    }),
   ];
 
   it("sorts by due date, undated last, with priority as a tiebreak", () => {

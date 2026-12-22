@@ -3,10 +3,7 @@ import * as React from "react";
 import { Check } from "lucide-react";
 
 import type { NoteBlockRecord } from "@/lib/note-document";
-import {
-  parseNoteMarkdownSafe,
-  safeNoteImageSource,
-} from "@/lib/note-markdown";
+import { parseNoteMarkdownSafe, safeNoteImageSource } from "@/lib/note-markdown";
 
 /**
  * The source is parsed into blocks and rendered as React elements — never
@@ -63,8 +60,7 @@ function InlineNode({ node }: { node: unknown }) {
   }
 
   if (record.type === "link") {
-    const href =
-      typeof record.href === "string" ? safeMarkdownHref(record.href) : null;
+    const href = typeof record.href === "string" ? safeMarkdownHref(record.href) : null;
     if (!href) return <InlineContent content={record.content} />;
     return (
       <a href={href} target="_blank" rel="noreferrer noopener">
@@ -82,13 +78,7 @@ function blockPropsOf(block: NoteBlockRecord): Record<string, unknown> | null {
     : null;
 }
 
-function ListChildren({
-  children,
-  ordered,
-}: {
-  children: NoteBlockRecord[];
-  ordered: boolean;
-}) {
+function ListChildren({ children, ordered }: { children: NoteBlockRecord[]; ordered: boolean }) {
   const ListTag = ordered ? "ol" : "ul";
   return (
     <ListTag>
@@ -109,7 +99,9 @@ function TableView({ block }: { block: NoteBlockRecord }) {
 
   const parsedRows = rows
     .map((row) =>
-      row && typeof row === "object" && !Array.isArray(row) &&
+      row &&
+      typeof row === "object" &&
+      !Array.isArray(row) &&
       Array.isArray((row as NoteBlockRecord).cells)
         ? ((row as NoteBlockRecord).cells as unknown[])
         : null,
@@ -148,9 +140,7 @@ function BlockView({ block }: { block: NoteBlockRecord }) {
   switch (type) {
     case "heading": {
       const level =
-        typeof props?.level === "number"
-          ? Math.min(Math.max(Math.trunc(props.level), 1), 6)
-          : 1;
+        typeof props?.level === "number" ? Math.min(Math.max(Math.trunc(props.level), 1), 6) : 1;
       const Tag = `h${level}` as "h1";
       return (
         <Tag className={`masar-note-markdown-heading level-${level}`}>
@@ -219,13 +209,10 @@ function BlockView({ block }: { block: NoteBlockRecord }) {
     case "table":
       return <TableView block={block} />;
     case "image": {
-      const source =
-        typeof props?.url === "string" ? safeNoteImageSource(props.url) : null;
+      const source = typeof props?.url === "string" ? safeNoteImageSource(props.url) : null;
       const caption = typeof props?.caption === "string" ? props.caption : "";
       if (!source) {
-        return caption ? (
-          <p className="text-muted-foreground">{caption}</p>
-        ) : null;
+        return caption ? <p className="text-muted-foreground">{caption}</p> : null;
       }
       return (
         <figure className="masar-note-markdown-image">
@@ -245,8 +232,7 @@ function BlockView({ block }: { block: NoteBlockRecord }) {
           : typeof props?.caption === "string" && props.caption !== ""
             ? props.caption
             : null;
-      const source =
-        typeof props?.url === "string" ? safeMarkdownHref(props.url) : null;
+      const source = typeof props?.url === "string" ? safeMarkdownHref(props.url) : null;
       if (!source) {
         return name ? <p className="text-muted-foreground">{name}</p> : null;
       }
@@ -299,9 +285,7 @@ function BlockList({ blocks }: { blocks: NoteBlockRecord[] }) {
       continue;
     }
     if (!LIST_TYPES.has(block.type as string)) {
-      elements.push(
-        <BlockView key={String(block.id ?? index)} block={block} />,
-      );
+      elements.push(<BlockView key={String(block.id ?? index)} block={block} />);
       index += 1;
       continue;
     }
@@ -314,9 +298,7 @@ function BlockList({ blocks }: { blocks: NoteBlockRecord[] }) {
     }
     const ListTag = ordered ? "ol" : "ul";
     elements.push(
-      <ListTag
-        key={`${String(group[0]?.id ?? "items")}-${index}-list`}
-      >
+      <ListTag key={`${String(group[0]?.id ?? "items")}-${index}-list`}>
         {group.map((item, itemIndex) => (
           <BlockView key={String(item.id ?? itemIndex)} block={item} />
         ))}

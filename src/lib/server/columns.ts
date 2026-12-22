@@ -66,11 +66,7 @@ export async function createColumn(
     throw error;
   }
 
-  const [row] = await database
-    .select()
-    .from(columns)
-    .where(eq(columns.id, id))
-    .limit(1);
+  const [row] = await database.select().from(columns).where(eq(columns.id, id)).limit(1);
   if (!row) throw new ApiError("Column could not be created.", 500);
   return serializeColumn(row);
 }
@@ -103,11 +99,7 @@ export async function updateColumn(
     throw error;
   }
 
-  const [row] = await database
-    .select()
-    .from(columns)
-    .where(eq(columns.id, columnId))
-    .limit(1);
+  const [row] = await database.select().from(columns).where(eq(columns.id, columnId)).limit(1);
   if (!row) throw new ApiError("Column not found.", 404);
   return serializeColumn(row);
 }
@@ -126,10 +118,7 @@ export async function deleteColumn(
     .orderBy(asc(columns.position));
 
   if (boardColumns.length <= 1) {
-    throw new ApiError(
-      "A space needs at least one column. Create another column first.",
-      400,
-    );
+    throw new ApiError("A space needs at least one column. Create another column first.", 400);
   }
 
   const target = boardColumns.find((item) => item.id !== columnId);
@@ -184,22 +173,13 @@ export async function reorderColumns(
   database: AppDatabase = getDb(),
 ): Promise<BoardColumn[]> {
   await assertBoardWritable(database, boardId, ownerId);
-  const boardColumns = await database
-    .select()
-    .from(columns)
-    .where(eq(columns.boardId, boardId));
+  const boardColumns = await database.select().from(columns).where(eq(columns.boardId, boardId));
   if (boardColumns.length === 0) throw new ApiError("Board not found.", 404);
 
   const existing = new Set(boardColumns.map((column) => column.id));
   const incoming = new Set(columnIds);
-  if (
-    existing.size !== incoming.size ||
-    columnIds.some((id) => !existing.has(id))
-  ) {
-    throw new ApiError(
-      "Column order must include every column on the space exactly once.",
-      400,
-    );
+  if (existing.size !== incoming.size || columnIds.some((id) => !existing.has(id))) {
+    throw new ApiError("Column order must include every column on the space exactly once.", 400);
   }
 
   const now = new Date();

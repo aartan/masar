@@ -29,29 +29,26 @@ import type { BoardType } from "@/lib/constants";
 import type { BoardSummary, FolderSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export const SPACE_TYPE_META: Record<
-  BoardType,
-  { icon: LucideIcon; label: string; tone: string }
-> = {
-  kanban: {
-    icon: LayoutGrid,
-    label: "Kanban",
-    tone: "bg-[var(--label-sage-bg)] text-[var(--label-sage-fg)]",
-  },
-  whiteboard: {
-    icon: PenLine,
-    label: "Whiteboard",
-    tone: "bg-[var(--label-sky-bg)] text-[var(--label-sky-fg)]",
-  },
-  note: {
-    icon: FileText,
-    label: "Note",
-    tone: "bg-[var(--label-amber-bg)] text-[var(--label-amber-fg)]",
-  },
-};
+export const SPACE_TYPE_META: Record<BoardType, { icon: LucideIcon; label: string; tone: string }> =
+  {
+    kanban: {
+      icon: LayoutGrid,
+      label: "Kanban",
+      tone: "bg-[var(--label-sage-bg)] text-[var(--label-sage-fg)]",
+    },
+    whiteboard: {
+      icon: PenLine,
+      label: "Whiteboard",
+      tone: "bg-[var(--label-sky-bg)] text-[var(--label-sky-fg)]",
+    },
+    note: {
+      icon: FileText,
+      label: "Note",
+      tone: "bg-[var(--label-amber-bg)] text-[var(--label-amber-fg)]",
+    },
+  };
 
-export const FOLDER_TONE =
-  "bg-[var(--label-slate-bg)] text-[var(--label-slate-fg)]";
+export const FOLDER_TONE = "bg-[var(--label-slate-bg)] text-[var(--label-slate-fg)]";
 
 export const PROJECT_TONE =
   "bg-primary/10 text-primary dark:bg-[var(--label-sage-bg)] dark:text-[var(--label-sage-fg)]";
@@ -92,47 +89,26 @@ export function plural(count: number, word: string) {
 
 export function countFolderSpaces(node: FolderTreeNode): number {
   return (
-    node.boards.length +
-    node.folders.reduce((total, child) => total + countFolderSpaces(child), 0)
+    node.boards.length + node.folders.reduce((total, child) => total + countFolderSpaces(child), 0)
   );
 }
 
 export function countFolderDescendants(node: FolderTreeNode): number {
-  return node.folders.reduce(
-    (total, child) => total + 1 + countFolderDescendants(child),
-    0,
-  );
+  return node.folders.reduce((total, child) => total + 1 + countFolderDescendants(child), 0);
 }
 
 export function collectFolderIds(nodes: FolderTreeNode[]): string[] {
-  return nodes.flatMap((node) => [
-    node.folder.id,
-    ...collectFolderIds(node.folders),
-  ]);
+  return nodes.flatMap((node) => [node.folder.id, ...collectFolderIds(node.folders)]);
 }
 
 export function SpaceGrid({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {children}
-    </div>
-  );
+  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }
 
-export function BoardCard({
-  board,
-  onOpen,
-}: {
-  board: BoardSummary;
-  onOpen: () => void;
-}) {
+export function BoardCard({ board, onOpen }: { board: BoardSummary; onOpen: () => void }) {
   const meta = spaceMeta(board.type);
-  const isMarkdownNote =
-    board.type === "note" && board.noteFormat === "markdown";
-  const pct =
-    board.taskCount > 0
-      ? Math.round((board.doneCount / board.taskCount) * 100)
-      : 0;
+  const isMarkdownNote = board.type === "note" && board.noteFormat === "markdown";
+  const pct = board.taskCount > 0 ? Math.round((board.doneCount / board.taskCount) * 100) : 0;
 
   return (
     <button
@@ -148,8 +124,7 @@ export function BoardCard({
           </span>
           <span className="block truncate text-[11px] text-muted-foreground">
             {meta.label}
-            {isMarkdownNote ? " · Markdown" : ""} · Updated{" "}
-            {formatRelative(board.updatedAt)}
+            {isMarkdownNote ? " · Markdown" : ""} · Updated {formatRelative(board.updatedAt)}
           </span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-[opacity,transform] group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100" />
@@ -159,12 +134,9 @@ export function BoardCard({
         <div className="mt-auto pt-3">
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
             <span>
-              {board.doneCount}/{board.taskCount} done ·{" "}
-              {plural(board.columnCount, "column")}
+              {board.doneCount}/{board.taskCount} done · {plural(board.columnCount, "column")}
             </span>
-            <span className="font-medium tabular-nums text-foreground/80">
-              {pct}%
-            </span>
+            <span className="font-medium tabular-nums text-foreground/80">{pct}%</span>
           </div>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
             <div
@@ -236,11 +208,7 @@ export function FolderSection({
               expanded && "rotate-90",
             )}
           />
-          <IconTile
-            icon={expanded ? FolderOpen : Folder}
-            tone={FOLDER_TONE}
-            size="sm"
-          />
+          <IconTile icon={expanded ? FolderOpen : Folder} tone={FOLDER_TONE} size="sm" />
           <span className="min-w-0 truncate text-[13.5px] font-semibold text-foreground">
             {folder.name}
           </span>
@@ -274,9 +242,7 @@ export function FolderSection({
                   <Plus />
                   New space
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onCreateFolder(folder.id, folder.name)}
-                >
+                <DropdownMenuItem onClick={() => onCreateFolder(folder.id, folder.name)}>
                   <FolderPlus />
                   New subfolder
                 </DropdownMenuItem>
@@ -285,10 +251,7 @@ export function FolderSection({
                   <Pencil />
                   Rename or move
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onDelete(folder)}
-                  className="text-destructive"
-                >
+                <DropdownMenuItem onClick={() => onDelete(folder)} className="text-destructive">
                   <Trash2 />
                   Delete folder
                 </DropdownMenuItem>
@@ -312,11 +275,7 @@ export function FolderSection({
             <div className={cn(node.folders.length > 0 && "pt-1")}>
               <SpaceGrid>
                 {node.boards.map((board) => (
-                  <BoardCard
-                    key={board.id}
-                    board={board}
-                    onOpen={() => onOpenBoard(board.id)}
-                  />
+                  <BoardCard key={board.id} board={board} onOpen={() => onOpenBoard(board.id)} />
                 ))}
               </SpaceGrid>
             </div>
@@ -351,18 +310,9 @@ export function FolderSection({
   );
 }
 
-export function TreeChildren({
-  id,
-  children,
-}: {
-  id?: string;
-  children: React.ReactNode;
-}) {
+export function TreeChildren({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
-    <div
-      id={id}
-      className="ml-[18px] space-y-2 border-l border-border/70 pt-1 pb-2 pl-3 sm:pl-4"
-    >
+    <div id={id} className="ml-[18px] space-y-2 border-l border-border/70 pt-1 pb-2 pl-3 sm:pl-4">
       {children}
     </div>
   );
@@ -386,9 +336,7 @@ export function ProjectRootRow({
   return (
     <div className="group/folder flex h-12 items-center gap-2 rounded-lg pr-1 pl-1">
       <IconTile icon={FolderKanban} tone={PROJECT_TONE} />
-      <span className="min-w-0 truncate text-[14px] font-semibold text-foreground">
-        {name}
-      </span>
+      <span className="min-w-0 truncate text-[14px] font-semibold text-foreground">{name}</span>
       <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground sm:inline">
         {plural(folderCount, "folder")} · {plural(spaceCount, "space")}
       </span>
@@ -405,11 +353,7 @@ export function ProjectRootRow({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Root actions for ${name}`}
-              >
+              <Button variant="ghost" size="icon-xs" aria-label={`Root actions for ${name}`}>
                 <MoreHorizontal className="size-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -466,9 +410,7 @@ export function StatTile({
       >
         {value}
       </p>
-      {hint && (
-        <div className="mt-1 truncate text-[11px] text-muted-foreground">{hint}</div>
-      )}
+      {hint && <div className="mt-1 truncate text-[11px] text-muted-foreground">{hint}</div>}
       {children}
     </div>
   );

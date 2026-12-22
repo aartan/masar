@@ -12,15 +12,13 @@ const originalDatabaseUrl = process.env.DATABASE_URL;
 beforeAll(async () => {
   test = await createTestDatabase();
   process.env.DATABASE_URL = test.url;
-  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase =
-    undefined;
+  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase = undefined;
   getDb();
 });
 
 afterAll(async () => {
   getDatabaseBundle().client.close();
-  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase =
-    undefined;
+  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase = undefined;
   if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
   else process.env.DATABASE_URL = originalDatabaseUrl;
   await test.close();
@@ -61,13 +59,9 @@ describe("desktop local account reconciliation", () => {
 
     const boardRows = await test.db.select().from(boards);
     expect(boardRows).toHaveLength(2);
-    expect(boardRows.every((board) => board.ownerId === LOCAL_USER_ID)).toBe(
+    expect(boardRows.every((board) => board.ownerId === LOCAL_USER_ID)).toBe(true);
+    expect(boardRows.every((board) => board.projectId === "default-project-legacy-workspace")).toBe(
       true,
     );
-    expect(
-      boardRows.every(
-        (board) => board.projectId === "default-project-legacy-workspace",
-      ),
-    ).toBe(true);
   });
 });

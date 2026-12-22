@@ -108,10 +108,7 @@ boardRoutes.post("/boards/:boardId/columns", async (c) => {
   try {
     const user = await requireApiUser();
     const input = await parseJsonBody(c.req.raw, columnCreateSchema);
-    return jsonOk(
-      { column: await createColumn(c.req.param("boardId"), input, user.id) },
-      201,
-    );
+    return jsonOk({ column: await createColumn(c.req.param("boardId"), input, user.id) }, 201);
   } catch (error) {
     return handleRouteError(error);
   }
@@ -133,10 +130,7 @@ boardRoutes.post("/boards/:boardId/labels", async (c) => {
   try {
     const user = await requireApiUser();
     const input = await parseJsonBody(c.req.raw, labelCreateSchema);
-    return jsonOk(
-      { label: await createLabel(c.req.param("boardId"), input, user.id) },
-      201,
-    );
+    return jsonOk({ label: await createLabel(c.req.param("boardId"), input, user.id) }, 201);
   } catch (error) {
     return handleRouteError(error);
   }
@@ -146,10 +140,7 @@ boardRoutes.post("/boards/:boardId/tasks", async (c) => {
   try {
     const user = await requireApiUser();
     const input = await parseJsonBody(c.req.raw, taskCreateSchema);
-    return jsonOk(
-      { task: await createTask(c.req.param("boardId"), input, user.id) },
-      201,
-    );
+    return jsonOk({ task: await createTask(c.req.param("boardId"), input, user.id) }, 201);
   } catch (error) {
     return handleRouteError(error);
   }
@@ -183,11 +174,7 @@ boardRoutes.put("/boards/:boardId/scene", async (c) => {
     const user = await requireApiUser();
     const input = await parseJsonBody(c.req.raw, whiteboardSceneSchema);
     return jsonOk({
-      scene: await saveWhiteboardScene(
-        c.req.param("boardId"),
-        input.scene,
-        user.id,
-      ),
+      scene: await saveWhiteboardScene(c.req.param("boardId"), input.scene, user.id),
     });
   } catch (error) {
     return handleRouteError(error);

@@ -1,15 +1,8 @@
 import type { BlockNoteEditor } from "@blocknote/core";
 
 import { errorMessage } from "@/lib/client-api";
-import {
-  dataUrlToFile,
-  embeddedImageFileName,
-  isSupportedImageDataUrl,
-} from "@/lib/client-image";
-import {
-  isActiveImageUpload,
-  type ImageUploads,
-} from "@/lib/use-image-uploads";
+import { dataUrlToFile, embeddedImageFileName, isSupportedImageDataUrl } from "@/lib/client-image";
+import { isActiveImageUpload, type ImageUploads } from "@/lib/use-image-uploads";
 import { uploadNoteImage } from "@/lib/use-note-images";
 
 /**
@@ -28,9 +21,7 @@ export function noteEmbeddedImageUploadId(blockId: string): string {
   return `embedded-note-${blockId}`;
 }
 
-function collectEmbeddedImages(
-  editor: BlockNoteEditor,
-): EmbeddedNoteImage[] {
+function collectEmbeddedImages(editor: BlockNoteEditor): EmbeddedNoteImage[] {
   const found: EmbeddedNoteImage[] = [];
   const visitBlocks = (blocks: readonly unknown[]): void => {
     for (const value of blocks) {
@@ -43,11 +34,7 @@ function collectEmbeddedImages(
         content?: unknown;
       };
       const url = block.props?.url;
-      if (
-        block.type === "image" &&
-        typeof block.id === "string" &&
-        isSupportedImageDataUrl(url)
-      ) {
+      if (block.type === "image" && typeof block.id === "string" && isSupportedImageDataUrl(url)) {
         found.push({ blockId: block.id, url });
       }
       if (Array.isArray(block.children)) visitBlocks(block.children);
@@ -109,9 +96,7 @@ export async function retryEmbeddedNoteImages({
   }
 
   for (const [url, group] of byUrl) {
-    const ids = group.map((image) =>
-      noteEmbeddedImageUploadId(image.blockId),
-    );
+    const ids = group.map((image) => noteEmbeddedImageUploadId(image.blockId));
     if (
       ids.some((id) => {
         const item = uploads.items.find((entry) => entry.id === id);
@@ -129,10 +114,7 @@ export async function retryEmbeddedNoteImages({
     }
 
     try {
-      const file = await dataUrlToFile(
-        url,
-        embeddedImageFileName(dataUrlContentType(url)),
-      );
+      const file = await dataUrlToFile(url, embeddedImageFileName(dataUrlContentType(url)));
       let storedInCloud = false;
       const canonicalUrl = await uploadNoteImage(boardId, file, {
         imageStorageAvailable: true,

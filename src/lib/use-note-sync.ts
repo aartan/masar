@@ -4,14 +4,8 @@ import type { BlockNoteEditor, PartialBlock } from "@blocknote/core";
 
 import { api } from "@/lib/client-api";
 import { normalizeNoteCodeLanguages } from "@/lib/note-code-block";
-import {
-  isWellFormedNoteDocument,
-  parseNoteDocument,
-} from "@/lib/note-document";
-import {
-  apiNoteImageCacheReader,
-  hydrateNoteImages,
-} from "@/lib/note-image-hydration";
+import { isWellFormedNoteDocument, parseNoteDocument } from "@/lib/note-document";
+import { apiNoteImageCacheReader, hydrateNoteImages } from "@/lib/note-image-hydration";
 import { shouldApplyRemoteDocument } from "@/lib/note-sync-guards";
 import type { NoteAutosave } from "@/lib/use-note-autosave";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
@@ -58,9 +52,7 @@ export function useNoteSync({
 
     const generation = ++generationRef.current;
     try {
-      const result = await api<{ document: NoteDocument }>(
-        `/api/boards/${boardId}/document`,
-      );
+      const result = await api<{ document: NoteDocument }>(`/api/boards/${boardId}/document`);
       if (
         generation !== generationRef.current ||
         !mountedRef.current ||
@@ -70,8 +62,7 @@ export function useNoteSync({
       }
 
       const remote = result.document;
-      const remoteFormat: NoteFormat =
-        remote.format === "markdown" ? "markdown" : "rich";
+      const remoteFormat: NoteFormat = remote.format === "markdown" ? "markdown" : "rich";
       const remoteUpdatedAt = remote.updatedAt ?? null;
       const remoteMarkdown = remote.markdown ?? "";
 
@@ -142,11 +133,7 @@ export function useNoteSync({
         return;
       }
 
-      const hydrated = await hydrateNoteImages(
-        boardId,
-        remoteDocument,
-        apiNoteImageCacheReader,
-      );
+      const hydrated = await hydrateNoteImages(boardId, remoteDocument, apiNoteImageCacheReader);
       // A local edit may have started while the content was loading, or the
       // board changed underneath the refresh.
       if (

@@ -3,15 +3,8 @@
 import { useDroppable } from "@dnd-kit/core";
 import { format, isToday } from "date-fns";
 
-import {
-  CalendarTaskChip,
-  getTaskStatusDotClass,
-} from "@/components/calendar/calendar-task-chip";
-import {
-  isSameCalendarMonth,
-  monthGridDates,
-  type CalendarTask,
-} from "@/lib/calendar";
+import { CalendarTaskChip, getTaskStatusDotClass } from "@/components/calendar/calendar-task-chip";
+import { isSameCalendarMonth, monthGridDates, type CalendarTask } from "@/lib/calendar";
 import { todayIso } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -125,10 +118,7 @@ function MonthDayCell({
           <span
             key={task.id}
             aria-hidden
-            className={cn(
-              "size-1.5 rounded-full",
-              getTaskStatusDotClass(task),
-            )}
+            className={cn("size-1.5 rounded-full", getTaskStatusDotClass(task))}
           />
         ))}
         {hiddenCount > 0 && (

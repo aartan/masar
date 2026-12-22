@@ -1,11 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import {
-  createBoard,
-  deleteBoard,
-  saveNoteDocument,
-  uniqueName,
-} from "./helpers";
+import { createBoard, deleteBoard, saveNoteDocument, uniqueName } from "./helpers";
 
 function paragraph(id: string, text: string) {
   return {
@@ -28,9 +23,7 @@ const CURSOR_DOCUMENT = JSON.stringify([
 ]);
 
 test.describe("note cursor behaviour", () => {
-  test("positions the caret from clicks across the whole note canvas", async ({
-    page,
-  }) => {
+  test("positions the caret from clicks across the whole note canvas", async ({ page }) => {
     const noteName = uniqueName("E2E Note Cursor");
     let boardId: string | undefined;
 
@@ -81,17 +74,13 @@ test.describe("note cursor behaviour", () => {
       }
       await page.mouse.click(contentBox.x + 2, second.y + second.height / 2);
       await page.keyboard.type("START");
-      await expect(lines.nth(1)).toContainText(
-        "STARTSecond line with more words",
-      );
+      await expect(lines.nth(1)).toContainText("STARTSecond line with more words");
     } finally {
       if (boardId) await deleteBoard(page.request, boardId);
     }
   });
 
-  test("opens an existing note without focusing or scrolling to the end", async ({
-    page,
-  }) => {
+  test("opens an existing note without focusing or scrolling to the end", async ({ page }) => {
     const noteName = uniqueName("E2E Note Open");
     let boardId: string | undefined;
 
@@ -108,14 +97,10 @@ test.describe("note cursor behaviour", () => {
       await page.goto(`/boards/${boardId}`);
       const editor = page.locator(".masar-note .bn-editor");
       await expect(editor).toBeVisible();
-      await expect(
-        editor.locator('[data-content-type="paragraph"]'),
-      ).toHaveCount(40);
+      await expect(editor.locator('[data-content-type="paragraph"]')).toHaveCount(40);
 
       const state = await page.evaluate(() => {
-        const scroll = document.querySelector(
-          ".masar-note-content",
-        )?.parentElement;
+        const scroll = document.querySelector(".masar-note-content")?.parentElement;
         return {
           focused: Boolean(document.activeElement?.closest(".bn-editor")),
           scrollTop: scroll?.scrollTop ?? -1,
@@ -124,15 +109,12 @@ test.describe("note cursor behaviour", () => {
       expect(state.focused).toBe(false);
       expect(state.scrollTop).toBe(0);
 
-      await editor
-        .locator('[data-content-type="paragraph"]')
-        .first()
-        .click();
+      await editor.locator('[data-content-type="paragraph"]').first().click();
       await page.keyboard.type("TOP");
       // The click lands after the text, so typing appends to that line.
-      await expect(
-        editor.locator('[data-content-type="paragraph"]').first(),
-      ).toContainText("Paragraph 1TOP");
+      await expect(editor.locator('[data-content-type="paragraph"]').first()).toContainText(
+        "Paragraph 1TOP",
+      );
     } finally {
       if (boardId) await deleteBoard(page.request, boardId);
     }
@@ -161,8 +143,7 @@ test.describe("note cursor behaviour", () => {
 
       const saveRequest = page.waitForRequest(
         (request) =>
-          request.method() === "PUT" &&
-          request.url().endsWith(`/api/boards/${boardId}/document`),
+          request.method() === "PUT" && request.url().endsWith(`/api/boards/${boardId}/document`),
       );
       await page.keyboard.press("Control+s");
       await saveRequest;

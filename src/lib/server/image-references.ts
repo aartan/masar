@@ -2,10 +2,7 @@ import { eq, notInArray } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
 import { notes, taskImages, tasks, whiteboards } from "@/db/schema";
-import {
-  collectNoteImageIds,
-  collectNoteMarkdownImageIds,
-} from "@/lib/note-document";
+import { collectNoteImageIds, collectNoteMarkdownImageIds } from "@/lib/note-document";
 import { taskImageUrlId } from "@/lib/task-image";
 import { sceneImageIds } from "./images";
 
@@ -28,24 +25,18 @@ export async function imageIdsReferencedElsewhere(
     const noteQuery = database
       .select({ document: notes.document, markdown: notes.markdown })
       .from(notes);
-    const sceneQuery = database
-      .select({ scene: whiteboards.scene })
-      .from(whiteboards);
+    const sceneQuery = database.select({ scene: whiteboards.scene }).from(whiteboards);
     const taskQuery = database
       .select({ url: taskImages.url })
       .from(taskImages)
       .innerJoin(tasks, eq(taskImages.taskId, tasks.id));
 
     const [noteRows, sceneRows, taskRows] = await Promise.all([
-      exclusions.length
-        ? noteQuery.where(notInArray(notes.boardId, exclusions))
-        : noteQuery,
+      exclusions.length ? noteQuery.where(notInArray(notes.boardId, exclusions)) : noteQuery,
       exclusions.length
         ? sceneQuery.where(notInArray(whiteboards.boardId, exclusions))
         : sceneQuery,
-      exclusions.length
-        ? taskQuery.where(notInArray(tasks.boardId, exclusions))
-        : taskQuery,
+      exclusions.length ? taskQuery.where(notInArray(tasks.boardId, exclusions)) : taskQuery,
     ]);
 
     for (const row of noteRows) {
@@ -69,10 +60,7 @@ export async function imageIdsReferencedElsewhere(
     return referenced;
   } catch (error) {
     // Never delete an object we could not prove unreferenced.
-    console.warn(
-      "[masar] could not check shared image references; keeping images",
-      error,
-    );
+    console.warn("[masar] could not check shared image references; keeping images", error);
     return new Set(wanted);
   }
 }

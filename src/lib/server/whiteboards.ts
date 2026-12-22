@@ -35,22 +35,14 @@ import { assertProjectWritable } from "./queries";
 export const MAX_SCENE_BYTES = 2 * 1024 * 1024;
 
 /** Any space type can carry images (task attachments, notes, scenes). */
-export async function requireImageBoard(
-  database: AppDatabase,
-  boardId: string,
-  ownerId: string,
-) {
+export async function requireImageBoard(database: AppDatabase, boardId: string, ownerId: string) {
   const [row] = await database
     .select({ board: boards })
     .from(boards)
     .where(and(eq(boards.id, boardId), eq(boards.ownerId, ownerId)))
     .limit(1);
   if (!row) throw new ApiError("Space not found.", 404);
-  if (
-    row.board.type !== "whiteboard" &&
-    row.board.type !== "note" &&
-    row.board.type !== "kanban"
-  ) {
+  if (row.board.type !== "whiteboard" && row.board.type !== "note" && row.board.type !== "kanban") {
     throw new ApiError("This space does not hold images.", 400);
   }
   return row.board;
@@ -109,10 +101,7 @@ async function externalizeImages(
   try {
     for (const [fileId, file] of Object.entries(files)) {
       if (imageReferenceId(file.dataURL)) continue;
-      if (
-        typeof file.dataURL !== "string" ||
-        !file.dataURL.startsWith("data:")
-      ) {
+      if (typeof file.dataURL !== "string" || !file.dataURL.startsWith("data:")) {
         continue;
       }
       const decoded = decodeVerifiedImageDataUrl(file.dataURL);
@@ -148,7 +137,10 @@ async function externalizeImages(
       changed = true;
     }
   } catch (error) {
-    await removeSceneImages(images, uploaded.map((image) => image.id));
+    await removeSceneImages(
+      images,
+      uploaded.map((image) => image.id),
+    );
     if (imageStorageUnavailable(error)) {
       console.warn(
         "[masar] image storage unavailable; saving the scene with embedded images",
@@ -221,10 +213,7 @@ export async function saveWhiteboardScene(
     if (document) {
       for (const [fileId, file] of Object.entries(document.files)) {
         if (imageReferenceId(file.dataURL)) continue;
-        if (
-          typeof file.dataURL !== "string" ||
-          !file.dataURL.startsWith("data:")
-        ) {
+        if (typeof file.dataURL !== "string" || !file.dataURL.startsWith("data:")) {
           continue;
         }
         const decoded = decodeVerifiedImageDataUrl(file.dataURL);
@@ -254,12 +243,7 @@ export async function saveWhiteboardScene(
     }
 
     try {
-      const externalized = await externalizeImages(
-        boardId,
-        scene,
-        images,
-        database,
-      );
+      const externalized = await externalizeImages(boardId, scene, images, database);
       savedScene = externalized.scene;
       uploaded = externalized.uploaded;
     } catch (error) {
@@ -337,12 +321,7 @@ export async function saveWhiteboardScene(
       if (removedIds.length > 0) {
         await tx
           .delete(imagesTable)
-          .where(
-            and(
-              eq(imagesTable.boardId, boardId),
-              inArray(imagesTable.id, removedIds),
-            ),
-          );
+          .where(and(eq(imagesTable.boardId, boardId), inArray(imagesTable.id, removedIds)));
       }
     });
   } catch (error) {
@@ -359,11 +338,7 @@ export async function saveWhiteboardScene(
   // Keep objects that another board still references (for example a copied
   // note image or a duplicated task attachment).
   if (removedIds.length > 0) {
-    const shared = await imageIdsReferencedElsewhere(
-      database,
-      removedIds,
-      [boardId],
-    );
+    const shared = await imageIdsReferencedElsewhere(database, removedIds, [boardId]);
     await removeSceneImages(
       images,
       removedIds.filter((imageId) => !shared.has(imageId)),

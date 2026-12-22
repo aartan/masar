@@ -37,10 +37,7 @@ export async function searchTasks(
         ),
       ),
     )
-    .orderBy(
-      sql`case when ${tasks.dueDate} is null then 1 else 0 end`,
-      tasks.dueDate,
-    )
+    .orderBy(sql`case when ${tasks.dueDate} is null then 1 else 0 end`, tasks.dueDate)
     .limit(limit);
 
   return rows.map((row) => ({

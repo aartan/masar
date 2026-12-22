@@ -7,16 +7,9 @@ import { createLocalApp } from "@/server/app";
 import { boards, tasks } from "@/db/schema";
 import { getClient, getDatabaseBundle, getDb } from "@/db";
 import { SyncEngine } from "../desktop/src/premium/sync-engine";
-import {
-  PremiumApiError,
-  type PremiumApiClient,
-} from "../desktop/src/premium/client";
+import { PremiumApiError, type PremiumApiClient } from "../desktop/src/premium/client";
 import type { SyncStatus } from "@/lib/premium-types";
-import {
-  createBoard,
-  getBoardDetail,
-  updateBoard,
-} from "@/lib/server/boards";
+import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
 import { createTask, updateTask } from "@/lib/server/tasks";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
 import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
@@ -153,27 +146,19 @@ class FakeSyncApi {
   async getConflict(userId: string, id: string) {
     const conflict = this.conflictsFor(userId).get(id);
     if (!conflict) throw new Error("Conflict not found.");
-    const current = this.rowsFor(userId).get(
-      `${conflict.entityType}:${conflict.entityId}`,
-    );
+    const current = this.rowsFor(userId).get(`${conflict.entityType}:${conflict.entityId}`);
     return {
       conflict,
       current: current ?? null,
     };
   }
 
-  async resolveConflict(
-    userId: string,
-    id: string,
-    resolution: "cloud" | "local",
-  ) {
+  async resolveConflict(userId: string, id: string, resolution: "cloud" | "local") {
     const conflict = this.conflictsFor(userId).get(id);
     if (!conflict) throw new Error("Conflict not found.");
     conflict.resolvedAt = new Date().toISOString();
     conflict.resolution = resolution;
-    const current = this.rowsFor(userId).get(
-      `${conflict.entityType}:${conflict.entityId}`,
-    );
+    const current = this.rowsFor(userId).get(`${conflict.entityType}:${conflict.entityId}`);
     return { conflict, current: current ?? null };
   }
 
@@ -221,163 +206,159 @@ class FakeSyncApi {
       await gate;
     }
     try {
-    const rows = this.rowsFor(userId);
-    let revision = this.revisions.get(userId) ?? 0;
-    let accepted = 0;
-    let ignored = 0;
-    let rejected = 0;
-    const acceptedChanges: Array<{
-      entityType: string;
-      entityId: string;
-      revision: number;
-    }> = [];
-    const resolvedChanges: Array<{
-      entityType: string;
-      entityId: string;
-      revision: number;
-      status: "accepted" | "ignored";
-    }> = [];
-    const conflicts: Array<{
-      id: string;
-      entityType: string;
-      entityId: string;
-      winningUpdatedAt: string;
-    }> = [];
-    for (const change of changes) {
-      const key = `${change.entityType}:${change.entityId}`;
-      const existing = rows.get(key);
+      const rows = this.rowsFor(userId);
+      let revision = this.revisions.get(userId) ?? 0;
+      let accepted = 0;
+      let ignored = 0;
+      let rejected = 0;
+      const acceptedChanges: Array<{
+        entityType: string;
+        entityId: string;
+        revision: number;
+      }> = [];
+      const resolvedChanges: Array<{
+        entityType: string;
+        entityId: string;
+        revision: number;
+        status: "accepted" | "ignored";
+      }> = [];
+      const conflicts: Array<{
+        id: string;
+        entityType: string;
+        entityId: string;
+        winningUpdatedAt: string;
+      }> = [];
+      for (const change of changes) {
+        const key = `${change.entityType}:${change.entityId}`;
+        const existing = rows.get(key);
 
-      // Faithful reproduction of masar-api decideChange: same-device
-      // continuation is proven by a higher outbox sequence; otherwise
-      // causality is proven only by baseRevision, never by timestamps.
-      // Whiteboards converge last-write-wins across devices.
-      let decision: "apply" | "ignore" | "conflict";
-      const sameClient =
-        clientId != null &&
-        existing?.lastClientId === clientId &&
-        change.clientSequence != null;
-      if (!existing) {
-        decision = "apply";
-      } else if (
-        existing.deleted === change.deleted &&
-        stableStringify(comparableData(existing.data ?? {})) ===
-          stableStringify(comparableData(change.data ?? {}))
-      ) {
-        decision = "ignore";
-      } else if (sameClient) {
-        decision =
-          existing.lastClientSequence == null ||
-          change.clientSequence! > existing.lastClientSequence
-            ? "apply"
-            : "ignore";
-      } else if (change.entityType === "whiteboard") {
-        decision = "apply";
-      } else {
-        const base = change.baseRevision;
-        if (base === null || base === undefined) decision = "conflict";
-        else if (base === -1) decision = "apply";
-        else if (base === existing.revision) decision = "apply";
-        else decision = "conflict";
-      }
+        // Faithful reproduction of masar-api decideChange: same-device
+        // continuation is proven by a higher outbox sequence; otherwise
+        // causality is proven only by baseRevision, never by timestamps.
+        // Whiteboards converge last-write-wins across devices.
+        let decision: "apply" | "ignore" | "conflict";
+        const sameClient =
+          clientId != null && existing?.lastClientId === clientId && change.clientSequence != null;
+        if (!existing) {
+          decision = "apply";
+        } else if (
+          existing.deleted === change.deleted &&
+          stableStringify(comparableData(existing.data ?? {})) ===
+            stableStringify(comparableData(change.data ?? {}))
+        ) {
+          decision = "ignore";
+        } else if (sameClient) {
+          decision =
+            existing.lastClientSequence == null ||
+            change.clientSequence! > existing.lastClientSequence
+              ? "apply"
+              : "ignore";
+        } else if (change.entityType === "whiteboard") {
+          decision = "apply";
+        } else {
+          const base = change.baseRevision;
+          if (base === null || base === undefined) decision = "conflict";
+          else if (base === -1) decision = "apply";
+          else if (base === existing.revision) decision = "apply";
+          else decision = "conflict";
+        }
 
-      if (decision === "ignore") {
-        ignored += 1;
-        if (existing) {
-          resolvedChanges.push({
+        if (decision === "ignore") {
+          ignored += 1;
+          if (existing) {
+            resolvedChanges.push({
+              entityType: change.entityType,
+              entityId: change.entityId,
+              revision: existing.revision,
+              status: "ignored",
+            });
+            if (
+              sameClient &&
+              (existing.lastClientSequence == null ||
+                change.clientSequence! > existing.lastClientSequence)
+            ) {
+              existing.lastClientSequence = change.clientSequence!;
+            }
+          }
+          continue;
+        }
+        if (decision === "conflict") {
+          rejected += 1;
+          const conflictKey = `${change.entityType}:${change.entityId}`;
+          const existingConflict = [...this.conflictsFor(userId).values()].find(
+            (row) => !row.resolvedAt && `${row.entityType}:${row.entityId}` === conflictKey,
+          );
+          const conflict: FakeConflict = existingConflict ?? {
+            id: `conflict-${++this.conflictSeq}`,
             entityType: change.entityType,
             entityId: change.entityId,
-            revision: existing.revision,
-            status: "ignored",
+            clientId: null,
+            incomingUpdatedAt: change.updatedAt,
+            winningUpdatedAt: existing?.updatedAt ?? change.updatedAt,
+            incomingDeleted: change.deleted,
+            winningDeleted: existing?.deleted ?? false,
+            incomingData: change.data ?? {},
+            winningData: existing?.data ?? {},
+            revision: existing?.revision ?? 0,
+            createdAt: new Date().toISOString(),
+            resolvedAt: null,
+            resolution: null,
+          };
+          conflict.incomingUpdatedAt = change.updatedAt;
+          conflict.incomingDeleted = change.deleted;
+          conflict.incomingData = change.data ?? {};
+          conflict.winningUpdatedAt = existing?.updatedAt ?? change.updatedAt;
+          conflict.winningDeleted = existing?.deleted ?? false;
+          conflict.winningData = existing?.data ?? {};
+          conflict.revision = existing?.revision ?? 0;
+          this.conflictsFor(userId).set(conflict.id, conflict);
+          conflicts.push({
+            id: conflict.id,
+            entityType: change.entityType,
+            entityId: change.entityId,
+            winningUpdatedAt: conflict.winningUpdatedAt,
           });
-          if (
-            sameClient &&
-            (existing.lastClientSequence == null ||
-              change.clientSequence! > existing.lastClientSequence)
-          ) {
-            existing.lastClientSequence = change.clientSequence!;
-          }
+          continue;
         }
-        continue;
-      }
-      if (decision === "conflict") {
-        rejected += 1;
-        const conflictKey = `${change.entityType}:${change.entityId}`;
-        const existingConflict = [...this.conflictsFor(userId).values()].find(
-          (row) =>
-            !row.resolvedAt &&
-            `${row.entityType}:${row.entityId}` === conflictKey,
-        );
-        const conflict: FakeConflict = existingConflict ?? {
-          id: `conflict-${++this.conflictSeq}`,
+        revision += 1;
+        rows.set(key, {
           entityType: change.entityType,
           entityId: change.entityId,
-          clientId: null,
-          incomingUpdatedAt: change.updatedAt,
-          winningUpdatedAt: existing?.updatedAt ?? change.updatedAt,
-          incomingDeleted: change.deleted,
-          winningDeleted: existing?.deleted ?? false,
-          incomingData: change.data ?? {},
-          winningData: existing?.data ?? {},
-          revision: existing?.revision ?? 0,
-          createdAt: new Date().toISOString(),
-          resolvedAt: null,
-          resolution: null,
-        };
-        conflict.incomingUpdatedAt = change.updatedAt;
-        conflict.incomingDeleted = change.deleted;
-        conflict.incomingData = change.data ?? {};
-        conflict.winningUpdatedAt = existing?.updatedAt ?? change.updatedAt;
-        conflict.winningDeleted = existing?.deleted ?? false;
-        conflict.winningData = existing?.data ?? {};
-        conflict.revision = existing?.revision ?? 0;
-        this.conflictsFor(userId).set(conflict.id, conflict);
-        conflicts.push({
-          id: conflict.id,
-          entityType: change.entityType,
-          entityId: change.entityId,
-          winningUpdatedAt: conflict.winningUpdatedAt,
+          deleted: change.deleted,
+          data: change.data,
+          updatedAt: change.updatedAt,
+          revision,
+          lastClientId: clientId,
+          lastClientSequence: change.clientSequence ?? null,
         });
-        continue;
+        accepted += 1;
+        acceptedChanges.push({
+          entityType: change.entityType,
+          entityId: change.entityId,
+          revision,
+        });
+        resolvedChanges.push({
+          entityType: change.entityType,
+          entityId: change.entityId,
+          revision,
+          status: "accepted",
+        });
       }
-      revision += 1;
-      rows.set(key, {
-        entityType: change.entityType,
-        entityId: change.entityId,
-        deleted: change.deleted,
-        data: change.data,
-        updatedAt: change.updatedAt,
+      this.revisions.set(userId, revision);
+      const result = {
         revision,
-        lastClientId: clientId,
-        lastClientSequence: change.clientSequence ?? null,
-      });
-      accepted += 1;
-      acceptedChanges.push({
-        entityType: change.entityType,
-        entityId: change.entityId,
-        revision,
-      });
-      resolvedChanges.push({
-        entityType: change.entityType,
-        entityId: change.entityId,
-        revision,
-        status: "accepted",
-      });
-    }
-    this.revisions.set(userId, revision);
-    const result = {
-      revision,
-      accepted,
-      ignored,
-      rejected,
-      acceptedChanges,
-      resolvedChanges,
-      conflicts,
-    };
-    if (this.loseNextPushResponse) {
-      this.loseNextPushResponse = false;
-      throw new Error("simulated timeout after the server committed");
-    }
-    return result;
+        accepted,
+        ignored,
+        rejected,
+        acceptedChanges,
+        resolvedChanges,
+        conflicts,
+      };
+      if (this.loseNextPushResponse) {
+        this.loseNextPushResponse = false;
+        throw new Error("simulated timeout after the server committed");
+      }
+      return result;
     } finally {
       this.pushInFlight = false;
     }
@@ -392,21 +373,21 @@ class FakeSyncApi {
       await gate;
     }
     try {
-    if (this.failNextPull) {
-      this.failNextPull = false;
-      throw new Error("simulated pull failure");
-    }
-    const revision = this.revisions.get(userId) ?? 0;
-    const rows = [...this.rowsFor(userId).values()]
-      .filter((row) => row.revision > since)
-      .sort((a, b) => a.revision - b.revision);
-    const page = rows.slice(0, limit);
-    return {
-      workspaceRevision: revision,
-      nextRevision: page.length > 0 ? page[page.length - 1]!.revision : since,
-      hasMore: rows.length > limit,
-      changes: page,
-    };
+      if (this.failNextPull) {
+        this.failNextPull = false;
+        throw new Error("simulated pull failure");
+      }
+      const revision = this.revisions.get(userId) ?? 0;
+      const rows = [...this.rowsFor(userId).values()]
+        .filter((row) => row.revision > since)
+        .sort((a, b) => a.revision - b.revision);
+      const page = rows.slice(0, limit);
+      return {
+        workspaceRevision: revision,
+        nextRevision: page.length > 0 ? page[page.length - 1]!.revision : since,
+        hasMore: rows.length > limit,
+        changes: page,
+      };
     } finally {
       this.pullInFlight = false;
     }
@@ -416,21 +397,14 @@ class FakeSyncApi {
     return this.rowsFor(userId).size;
   }
 
-  entity(
-    userId: string,
-    entityType: string,
-    entityId: string,
-  ): RemoteRow | undefined {
+  entity(userId: string, entityType: string, entityId: string): RemoteRow | undefined {
     return this.rowsFor(userId).get(`${entityType}:${entityId}`);
   }
 
   conflictCount(userId: string): number {
-    return [...this.conflictsFor(userId).values()].filter(
-      (row) => !row.resolvedAt,
-    ).length;
+    return [...this.conflictsFor(userId).values()].filter((row) => !row.resolvedAt).length;
   }
 }
-
 
 const remote = new FakeSyncApi();
 
@@ -487,8 +461,7 @@ function clientFor(user: { id: string; name: string; email: string }) {
 /** The routes read the database through a process-global handle. */
 async function activateDatabase(url: string): Promise<void> {
   const previous = getDatabaseBundle().client;
-  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase =
-    undefined;
+  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase = undefined;
   process.env.DATABASE_URL = url;
   try {
     previous.close();
@@ -571,8 +544,7 @@ afterAll(async () => {
   } catch {
     /* already closed */
   }
-  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase =
-    undefined;
+  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase = undefined;
   if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
   else process.env.DATABASE_URL = originalDatabaseUrl;
   for (const db of databases) await db.close();
@@ -664,11 +636,7 @@ describe("cross-device premium sync lifecycle", () => {
     const mirror = await freshDatabase();
 
     await activateDatabase(local.url);
-    const localBoard = await createBoard(
-      { name: "Private local board" },
-      "local-user",
-      getDb(),
-    );
+    const localBoard = await createBoard({ name: "Private local board" }, "local-user", getDb());
     const { columns } = await getBoardDetail(localBoard.id, "local-user", getDb());
     await createTask(
       localBoard.id,
@@ -764,10 +732,7 @@ describe("cross-device premium sync lifecycle", () => {
       expect(remote.entity(user.id, "task", task.id)?.data.column_id).toBe(third!.id);
       expect(remote.conflictCount(user.id)).toBe(0);
 
-      const [localTask] = await getDb()
-        .select()
-        .from(tasks)
-        .where(eq(tasks.id, task.id));
+      const [localTask] = await getDb().select().from(tasks).where(eq(tasks.id, task.id));
       expect(localTask?.columnId).toBe(third!.id);
 
       const state = await fetch(`${origin}/api/sync/state`).then((r) => r.json());
@@ -797,9 +762,7 @@ describe("cross-device premium sync lifecycle", () => {
       release();
       const status = await cycle;
 
-      expect(remote.entity(user.id, "board", board.id)?.data.name).toBe(
-        "Queued edit 2",
-      );
+      expect(remote.entity(user.id, "board", board.id)?.data.name).toBe("Queued edit 2");
       expect(remote.conflictCount(user.id)).toBe(0);
       expect(status).toMatchObject({ phase: "idle", lastConflictCount: 0 });
 
@@ -830,9 +793,7 @@ describe("cross-device premium sync lifecycle", () => {
       await updateBoard(board.id, { name: "Edit after timeout" }, "local-user", getDb());
       const recovered = await engine.syncNow("after-timeout");
 
-      expect(remote.entity(user.id, "board", board.id)?.data.name).toBe(
-        "Edit after timeout",
-      );
+      expect(remote.entity(user.id, "board", board.id)?.data.name).toBe("Edit after timeout");
       expect(remote.conflictCount(user.id)).toBe(0);
       expect(recovered).toMatchObject({ phase: "idle", lastConflictCount: 0 });
     });
@@ -872,10 +833,7 @@ describe("cross-device premium sync lifecycle", () => {
         winningData: expect.objectContaining({ name: "Cloud edit" }),
       });
 
-      const [localBoard] = await getDb()
-        .select()
-        .from(boards)
-        .where(eq(boards.id, board.id));
+      const [localBoard] = await getDb().select().from(boards).where(eq(boards.id, board.id));
       expect(localBoard?.name).toBe("Local edit");
       expect(remote.entity(user.id, "board", board.id)?.data.name).toBe("Cloud edit");
       const state = await fetch(`${origin}/api/sync/state`).then((r) => r.json());
@@ -898,11 +856,7 @@ describe("cross-device premium sync lifecycle", () => {
     await withApi(mirrorA, user.id, async (origin) => {
       const engine = engineFor(client, origin);
       await engine.syncNow("startup");
-      const board = await createBoard(
-        { name: "Task conflict board" },
-        "local-user",
-        getDb(),
-      );
+      const board = await createBoard({ name: "Task conflict board" }, "local-user", getDb());
       boardId = board.id;
       const detail = await getBoardDetail(board.id, "local-user", getDb());
       columnA = detail.columns[1]!.id;
@@ -940,26 +894,19 @@ describe("cross-device premium sync lifecycle", () => {
       const remoteConflict = await remote.getConflict(user.id, conflicts[0]!.id);
       expect(remoteConflict.current).not.toBeNull();
       await remote.resolveConflict(user.id, conflicts[0]!.id, "local");
-      await keepLocalConflict(
-        conflicts[0]!.id,
-        remoteConflict.current!.revision,
-      );
+      await keepLocalConflict(conflicts[0]!.id, remoteConflict.current!.revision);
       await engine.syncNow("resolve-local");
     });
 
     await withApi(mirrorA, user.id, async (origin) => {
       await engineFor(client, origin).syncNow("pull-resolution");
       const detail = await getBoardDetail(boardId, "local-user", getDb());
-      expect(detail.tasks.find((task) => task.id === taskId)?.columnId).toBe(
-        columnB,
-      );
+      expect(detail.tasks.find((task) => task.id === taskId)?.columnId).toBe(columnB);
     });
 
     await withApi(mirrorB, user.id, async () => {
       const detail = await getBoardDetail(boardId, "local-user", getDb());
-      expect(detail.tasks.find((task) => task.id === taskId)?.columnId).toBe(
-        columnB,
-      );
+      expect(detail.tasks.find((task) => task.id === taskId)?.columnId).toBe(columnB);
     });
   });
 
@@ -1052,9 +999,7 @@ describe("cross-device premium sync lifecycle", () => {
     // a scene must not queue a phantom board change.
     await withApi(mirrorB, user.id, async (origin) => {
       await saveWhiteboardScene(boardId, scene("local"), "local-user", getDb());
-      const pending = await getClient().execute(
-        "select entity_type from sync_changes",
-      );
+      const pending = await getClient().execute("select entity_type from sync_changes");
       expect(pending.rows.map((row) => row.entity_type)).toEqual(["whiteboard"]);
 
       await engineFor(client, origin).syncNow("local-change");
@@ -1086,8 +1031,7 @@ describe("cross-device premium sync lifecycle", () => {
         children: [],
       },
     ]);
-    const sourceA =
-      "# Title\n\n**bold** and ![shot](/api/images/image-1)\n\n- one\n- two\n";
+    const sourceA = "# Title\n\n**bold** and ![shot](/api/images/image-1)\n\n- one\n- two\n";
     const noteRow = async (boardId: string) => {
       const result = await getClient().execute({
         sql: "select document, format, markdown from notes where board_id = ?",
@@ -1145,9 +1089,7 @@ describe("cross-device premium sync lifecycle", () => {
         "local-user",
         getDb(),
       );
-      const pending = await getClient().execute(
-        "select entity_type from sync_changes",
-      );
+      const pending = await getClient().execute("select entity_type from sync_changes");
       expect(pending.rows.map((row) => row.entity_type)).toEqual(["note"]);
       await engineFor(client, origin).syncNow("local-change");
     });

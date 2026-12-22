@@ -32,9 +32,7 @@ export function ProjectPage() {
       })
       .catch((caught: unknown) => {
         if (active) {
-          setError(
-            caught instanceof Error ? caught.message : "Could not load the project.",
-          );
+          setError(caught instanceof Error ? caught.message : "Could not load the project.");
         }
       })
       .finally(() => {
@@ -79,9 +77,7 @@ export function ProjectPage() {
           <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
             <FolderKanban className="size-5" />
           </span>
-          <h1 className="font-display mt-4 text-xl font-semibold">
-            Project could not be loaded
-          </h1>
+          <h1 className="font-display mt-4 text-xl font-semibold">Project could not be loaded</h1>
           <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
             {error ?? "This project may have been deleted."}
           </p>
@@ -96,13 +92,7 @@ export function ProjectPage() {
     );
   }
 
-  return (
-    <ProjectView
-      key={`${projectId}:${attempt}`}
-      initialData={data}
-      onChanged={reload}
-    />
-  );
+  return <ProjectView key={`${projectId}:${attempt}`} initialData={data} onChanged={reload} />;
 }
 
 function ProjectSkeleton({ boardCount }: { boardCount: number }) {
@@ -158,10 +148,7 @@ function ProjectSkeleton({ boardCount }: { boardCount: number }) {
 
       <div className="mt-8 grid gap-5 lg:grid-cols-2">
         {Array.from({ length: 2 }).map((_, index) => (
-          <div
-            key={index}
-            className="rounded-xl border border-border/70 bg-card shadow-soft"
-          >
+          <div key={index} className="rounded-xl border border-border/70 bg-card shadow-soft">
             <div className="flex items-center gap-2 border-b border-border/60 px-5 py-4">
               <Skeleton className="size-4 rounded" />
               <div className="flex-1 space-y-1.5">

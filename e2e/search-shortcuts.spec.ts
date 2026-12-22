@@ -11,9 +11,7 @@ import {
 } from "./helpers";
 
 test.describe("command palette and keyboard shortcuts", () => {
-  test("opens shortcuts with ?, ignores typing, and opens from the sidebar", async ({
-    page,
-  }) => {
+  test("opens shortcuts with ?, ignores typing, and opens from the sidebar", async ({ page }) => {
     const errors = collectPageErrors(page);
     await installDesktopBridge(page);
 
@@ -36,15 +34,9 @@ test.describe("command palette and keyboard shortcuts", () => {
 
     await page.keyboard.press("?");
     await expect(shortcutsDialog).toBeVisible();
-    await expect(
-      shortcutsDialog.getByText("Search tasks and spaces"),
-    ).toBeVisible();
-    await expect(
-      shortcutsDialog.getByText("Create a task on the current space"),
-    ).toBeVisible();
-    await expect(
-      shortcutsDialog.getByText("Show this shortcut guide"),
-    ).toBeVisible();
+    await expect(shortcutsDialog.getByText("Search tasks and spaces")).toBeVisible();
+    await expect(shortcutsDialog.getByText("Create a task on the current space")).toBeVisible();
+    await expect(shortcutsDialog.getByText("Show this shortcut guide")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(shortcutsDialog).toHaveCount(0);
 
@@ -57,12 +49,8 @@ test.describe("command palette and keyboard shortcuts", () => {
     await page.keyboard.press("Escape");
     await expect(paletteInput).toHaveCount(0);
 
-    await sidebar
-      .getByRole("button", { name: "Account menu", exact: true })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "Keyboard shortcuts", exact: true })
-      .click();
+    await sidebar.getByRole("button", { name: "Account menu", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Keyboard shortcuts", exact: true }).click();
     await expect(shortcutsDialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(shortcutsDialog).toHaveCount(0);
@@ -70,9 +58,7 @@ test.describe("command palette and keyboard shortcuts", () => {
     expect(errors).toEqual([]);
   });
 
-  test("navigates search results with arrow keys and Enter", async ({
-    page,
-  }) => {
+  test("navigates search results with arrow keys and Enter", async ({ page }) => {
     const errors = collectPageErrors(page);
     const prefix = uniqueName("E2E Palette");
     const boardName = `${prefix} space`;
@@ -100,9 +86,7 @@ test.describe("command palette and keyboard shortcuts", () => {
       await expect(paletteInput).toBeFocused();
       await paletteInput.fill(prefix);
 
-      const taskOption = page
-        .getByRole("option")
-        .filter({ hasText: taskTitle });
+      const taskOption = page.getByRole("option").filter({ hasText: taskTitle });
       const boardOption = page
         .getByRole("option")
         .filter({ hasText: boardName })
@@ -110,18 +94,12 @@ test.describe("command palette and keyboard shortcuts", () => {
       await expect(boardOption).toBeVisible();
       await expect(taskOption).toBeVisible();
       await expect(boardOption).toHaveAttribute("aria-selected", "true");
-      await expect(paletteInput).toHaveAttribute(
-        "aria-activedescendant",
-        "palette-item-0",
-      );
+      await expect(paletteInput).toHaveAttribute("aria-activedescendant", "palette-item-0");
 
       await page.keyboard.press("ArrowUp");
       await expect(taskOption).toHaveAttribute("aria-selected", "true");
       await expect(boardOption).toHaveAttribute("aria-selected", "false");
-      await expect(paletteInput).toHaveAttribute(
-        "aria-activedescendant",
-        "palette-item-1",
-      );
+      await expect(paletteInput).toHaveAttribute("aria-activedescendant", "palette-item-1");
 
       await page.keyboard.press("ArrowDown");
       await expect(boardOption).toHaveAttribute("aria-selected", "true");
@@ -130,9 +108,7 @@ test.describe("command palette and keyboard shortcuts", () => {
 
       await expect(paletteInput).toHaveCount(0);
       await expect(page).toHaveURL(new RegExp(`/boards/${boardId}$`));
-      await expect(
-        page.getByRole("heading", { name: boardName, exact: true }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: boardName, exact: true })).toBeVisible();
 
       await page.keyboard.press("Control+k");
       await expect(paletteInput).toBeVisible();
@@ -146,14 +122,10 @@ test.describe("command palette and keyboard shortcuts", () => {
       await page.keyboard.press("Enter");
 
       await expect(paletteInput).toHaveCount(0);
-      await expect(page).toHaveURL(
-        new RegExp(`/boards/${boardId}\\?task=${task.id}$`),
-      );
+      await expect(page).toHaveURL(new RegExp(`/boards/${boardId}\\?task=${task.id}$`));
       const sheet = page.getByRole("dialog", { name: "Task details" });
       await expect(sheet).toBeVisible();
-      await expect(
-        sheet.getByRole("textbox", { name: "Task title" }),
-      ).toHaveValue(taskTitle);
+      await expect(sheet.getByRole("textbox", { name: "Task title" })).toHaveValue(taskTitle);
 
       expect(errors).toEqual([]);
     } finally {

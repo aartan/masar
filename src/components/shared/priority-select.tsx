@@ -23,11 +23,7 @@ export function PrioritySelect({
   disabled?: boolean;
 }) {
   return (
-    <Select
-      value={value}
-      onValueChange={(next) => onChange(next as Priority)}
-      disabled={disabled}
-    >
+    <Select value={value} onValueChange={(next) => onChange(next as Priority)} disabled={disabled}>
       <SelectTrigger className={cn("h-8 text-[12.5px]", className)}>
         {/* SelectValue mirrors the selected item's content (bars + label), so
             the trigger must not render its own PriorityBars or they double up. */}

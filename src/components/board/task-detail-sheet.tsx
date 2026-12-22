@@ -36,12 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -141,37 +136,32 @@ export function TaskDetailSheet({
     return run;
   }
 
-  const loadTask = React.useCallback(
-    async (id: string) => {
-      const token = ++loadTokenRef.current;
-      detailRef.current = null;
-      setDetail(null);
-      setDeleteOpen(false);
-      setCommentBody("");
-      setSubtaskTitle("");
-      setSubtaskEdit(null);
-      setLoading(true);
-      setLoadError(null);
-      try {
-        const { task: full } = await api<{ task: TaskDetail }>(
-          `/api/tasks/${id}`,
-        );
-        if (token !== loadTokenRef.current) return;
-        detailRef.current = full;
-        setDetail(full);
-        setTitle(full.title);
-        descriptionRef.current = full.description ?? "";
-        descriptionDirtyRef.current = false;
-        descriptionVersionRef.current += 1;
-        setDescription(full.description ?? "");
-      } catch (error) {
-        if (token === loadTokenRef.current) setLoadError(errorMessage(error));
-      } finally {
-        if (token === loadTokenRef.current) setLoading(false);
-      }
-    },
-    [],
-  );
+  const loadTask = React.useCallback(async (id: string) => {
+    const token = ++loadTokenRef.current;
+    detailRef.current = null;
+    setDetail(null);
+    setDeleteOpen(false);
+    setCommentBody("");
+    setSubtaskTitle("");
+    setSubtaskEdit(null);
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const { task: full } = await api<{ task: TaskDetail }>(`/api/tasks/${id}`);
+      if (token !== loadTokenRef.current) return;
+      detailRef.current = full;
+      setDetail(full);
+      setTitle(full.title);
+      descriptionRef.current = full.description ?? "";
+      descriptionDirtyRef.current = false;
+      descriptionVersionRef.current += 1;
+      setDescription(full.description ?? "");
+    } catch (error) {
+      if (token === loadTokenRef.current) setLoadError(errorMessage(error));
+    } finally {
+      if (token === loadTokenRef.current) setLoading(false);
+    }
+  }, []);
 
   React.useEffect(() => {
     if (!open || !taskId) return;
@@ -185,16 +175,14 @@ export function TaskDetailSheet({
     titleRef.current.style.height = `${titleRef.current.scrollHeight}px`;
   }, [title, detail?.id]);
 
-  async function updateTaskNow(
-    input: Record<string, unknown>,
-  ): Promise<TaskDetail | null> {
+  async function updateTaskNow(input: Record<string, unknown>): Promise<TaskDetail | null> {
     const current = detailRef.current;
     if (!current) return null;
     const targetId = current.id;
-    const { task: updated } = await api<{ task: TaskDetail }>(
-      `/api/tasks/${targetId}`,
-      { method: "PATCH", body: JSON.stringify(input) },
-    );
+    const { task: updated } = await api<{ task: TaskDetail }>(`/api/tasks/${targetId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
     if (detailRef.current?.id !== targetId) return null;
     const hasUnsavedDescription = descriptionDirtyRef.current;
     commitDetail(updated);
@@ -268,10 +256,7 @@ export function TaskDetailSheet({
     const current = detailRef.current;
     if (!current || columnId === current.columnId) return;
     const column = columns.find((item) => item.id === columnId);
-    await patchTask(
-      { columnId },
-      column ? `Moved to ${column.name}` : "Task moved",
-    );
+    await patchTask({ columnId }, column ? `Moved to ${column.name}` : "Task moved");
   }
 
   async function toggleLabel(label: BoardLabel) {
@@ -315,13 +300,10 @@ export function TaskDetailSheet({
       await enqueueMutation(async () => {
         const active = detailRef.current;
         if (!active || active.id !== current.id) return;
-        const { subtask } = await api<{ subtask: Subtask }>(
-          `/api/tasks/${active.id}/subtasks`,
-          {
-            method: "POST",
-            body: JSON.stringify({ title }),
-          },
-        );
+        const { subtask } = await api<{ subtask: Subtask }>(`/api/tasks/${active.id}/subtasks`, {
+          method: "POST",
+          body: JSON.stringify({ title }),
+        });
         const latest = detailRef.current;
         if (!latest || latest.id !== current.id) return;
         const nextSubtasks = [...latest.subtasks, subtask];
@@ -329,8 +311,7 @@ export function TaskDetailSheet({
           ...latest,
           subtasks: nextSubtasks,
           subtaskCount: nextSubtasks.length,
-          subtaskDoneCount: nextSubtasks.filter((item) => item.completed)
-            .length,
+          subtaskDoneCount: nextSubtasks.filter((item) => item.completed).length,
         });
         setSubtaskTitle("");
       });
@@ -348,15 +329,10 @@ export function TaskDetailSheet({
   }
 
   function stopEditingSubtask(subtaskId: string) {
-    setSubtaskEdit((current) =>
-      current?.id === subtaskId ? null : current,
-    );
+    setSubtaskEdit((current) => (current?.id === subtaskId ? null : current));
   }
 
-  async function saveSubtaskTitle(
-    subtask: Subtask,
-    editing = subtaskEdit,
-  ) {
+  async function saveSubtaskTitle(subtask: Subtask, editing = subtaskEdit) {
     if (!editing || editing.id !== subtask.id) return;
     const trimmed = editing.title.trim();
     if (!trimmed || trimmed === subtask.title) {
@@ -384,8 +360,7 @@ export function TaskDetailSheet({
           ...latest,
           subtasks: nextSubtasks,
           subtaskCount: nextSubtasks.length,
-          subtaskDoneCount: nextSubtasks.filter((item) => item.completed)
-            .length,
+          subtaskDoneCount: nextSubtasks.filter((item) => item.completed).length,
         });
       });
       stopEditingSubtask(subtask.id);
@@ -400,9 +375,7 @@ export function TaskDetailSheet({
 
   function flushPendingSubtaskEdit() {
     if (!subtaskEdit) return;
-    const subtask = detailRef.current?.subtasks.find(
-      (item) => item.id === subtaskEdit.id,
-    );
+    const subtask = detailRef.current?.subtasks.find((item) => item.id === subtaskEdit.id);
     if (subtask) void saveSubtaskTitle(subtask, subtaskEdit);
   }
 
@@ -423,13 +396,10 @@ export function TaskDetailSheet({
         const active = detailRef.current;
         const target = active?.subtasks.find((item) => item.id === subtask.id);
         if (!active || !target) return;
-        const { subtask: updated } = await api<{ subtask: Subtask }>(
-          `/api/subtasks/${target.id}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({ completed: !target.completed }),
-          },
-        );
+        const { subtask: updated } = await api<{ subtask: Subtask }>(`/api/subtasks/${target.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ completed: !target.completed }),
+        });
         const latest = detailRef.current;
         if (!latest || latest.id !== active.id) return;
         const nextSubtasks = latest.subtasks.map((item) =>
@@ -439,8 +409,7 @@ export function TaskDetailSheet({
           ...latest,
           subtasks: nextSubtasks,
           subtaskCount: nextSubtasks.length,
-          subtaskDoneCount: nextSubtasks.filter((item) => item.completed)
-            .length,
+          subtaskDoneCount: nextSubtasks.filter((item) => item.completed).length,
         });
       });
     } catch (error) {
@@ -459,20 +428,16 @@ export function TaskDetailSheet({
     try {
       await enqueueMutation(async () => {
         const active = detailRef.current;
-        if (!active || !active.subtasks.some((item) => item.id === subtask.id))
-          return;
+        if (!active || !active.subtasks.some((item) => item.id === subtask.id)) return;
         await api(`/api/subtasks/${subtask.id}`, { method: "DELETE" });
         const latest = detailRef.current;
         if (!latest || latest.id !== active.id) return;
-        const nextSubtasks = latest.subtasks.filter(
-          (item) => item.id !== subtask.id,
-        );
+        const nextSubtasks = latest.subtasks.filter((item) => item.id !== subtask.id);
         commitDetail({
           ...latest,
           subtasks: nextSubtasks,
           subtaskCount: nextSubtasks.length,
-          subtaskDoneCount: nextSubtasks.filter((item) => item.completed)
-            .length,
+          subtaskDoneCount: nextSubtasks.filter((item) => item.completed).length,
         });
       });
     } catch (error) {
@@ -494,18 +459,13 @@ export function TaskDetailSheet({
       await enqueueMutation(async () => {
         const active = detailRef.current;
         if (!active || active.id !== current.id) return;
-        const { comment } = await api<{ comment: Comment }>(
-          `/api/tasks/${active.id}/comments`,
-          {
-            method: "POST",
-            body: JSON.stringify({ body }),
-          },
-        );
+        const { comment } = await api<{ comment: Comment }>(`/api/tasks/${active.id}/comments`, {
+          method: "POST",
+          body: JSON.stringify({ body }),
+        });
         const latest = detailRef.current;
         if (!latest || latest.id !== current.id) return;
-        const nextComments = latest.comments.some(
-          (item) => item.id === comment.id,
-        )
+        const nextComments = latest.comments.some((item) => item.id === comment.id)
           ? latest.comments
           : [...latest.comments, comment];
         commitDetail({
@@ -531,14 +491,11 @@ export function TaskDetailSheet({
     try {
       await enqueueMutation(async () => {
         const active = detailRef.current;
-        if (!active || !active.comments.some((item) => item.id === comment.id))
-          return;
+        if (!active || !active.comments.some((item) => item.id === comment.id)) return;
         await api(`/api/comments/${comment.id}`, { method: "DELETE" });
         const latest = detailRef.current;
         if (!latest || latest.id !== active.id) return;
-        const nextComments = latest.comments.filter(
-          (item) => item.id !== comment.id,
-        );
+        const nextComments = latest.comments.filter((item) => item.id !== comment.id);
         commitDetail({
           ...latest,
           comments: nextComments,
@@ -607,8 +564,7 @@ export function TaskDetailSheet({
       : undefined;
   const doneSubtasks = detail?.subtasks.filter((item) => item.completed).length ?? 0;
   const subtaskTotal = detail?.subtasks.length ?? 0;
-  const subtaskPercent =
-    subtaskTotal > 0 ? Math.round((doneSubtasks / subtaskTotal) * 100) : 0;
+  const subtaskPercent = subtaskTotal > 0 ? Math.round((doneSubtasks / subtaskTotal) * 100) : 0;
 
   return (
     <>
@@ -663,10 +619,7 @@ export function TaskDetailSheet({
                       Duplicate task
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => setDeleteOpen(true)}
-                    >
+                    <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
                       <Trash2 />
                       Delete task
                     </DropdownMenuItem>
@@ -700,15 +653,9 @@ export function TaskDetailSheet({
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
               <Circle className="size-7 text-muted-foreground" />
               <p className="text-[13px] font-medium">Task could not be loaded</p>
-              <p className="max-w-xs text-[12px] text-muted-foreground">
-                {loadError}
-              </p>
+              <p className="max-w-xs text-[12px] text-muted-foreground">{loadError}</p>
               <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => taskId && void loadTask(taskId)}
-                >
+                <Button variant="outline" size="sm" onClick={() => taskId && void loadTask(taskId)}>
                   Try again
                 </Button>
                 <Button size="sm" onClick={() => onOpenChange(false)}>
@@ -743,8 +690,7 @@ export function TaskDetailSheet({
                 </div>
                 {readOnly && (
                   <p className="mt-3 rounded-lg border border-border/60 bg-muted/35 px-3 py-2 text-[11.5px] text-muted-foreground">
-                    Archived project — this task is read-only. Restore the
-                    project to make changes.
+                    Archived project — this task is read-only. Restore the project to make changes.
                   </p>
                 )}
                 <p className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-muted-foreground">
@@ -780,9 +726,7 @@ export function TaskDetailSheet({
                     <PrioritySelect
                       value={detail.priority as Priority}
                       disabled={readOnly}
-                      onChange={(priority) =>
-                        void patchTask({ priority })
-                      }
+                      onChange={(priority) => void patchTask({ priority })}
                     />
                   </MetaField>
                   <MetaField label="Effort">
@@ -840,9 +784,7 @@ export function TaskDetailSheet({
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {detail.labelIds.length === 0 && (
-                      <span className="text-[11.5px] text-muted-foreground">
-                        No labels yet.
-                      </span>
+                      <span className="text-[11.5px] text-muted-foreground">No labels yet.</span>
                     )}
                     {detail.labelIds.map((id) => {
                       const label = labels.find((item) => item.id === id);
@@ -912,9 +854,7 @@ export function TaskDetailSheet({
                         <div
                           className={cn(
                             "h-full rounded-full transition-all",
-                            subtaskPercent === 100
-                              ? "bg-success"
-                              : "bg-primary/70",
+                            subtaskPercent === 100 ? "bg-success" : "bg-primary/70",
                           )}
                           style={{ width: `${subtaskPercent}%` }}
                         />
@@ -973,8 +913,7 @@ export function TaskDetailSheet({
                               title={readOnly ? undefined : "Edit subtask"}
                               className={cn(
                                 "min-w-0 flex-1 text-left text-[12.5px] leading-relaxed transition-colors hover:text-foreground disabled:hover:text-inherit",
-                                subtask.completed &&
-                                  "text-muted-foreground line-through",
+                                subtask.completed && "text-muted-foreground line-through",
                               )}
                             >
                               {subtask.title}
@@ -1047,9 +986,7 @@ export function TaskDetailSheet({
                           <AuthorAvatar name={comment.author} className="mt-0.5" />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-[11.5px] font-medium">
-                                {comment.author}
-                              </span>
+                              <span className="text-[11.5px] font-medium">{comment.author}</span>
                               <span className="text-[10px] text-muted-foreground">
                                 {formatRelative(comment.createdAt)}
                               </span>
@@ -1118,8 +1055,8 @@ export function TaskDetailSheet({
         title="Delete this task?"
         description={
           <>
-            <span className="font-medium text-foreground">{detail?.title}</span>{" "}
-            and its subtasks and comments will be permanently removed.
+            <span className="font-medium text-foreground">{detail?.title}</span> and its subtasks
+            and comments will be permanently removed.
           </>
         }
         confirmLabel="Delete task"

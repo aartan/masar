@@ -62,12 +62,7 @@ export interface AccountDeletionResult {
   cleanupWarning: string | null;
 }
 
-export type SyncPhase =
-  | "disconnected"
-  | "idle"
-  | "syncing"
-  | "error"
-  | "subscription_required";
+export type SyncPhase = "disconnected" | "idle" | "syncing" | "error" | "subscription_required";
 
 export interface SyncStatus {
   phase: SyncPhase;

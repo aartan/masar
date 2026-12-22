@@ -10,15 +10,8 @@ import {
   type SceneImageStorage,
   type UploadImageInput,
 } from "@/lib/server/images";
-import {
-  archiveProject,
-  createProject,
-  deleteProject,
-} from "@/lib/server/projects";
-import {
-  getWhiteboardScene,
-  saveWhiteboardScene,
-} from "@/lib/server/whiteboards";
+import { archiveProject, createProject, deleteProject } from "@/lib/server/projects";
+import { getWhiteboardScene, saveWhiteboardScene } from "@/lib/server/whiteboards";
 import { saveNoteDocument } from "@/lib/server/notes";
 import { createTestDatabase, createTestUser, type TestDatabase } from "./helpers/test-db";
 import { PNG_BYTES, PNG_DATA_URL } from "./helpers/image-fixtures";
@@ -86,10 +79,7 @@ function sceneDataUrls(scene: string): Record<string, string> {
     files: Record<string, { dataURL: string }>;
   };
   return Object.fromEntries(
-    Object.entries(parsed.files).map(([fileId, file]) => [
-      fileId,
-      file.dataURL,
-    ]),
+    Object.entries(parsed.files).map(([fileId, file]) => [fileId, file.dataURL]),
   );
 }
 
@@ -143,13 +133,7 @@ describe("whiteboard image externalisation", () => {
     const images = new FakeImageStorage();
     const scene = sceneWithFiles({ "file-a": PNG_DATA_URL, "file-b": PNG_DATA_URL });
 
-    const saved = await saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const saved = await saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
 
     expect(images.uploads).toHaveLength(2);
     expect(images.uploads[0]).toMatchObject({
@@ -168,10 +152,7 @@ describe("whiteboard image externalisation", () => {
       "file-b": "masar://image-2",
     });
 
-    const rows = await test.db
-      .select()
-      .from(imagesTable)
-      .where(eq(imagesTable.boardId, board.id));
+    const rows = await test.db.select().from(imagesTable).where(eq(imagesTable.boardId, board.id));
     expect(rows.map((row) => row.id).sort()).toEqual(["image-1", "image-2"]);
     expect(rows[0]).toMatchObject({
       kind: "whiteboard",
@@ -219,20 +200,8 @@ describe("whiteboard image externalisation", () => {
     const images = new FakeImageStorage();
     const scene = sceneWithFiles({ "file-a": PNG_DATA_URL });
 
-    const first = await saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
-    const second = await saveWhiteboardScene(
-      board.id,
-      first.scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const first = await saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
+    const second = await saveWhiteboardScene(board.id, first.scene, owner.id, test.db, images);
 
     expect(images.uploads).toHaveLength(1);
     expect(images.removed).toEqual([]);
@@ -263,10 +232,7 @@ describe("whiteboard image externalisation", () => {
     expect(sceneDataUrls(saved.scene)).toEqual({
       "file-a": "masar://image-1",
     });
-    const rows = await test.db
-      .select()
-      .from(imagesTable)
-      .where(eq(imagesTable.boardId, board.id));
+    const rows = await test.db.select().from(imagesTable).where(eq(imagesTable.boardId, board.id));
     expect(rows.map((row) => row.id)).toEqual(["image-1"]);
   });
 
@@ -310,13 +276,7 @@ describe("whiteboard image externalisation", () => {
     images.failure = new ApiError("Image storage is not configured.", 503);
     const scene = sceneWithFiles({ "file-a": PNG_DATA_URL, "file-b": PNG_DATA_URL });
 
-    const saved = await saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const saved = await saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
 
     expect(saved.scene).toBe(scene);
     expect(images.removed).toEqual(["image-1"]);
@@ -333,13 +293,7 @@ describe("whiteboard image externalisation", () => {
 
     // Local-first: a remote rejection must never lose the image. The save
     // keeps the embedded scene and can retry externalisation on a later save.
-    const saved = await saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const saved = await saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
     expect(saved.scene).toBe(scene);
     expect(images.removed).toEqual([]);
 
@@ -351,13 +305,7 @@ describe("whiteboard image externalisation", () => {
     const board = await makeWhiteboard();
     const scene = sceneWithFiles({ "file-a": PNG_DATA_URL });
 
-    const saved = await saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      null,
-    );
+    const saved = await saveWhiteboardScene(board.id, scene, owner.id, test.db, null);
     expect(saved.scene).toBe(scene);
   });
 });
@@ -376,20 +324,14 @@ describe("whiteboard image cleanup", () => {
 
     // Simulate a board synced from another device: the scene has references
     // but this device has no metadata row for one of them.
-    await test.db
-      .delete(imagesTable)
-      .where(eq(imagesTable.id, "image-1"));
+    await test.db.delete(imagesTable).where(eq(imagesTable.id, "image-1"));
 
     await deleteBoard(board.id, owner.id, test.db, images);
     expect(images.removed.sort()).toEqual(["image-1", "image-2"]);
   });
 
   it("deletes every image when a project is permanently deleted", async () => {
-    const project = await createProject(
-      { name: "Image project" },
-      owner.id,
-      test.db,
-    );
+    const project = await createProject({ name: "Image project" }, owner.id, test.db);
     const first = await makeWhiteboard(project.id);
     const second = await makeWhiteboard(project.id);
     const images = new FakeImageStorage();
@@ -410,13 +352,7 @@ describe("whiteboard image cleanup", () => {
     );
     await archiveProject(project.id, owner.id, test.db);
 
-    await deleteProject(
-      project.id,
-      owner.id,
-      project.name,
-      test.db,
-      images,
-    );
+    await deleteProject(project.id, owner.id, project.name, test.db, images);
     expect(images.removed.sort()).toEqual(["image-1", "image-2"]);
   });
 });
@@ -447,29 +383,15 @@ describe("note image cleanup", () => {
       test.db,
       images,
     );
-    await saveNoteDocument(
-      board.id,
-      noteDocumentWithImages("image-1"),
-      owner.id,
-      test.db,
-      images,
-    );
+    await saveNoteDocument(board.id, noteDocumentWithImages("image-1"), owner.id, test.db, images);
 
     expect(images.removed).toEqual(["image-2"]);
     expect(images.uploads).toEqual([]);
   });
 
   it("keeps an image while another note still references it", async () => {
-    const first = await createBoard(
-      { name: "Copied image A", type: "note" },
-      owner.id,
-      test.db,
-    );
-    const second = await createBoard(
-      { name: "Copied image B", type: "note" },
-      owner.id,
-      test.db,
-    );
+    const first = await createBoard({ name: "Copied image A", type: "note" }, owner.id, test.db);
+    const second = await createBoard({ name: "Copied image B", type: "note" }, owner.id, test.db);
     const images = new FakeImageStorage();
 
     await saveNoteDocument(
@@ -494,16 +416,8 @@ describe("note image cleanup", () => {
   });
 
   it("keeps a project image still referenced by a board outside it", async () => {
-    const project = await createProject(
-      { name: "Shared project images" },
-      owner.id,
-      test.db,
-    );
-    const otherProject = await createProject(
-      { name: "Surviving project" },
-      owner.id,
-      test.db,
-    );
+    const project = await createProject({ name: "Shared project images" }, owner.id, test.db);
+    const otherProject = await createProject({ name: "Surviving project" }, owner.id, test.db);
     const inside = await createBoard(
       { name: "Inside project", type: "note", projectId: project.id },
       owner.id,
@@ -535,13 +449,7 @@ describe("note image cleanup", () => {
       images,
     );
     await archiveProject(project.id, owner.id, test.db);
-    await deleteProject(
-      project.id,
-      owner.id,
-      project.name,
-      test.db,
-      images,
-    );
+    await deleteProject(project.id, owner.id, project.name, test.db, images);
     expect(images.removed).toEqual([]);
 
     await deleteBoard(outside.id, owner.id, test.db, images);
@@ -549,16 +457,8 @@ describe("note image cleanup", () => {
   });
 
   it("keeps a shared image when deleting one of its boards", async () => {
-    const first = await createBoard(
-      { name: "Shared delete A", type: "note" },
-      owner.id,
-      test.db,
-    );
-    const second = await createBoard(
-      { name: "Shared delete B", type: "note" },
-      owner.id,
-      test.db,
-    );
+    const first = await createBoard({ name: "Shared delete A", type: "note" }, owner.id, test.db);
+    const second = await createBoard({ name: "Shared delete B", type: "note" }, owner.id, test.db);
     const images = new FakeImageStorage();
 
     await saveNoteDocument(
@@ -584,11 +484,7 @@ describe("note image cleanup", () => {
   });
 
   it("deletes a note board's images using document references", async () => {
-    const board = await createBoard(
-      { name: "Image note", type: "note" },
-      owner.id,
-      test.db,
-    );
+    const board = await createBoard({ name: "Image note", type: "note" }, owner.id, test.db);
     const images = new FakeImageStorage();
     await saveNoteDocument(
       board.id,
@@ -602,41 +498,22 @@ describe("note image cleanup", () => {
   });
 
   it("deletes note images when a project is permanently deleted", async () => {
-    const project = await createProject(
-      { name: "Note image project" },
-      owner.id,
-      test.db,
-    );
+    const project = await createProject({ name: "Note image project" }, owner.id, test.db);
     const board = await createBoard(
       { name: "Image note", type: "note", projectId: project.id },
       owner.id,
       test.db,
     );
     const images = new FakeImageStorage();
-    await saveNoteDocument(
-      board.id,
-      noteDocumentWithImages("image-1"),
-      owner.id,
-      test.db,
-    );
+    await saveNoteDocument(board.id, noteDocumentWithImages("image-1"), owner.id, test.db);
     await archiveProject(project.id, owner.id, test.db);
 
-    await deleteProject(
-      project.id,
-      owner.id,
-      project.name,
-      test.db,
-      images,
-    );
+    await deleteProject(project.id, owner.id, project.name, test.db, images);
     expect(images.removed).toEqual(["image-1"]);
   });
 
   it("rejects non-image data URLs in a note document", async () => {
-    const board = await createBoard(
-      { name: "Unsafe note", type: "note" },
-      owner.id,
-      test.db,
-    );
+    const board = await createBoard({ name: "Unsafe note", type: "note" }, owner.id, test.db);
 
     await expect(
       saveNoteDocument(
@@ -726,9 +603,7 @@ describe("premium image client", () => {
     const content = await client.download("image-1", "thumb");
     expect([...content.bytes]).toEqual([1, 2, 3]);
     expect(content.contentType).toBe("image/webp");
-    expect(calls[1]?.url).toBe(
-      "https://sync.example.test/v1/images/image-1?variant=thumb",
-    );
+    expect(calls[1]?.url).toBe("https://sync.example.test/v1/images/image-1?variant=thumb");
   });
 
   it("tolerates deleting a missing image", async () => {
@@ -736,10 +611,7 @@ describe("premium image client", () => {
       apiUrl: "https://sync.example.test",
       token: "token-1",
       fetchImpl: (async () =>
-        Response.json(
-          { error: "Image not found." },
-          { status: 404 },
-        )) as typeof fetch,
+        Response.json({ error: "Image not found." }, { status: 404 })) as typeof fetch,
     });
 
     await expect(client.remove("missing")).resolves.toBeUndefined();

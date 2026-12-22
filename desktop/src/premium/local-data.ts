@@ -18,10 +18,7 @@ export function syncMirrorFileName(remoteUserId: string): string {
  * must ensure no local API process still has the database open. Missing files
  * are ignored so account deletion is safe to retry.
  */
-export function removeSyncMirrorFiles(
-  directory: string,
-  remoteUserId: string,
-): string[] {
+export function removeSyncMirrorFiles(directory: string, remoteUserId: string): string[] {
   const base = path.join(directory, syncMirrorFileName(remoteUserId));
   const removed: string[] = [];
   for (const suffix of ["", "-wal", "-shm", "-journal"]) {

@@ -16,10 +16,7 @@ export function forgetPendingScene(boardId: string): void {
   pendingScenes.delete(boardId);
 }
 
-export function takePendingScene(
-  boardId: string,
-  persistedScene: string,
-): string | null {
+export function takePendingScene(boardId: string, persistedScene: string): string | null {
   const pending = pendingScenes.get(boardId);
   if (pending === undefined) return null;
   if (pending === persistedScene || sameSceneContent(pending, persistedScene)) {

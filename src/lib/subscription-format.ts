@@ -1,16 +1,12 @@
 import type { EntitlementView } from "@/lib/premium-types";
 
-function parseBillingDate(
-  value: string | Date | null | undefined,
-): Date | null {
+function parseBillingDate(value: string | Date | null | undefined): Date | null {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export function formatBillingDate(
-  value: string | Date | null | undefined,
-): string | null {
+export function formatBillingDate(value: string | Date | null | undefined): string | null {
   const date = parseBillingDate(value);
   if (!date) return null;
   return new Intl.DateTimeFormat("en-US", {
@@ -25,9 +21,7 @@ export function formatBillingDate(
  * Stripe keeps trial timestamps after a trial converts, so `trialEnd` is
  * only authoritative while trialing.
  */
-export function entitlementEndDate(
-  entitlement: EntitlementView,
-): Date | null {
+export function entitlementEndDate(entitlement: EntitlementView): Date | null {
   const periodEnd = parseBillingDate(entitlement.currentPeriodEnd);
   if (entitlement.reason === "trialing") {
     return parseBillingDate(entitlement.trialEnd) ?? periodEnd;
@@ -71,9 +65,7 @@ export function formatBillingAmount(
   }
 }
 
-export function billingIntervalLabel(
-  interval: string | null | undefined,
-): string | null {
+export function billingIntervalLabel(interval: string | null | undefined): string | null {
   if (!interval) return null;
   return interval === "year" ? "year" : interval === "month" ? "month" : interval;
 }
@@ -110,9 +102,10 @@ export function statusTone(
   return "success";
 }
 
-export function entitlementSummary(
-  entitlement: EntitlementView,
-): { title: string; description: string } {
+export function entitlementSummary(entitlement: EntitlementView): {
+  title: string;
+  description: string;
+} {
   const end = formatBillingDate(entitlementEndDate(entitlement));
 
   switch (entitlement.reason) {
@@ -147,17 +140,13 @@ export function entitlementSummary(
       };
     case "expired":
       return {
-        title: end
-          ? `Your subscription ended on ${end}.`
-          : "Your subscription has ended.",
+        title: end ? `Your subscription ended on ${end}.` : "Your subscription has ended.",
         description:
           "Your data is safe and will return when you resubscribe. You can still manage billing or sign out.",
       };
     case "canceled":
       return {
-        title: end
-          ? `Your subscription ended on ${end}.`
-          : "Your subscription is canceled.",
+        title: end ? `Your subscription ended on ${end}.` : "Your subscription is canceled.",
         description:
           "Your data is safe and will return when you resubscribe. You can still manage billing or sign out.",
       };

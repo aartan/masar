@@ -6,11 +6,7 @@ import { getDb, type AppDatabase } from "@/db";
 import { boards, folders } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { FolderSummary } from "@/lib/types";
-import type {
-  FolderCreateInput,
-  FolderUpdateInput,
-  MoveFolderInput,
-} from "@/lib/validation";
+import type { FolderCreateInput, FolderUpdateInput, MoveFolderInput } from "@/lib/validation";
 import {
   assertProjectWritable,
   fetchFolderSummaries,
@@ -26,11 +22,7 @@ export async function listFolders(
   return fetchFolderSummaries(database, ownerId);
 }
 
-async function folderWithWritableProject(
-  database: AppDatabase,
-  folderId: string,
-  ownerId: string,
-) {
+async function folderWithWritableProject(database: AppDatabase, folderId: string, ownerId: string) {
   const folder = await requireFolder(database, folderId, ownerId);
   const project = await requireProject(database, folder.projectId, ownerId);
   assertProjectWritable(project);
@@ -71,10 +63,7 @@ async function assertValidFolderParent(
   let cursor: typeof parent | null = parent;
   while (cursor) {
     if (cursor.id === folderId) {
-      throw new ApiError(
-        "A folder cannot be moved inside one of its own subfolders.",
-        400,
-      );
+      throw new ApiError("A folder cannot be moved inside one of its own subfolders.", 400);
     }
     if (!cursor.parentId) break;
     if (seen.has(cursor.id)) break;
@@ -127,11 +116,7 @@ export async function updateFolder(
   ownerId: string,
   database: AppDatabase = getDb(),
 ): Promise<FolderSummary> {
-  const { folder } = await folderWithWritableProject(
-    database,
-    folderId,
-    ownerId,
-  );
+  const { folder } = await folderWithWritableProject(database, folderId, ownerId);
   await database
     .update(folders)
     .set({
@@ -153,19 +138,9 @@ export async function moveFolder(
   ownerId: string,
   database: AppDatabase = getDb(),
 ): Promise<FolderSummary[]> {
-  const { folder } = await folderWithWritableProject(
-    database,
-    folderId,
-    ownerId,
-  );
+  const { folder } = await folderWithWritableProject(database, folderId, ownerId);
   const parentId = input.parentId ?? null;
-  await assertValidFolderParent(
-    database,
-    folder.id,
-    parentId,
-    folder.projectId,
-    ownerId,
-  );
+  await assertValidFolderParent(database, folder.id, parentId, folder.projectId, ownerId);
 
   const now = new Date();
   await database.transaction(async (tx) => {
@@ -177,9 +152,7 @@ export async function moveFolder(
         .where(
           and(
             eq(folders.projectId, folder.projectId),
-            sourceParentId
-              ? eq(folders.parentId, sourceParentId)
-              : isNull(folders.parentId),
+            sourceParentId ? eq(folders.parentId, sourceParentId) : isNull(folders.parentId),
           ),
         )
         .orderBy(asc(folders.position), asc(folders.createdAt))
@@ -197,9 +170,7 @@ export async function moveFolder(
               .where(
                 and(
                   eq(folders.projectId, folder.projectId),
-                  parentId
-                    ? eq(folders.parentId, parentId)
-                    : isNull(folders.parentId),
+                  parentId ? eq(folders.parentId, parentId) : isNull(folders.parentId),
                 ),
               )
               .orderBy(asc(folders.position), asc(folders.createdAt))
@@ -327,11 +298,7 @@ export async function deleteFolder(
   ownerId: string,
   database: AppDatabase = getDb(),
 ): Promise<void> {
-  const { folder } = await folderWithWritableProject(
-    database,
-    folderId,
-    ownerId,
-  );
+  const { folder } = await folderWithWritableProject(database, folderId, ownerId);
   const parentId = folder.parentId;
   const now = new Date();
 
@@ -340,36 +307,20 @@ export async function deleteFolder(
       tx
         .select({ id: folders.id })
         .from(folders)
-        .where(
-          and(
-            eq(folders.projectId, folder.projectId),
-            eq(folders.parentId, folder.id),
-          ),
-        )
+        .where(and(eq(folders.projectId, folder.projectId), eq(folders.parentId, folder.id)))
         .orderBy(asc(folders.position), asc(folders.createdAt)),
       tx
         .select({ id: boards.id })
         .from(boards)
-        .where(
-          and(
-            eq(boards.projectId, folder.projectId),
-            eq(boards.folderId, folder.id),
-          ),
-        )
+        .where(and(eq(boards.projectId, folder.projectId), eq(boards.folderId, folder.id)))
         .orderBy(asc(boards.position), asc(boards.createdAt)),
     ]);
 
     // Remove the folder first so promotion starts at the end of the destination
     // container's remaining siblings, not after the doomed folder's own slot.
-    await tx
-      .delete(folders)
-      .where(and(eq(folders.id, folder.id), eq(folders.ownerId, ownerId)));
+    await tx.delete(folders).where(and(eq(folders.id, folder.id), eq(folders.ownerId, ownerId)));
 
-    let folderPosition = await nextPositionInTransaction(
-      tx,
-      folder.projectId,
-      parentId,
-    );
+    let folderPosition = await nextPositionInTransaction(tx, folder.projectId, parentId);
     for (const child of childFolders) {
       await tx
         .update(folders)
@@ -378,11 +329,7 @@ export async function deleteFolder(
       folderPosition += 1;
     }
 
-    let boardPosition = await nextBoardPositionInTransaction(
-      tx,
-      folder.projectId,
-      parentId,
-    );
+    let boardPosition = await nextBoardPositionInTransaction(tx, folder.projectId, parentId);
     for (const child of childBoards) {
       await tx
         .update(boards)

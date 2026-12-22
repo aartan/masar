@@ -14,11 +14,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import {
-  addDays,
-  addMonths,
-  addWeeks,
-} from "date-fns";
+import { addDays, addMonths, addWeeks } from "date-fns";
 import {
   CalendarDays,
   ChevronLeft,
@@ -31,9 +27,7 @@ import { toast } from "sonner";
 
 import { CalendarDayView } from "@/components/calendar/calendar-day-view";
 import { CalendarMonthView } from "@/components/calendar/calendar-month-view";
-import {
-  CalendarTaskDragOverlay,
-} from "@/components/calendar/calendar-task-chip";
+import { CalendarTaskDragOverlay } from "@/components/calendar/calendar-task-chip";
 import { CalendarWeekView } from "@/components/calendar/calendar-week-view";
 import { UnscheduledPanel } from "@/components/calendar/unscheduled-panel";
 import { TaskDetailSheet } from "@/components/board/task-detail-sheet";
@@ -74,12 +68,9 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
   const [labels, setLabels] = React.useState<Label[]>(initialData.labels);
   const [cursor, setCursor] = React.useState<Date>(() => new Date());
   const [view, setView] = React.useState<CalendarViewMode>(readStoredView);
-  const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(
-    null,
-  );
+  const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(null);
   const [activeTaskId, setActiveTaskId] = React.useState<string | null>(null);
-  const [desktopPanelCollapsed, setDesktopPanelCollapsed] =
-    React.useState(false);
+  const [desktopPanelCollapsed, setDesktopPanelCollapsed] = React.useState(false);
   const [mobilePanelOpen, setMobilePanelOpen] = React.useState(false);
   const dueDateVersionRef = React.useRef(new Map<string, number>());
   const lastAppliedInitialDataRef = React.useRef<CalendarData | null>(null);
@@ -93,9 +84,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
     setTasks(initialData.tasks);
     setLabels(initialData.labels);
     setSelectedTaskId((current) =>
-      current && !initialData.tasks.some((task) => task.id === current)
-        ? null
-        : current,
+      current && !initialData.tasks.some((task) => task.id === current) ? null : current,
     );
   }, [initialData, activeTaskId]);
 
@@ -124,13 +113,11 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
   );
 
   const scheduledTasks = React.useMemo(
-    () =>
-      sortCalendarTasks(calendarTasks.filter((task) => Boolean(task.dueDate))),
+    () => sortCalendarTasks(calendarTasks.filter((task) => Boolean(task.dueDate))),
     [calendarTasks],
   );
   const unscheduledTasks = React.useMemo(
-    () =>
-      sortCalendarTasks(calendarTasks.filter((task) => !task.dueDate)),
+    () => sortCalendarTasks(calendarTasks.filter((task) => !task.dueDate)),
     [calendarTasks],
   );
   const tasksByDate = React.useMemo(() => {
@@ -141,20 +128,14 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
     return grouped;
   }, [scheduledTasks]);
 
-  const selectedTask =
-    tasks.find((task) => task.id === selectedTaskId) ?? null;
-  const activeTask =
-    calendarTasks.find((task) => task.id === activeTaskId) ?? null;
+  const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? null;
+  const activeTask = calendarTasks.find((task) => task.id === activeTaskId) ?? null;
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-  );
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const collisionDetection = React.useCallback<CollisionDetection>((args) => {
     const pointerCollisions = pointerWithin(args);
-    return pointerCollisions.length > 0
-      ? pointerCollisions
-      : closestCenter(args);
+    return pointerCollisions.length > 0 ? pointerCollisions : closestCenter(args);
   }, []);
 
   function changeView(next: CalendarViewMode) {
@@ -190,28 +171,20 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
     const previousDueDate = current.dueDate;
     const version = (dueDateVersionRef.current.get(taskId) ?? 0) + 1;
     dueDateVersionRef.current.set(taskId, version);
-    const isLatest = () =>
-      dueDateVersionRef.current.get(taskId) === version;
+    const isLatest = () => dueDateVersionRef.current.get(taskId) === version;
 
     setTasks((currentTasks) =>
-      currentTasks.map((task) =>
-        task.id === taskId ? { ...task, dueDate } : task,
-      ),
+      currentTasks.map((task) => (task.id === taskId ? { ...task, dueDate } : task)),
     );
 
     try {
-      const { task: updated } = await api<{ task: TaskDetail }>(
-        `/api/tasks/${taskId}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({ dueDate }),
-        },
-      );
+      const { task: updated } = await api<{ task: TaskDetail }>(`/api/tasks/${taskId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ dueDate }),
+      });
       if (!isLatest()) return;
       setTasks((currentTasks) =>
-        currentTasks.map((task) =>
-          task.id === taskId ? { ...task, ...updated } : task,
-        ),
+        currentTasks.map((task) => (task.id === taskId ? { ...task, ...updated } : task)),
       );
 
       if (!dueDate) {
@@ -220,20 +193,15 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
         });
       } else {
         const formatted = formatDueDate(dueDate);
-        toast.success(
-          previousDueDate ? "Due date updated" : "Task scheduled",
-          {
-            description: `${current.title}${formatted ? ` · ${formatted}` : ""}`,
-          },
-        );
+        toast.success(previousDueDate ? "Due date updated" : "Task scheduled", {
+          description: `${current.title}${formatted ? ` · ${formatted}` : ""}`,
+        });
       }
     } catch (error) {
       if (isLatest()) {
         setTasks((currentTasks) =>
           currentTasks.map((task) =>
-            task.id === taskId
-              ? { ...task, dueDate: previousDueDate }
-              : task,
+            task.id === taskId ? { ...task, dueDate: previousDueDate } : task,
           ),
         );
       }
@@ -246,9 +214,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
   function handleTaskUpdated(updated: Task) {
     const previous = tasks.find((task) => task.id === updated.id);
     setTasks((currentTasks) =>
-      currentTasks.map((task) =>
-        task.id === updated.id ? { ...task, ...updated } : task,
-      ),
+      currentTasks.map((task) => (task.id === updated.id ? { ...task, ...updated } : task)),
     );
     if (previous && previous.columnId !== updated.columnId) {
       void refreshBoards();
@@ -256,27 +222,21 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
   }
 
   function handleTaskDeleted(taskId: string) {
-    setTasks((currentTasks) =>
-      currentTasks.filter((task) => task.id !== taskId),
-    );
+    setTasks((currentTasks) => currentTasks.filter((task) => task.id !== taskId));
     setSelectedTaskId(null);
     void refreshBoards();
   }
 
   function handleTaskDuplicated(task: Task) {
     setTasks((currentTasks) =>
-      currentTasks.some((item) => item.id === task.id)
-        ? currentTasks
-        : [...currentTasks, task],
+      currentTasks.some((item) => item.id === task.id) ? currentTasks : [...currentTasks, task],
     );
     void refreshBoards();
   }
 
   function handleLabelCreated(label: Label) {
     setLabels((current) =>
-      current.some((item) => item.id === label.id)
-        ? current
-        : [...current, label],
+      current.some((item) => item.id === label.id) ? current : [...current, label],
     );
   }
 
@@ -292,9 +252,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    const activeData = event.active.data.current as
-      | CalendarDragData
-      | undefined;
+    const activeData = event.active.data.current as CalendarDragData | undefined;
     const overData = event.over?.data.current as CalendarDragData | undefined;
     setActiveTaskId(null);
 
@@ -312,17 +270,14 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
 
   const periodLabel = formatCalendarPeriod(view, cursor);
   const selectedBoardColumns = selectedTask
-    ? initialData.columns.filter(
-        (column) => column.boardId === selectedTask.boardId,
-      )
+    ? initialData.columns.filter((column) => column.boardId === selectedTask.boardId)
     : [];
   const selectedBoardLabels = selectedTask
     ? labels.filter((label) => label.boardId === selectedTask.boardId)
     : [];
   const selectedTaskReadOnly = selectedTask
-    ? (projects.find(
-        (project) => project.id === boardMap.get(selectedTask.boardId)?.projectId,
-      )?.archived ?? false)
+    ? (projects.find((project) => project.id === boardMap.get(selectedTask.boardId)?.projectId)
+        ?.archived ?? false)
     : false;
 
   return (
@@ -346,8 +301,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
                 Calendar
               </h1>
               <p className="mt-1 text-[11.5px] text-muted-foreground">
-                {scheduledTasks.length} scheduled · {unscheduledTasks.length}{" "}
-                unscheduled
+                {scheduledTasks.length} scheduled · {unscheduledTasks.length} unscheduled
               </p>
             </div>
 
@@ -401,12 +355,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
               >
                 <ChevronRight className="size-3.5" />
               </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={goToToday}
-                className="ml-1 text-[11px]"
-              >
+              <Button variant="ghost" size="xs" onClick={goToToday} className="ml-1 text-[11px]">
                 Today
               </Button>
             </div>
@@ -484,10 +433,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
                 <span className="text-[10px] font-semibold tracking-[0.16em] uppercase [writing-mode:vertical-rl]">
                   Unscheduled
                 </span>
-                <Badge
-                  variant="muted"
-                  className="px-1.5 text-[10px] tabular-nums"
-                >
+                <Badge variant="muted" className="px-1.5 text-[10px] tabular-nums">
                   {unscheduledTasks.length}
                 </Badge>
               </button>
@@ -557,13 +503,7 @@ function ViewModeButton({
   );
 }
 
-function LegendDot({
-  className,
-  label,
-}: {
-  className: string;
-  label: string;
-}) {
+function LegendDot({ className, label }: { className: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1">
       <span className={cn("size-1.5 rounded-full", className)} />

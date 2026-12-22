@@ -58,10 +58,7 @@ export class WhiteboardSaveLoop {
   }
 
   isContentSaved(serialized: string): boolean {
-    return (
-      serialized === this.lastSaved ||
-      sameSceneContent(serialized, this.lastSaved)
-    );
+    return serialized === this.lastSaved || sameSceneContent(serialized, this.lastSaved);
   }
 
   /**
@@ -103,8 +100,7 @@ export class WhiteboardSaveLoop {
         }
         if (
           !this.forceNext &&
-          (serialized === this.lastSaved ||
-            sameSceneContent(serialized, this.lastSaved))
+          (serialized === this.lastSaved || sameSceneContent(serialized, this.lastSaved))
         ) {
           // Only image references differ; re-saving would loop forever.
           this.pending = null;

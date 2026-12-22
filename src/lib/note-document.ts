@@ -24,22 +24,18 @@ export function parseNoteDocument(raw: string): NoteBlockRecord[] | null {
   }
   if (!Array.isArray(parsed)) return null;
   return parsed.filter(
-    (block): block is NoteBlockRecord =>
-      Boolean(block) && typeof block === "object",
+    (block): block is NoteBlockRecord => Boolean(block) && typeof block === "object",
   );
 }
 
 /** Callers must not let an editor overwrite a malformed document with an empty note. */
-export function isWellFormedNoteDocument(
-  raw: string | null | undefined,
-): boolean {
+export function isWellFormedNoteDocument(raw: string | null | undefined): boolean {
   if (!raw) return true;
   if (raw.trim() === "") return true;
   return parseNoteDocument(raw) !== null;
 }
 
-const NOTE_IMAGE_CACHE_URL_PATTERN =
-  /^\/api\/boards\/[^/]+\/images\/([^/]+)\/cache$/;
+const NOTE_IMAGE_CACHE_URL_PATTERN = /^\/api\/boards\/[^/]+\/images\/([^/]+)\/cache$/;
 
 export function noteImageUrlId(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -61,9 +57,10 @@ interface NoteBlockTraversal {
 }
 
 function walkBlock(block: NoteBlockRecord, state: NoteBlockTraversal): void {
-  const url = block.props && typeof block.props === "object"
-    ? (block.props as Record<string, unknown>).url
-    : undefined;
+  const url =
+    block.props && typeof block.props === "object"
+      ? (block.props as Record<string, unknown>).url
+      : undefined;
   if (block.type === "image" && typeof url === "string") {
     state.liveUrls.add(url);
     const id = noteImageUrlId(url);
@@ -80,9 +77,7 @@ function walkBlock(block: NoteBlockRecord, state: NoteBlockTraversal): void {
 }
 
 /** Doubles as the live-file-id set for cache pruning (the cache is keyed by image id). */
-export function collectNoteImageIds(
-  raw: string | null | undefined,
-): string[] {
+export function collectNoteImageIds(raw: string | null | undefined): string[] {
   if (!raw) return [];
   const blocks = parseNoteDocument(raw);
   if (!blocks) return [];
@@ -92,9 +87,7 @@ export function collectNoteImageIds(
 }
 
 /** Cache pruning and R2 cleanup must consult this alongside {@link collectNoteImageIds}. */
-export function collectNoteMarkdownImageIds(
-  markdown: string | null | undefined,
-): string[] {
+export function collectNoteMarkdownImageIds(markdown: string | null | undefined): string[] {
   if (!markdown) return [];
   const ids = new Set<string>();
   const imagePattern = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
@@ -146,11 +139,7 @@ export function rewriteNoteImageUrls(
         : nested;
     const content = rewriteNested(block.content);
     const children = rewriteNested(block.children);
-    if (
-      nextProps === props &&
-      content === block.content &&
-      children === block.children
-    ) {
+    if (nextProps === props && content === block.content && children === block.children) {
       return block;
     }
     return {
@@ -177,15 +166,9 @@ export function noteImageUrl(imageId: string): string {
 }
 
 /** Ignores whether images are served from the local cache or the canonical URL. */
-export function noteDocumentsEquivalent(
-  a: string,
-  b: string,
-  boardId: string,
-): boolean {
+export function noteDocumentsEquivalent(a: string, b: string, boardId: string): boolean {
   if (a === b) return true;
-  return (
-    canonicalizeNoteDocument(a, boardId) === canonicalizeNoteDocument(b, boardId)
-  );
+  return canonicalizeNoteDocument(a, boardId) === canonicalizeNoteDocument(b, boardId);
 }
 
 export interface NoteHeading {
@@ -206,9 +189,7 @@ function inlineText(node: unknown): string {
 }
 
 /** Top-level headings only. */
-export function collectNoteHeadings(
-  raw: string | null | undefined,
-): NoteHeading[] {
+export function collectNoteHeadings(raw: string | null | undefined): NoteHeading[] {
   if (!raw) return [];
   const blocks = parseNoteDocument(raw);
   if (!blocks) return [];
@@ -221,13 +202,9 @@ export function collectNoteHeadings(
         ? (block.props as Record<string, unknown>)
         : null;
     const level =
-      typeof props?.level === "number" && props.level >= 1 && props.level <= 6
-        ? props.level
-        : 1;
+      typeof props?.level === "number" && props.level >= 1 && props.level <= 6 ? props.level : 1;
     const id =
-      typeof block.id === "string" && block.id.length > 0
-        ? block.id
-        : `heading-${headings.length}`;
+      typeof block.id === "string" && block.id.length > 0 ? block.id : `heading-${headings.length}`;
     const text = Array.isArray(block.content)
       ? block.content.map((child) => inlineText(child)).join("")
       : "";

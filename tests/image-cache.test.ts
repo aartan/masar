@@ -12,10 +12,7 @@ import {
   setCachedRemoteId,
 } from "@/lib/server/image-cache";
 import { createBoard, deleteBoard } from "@/lib/server/boards";
-import {
-  getWhiteboardScene,
-  saveWhiteboardScene,
-} from "@/lib/server/whiteboards";
+import { getWhiteboardScene, saveWhiteboardScene } from "@/lib/server/whiteboards";
 import type { RemoteImage, UploadImageInput } from "@/lib/server/images";
 import { createTestDatabase, createTestUser, type TestDatabase } from "./helpers/test-db";
 import { PNG_BYTES, PNG_DATA_URL } from "./helpers/image-fixtures";
@@ -112,10 +109,7 @@ class DeferredImageStorage {
   }
 }
 
-async function waitFor(
-  predicate: () => Promise<boolean>,
-  timeoutMs = 3_000,
-): Promise<void> {
+async function waitFor(predicate: () => Promise<boolean>, timeoutMs = 3_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (await predicate()) return;
@@ -175,13 +169,7 @@ describe("whiteboard image cache", () => {
     const images = new DeferredImageStorage();
     const scene = sceneWithFiles({ "file-a": PNG_DATA_URL });
 
-    const savePromise = saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const savePromise = saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
 
     // The scene is durable (embedded) before the upload resolves, and the
     // bytes are already in the local cache.
@@ -199,9 +187,7 @@ describe("whiteboard image cache", () => {
     const saved = await savePromise;
 
     expect(sceneDataUrls(saved.scene)).toEqual({ "file-a": "masar://image-1" });
-    expect(await getCachedRemoteId(board.id, "file-a", test.db)).toBe(
-      "image-1",
-    );
+    expect(await getCachedRemoteId(board.id, "file-a", test.db)).toBe("image-1");
   });
 
   it("remaps an embedded file to its stored reference instead of re-uploading", async () => {
@@ -209,13 +195,7 @@ describe("whiteboard image cache", () => {
     const images = new DeferredImageStorage();
     const scene = sceneWithFiles({ "file-a": PNG_DATA_URL });
 
-    const firstPromise = saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const firstPromise = saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
     images.resolveAll();
     const first = await firstPromise;
     expect(sceneDataUrls(first.scene)).toEqual({ "file-a": "masar://image-1" });
@@ -223,13 +203,7 @@ describe("whiteboard image cache", () => {
     // A stale renderer (or a returning view that loaded the embedded scene
     // before externalisation finished) re-sends the embedded bytes. The cache
     // ledger prevents a duplicate upload and reuses image-1.
-    const second = await saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const second = await saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
     expect(images.uploads).toHaveLength(1);
     expect(sceneDataUrls(second.scene)).toEqual({ "file-a": "masar://image-1" });
   });
@@ -239,22 +213,14 @@ describe("whiteboard image cache", () => {
     const images = new DeferredImageStorage();
     const scene = sceneWithFiles({ "file-a": PNG_DATA_URL });
 
-    const savePromise = saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const savePromise = saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
     images.failNext(new ApiError("boom", 500));
     const saved = await savePromise;
 
     // Local-first: the image is retained embedded and cached for a later save.
     expect(saved.scene).toBe(scene);
     expect(await getCachedImage(board.id, "file-a", test.db)).not.toBeNull();
-    expect((await getWhiteboardScene(board.id, owner.id, test.db)).scene).toBe(
-      scene,
-    );
+    expect((await getWhiteboardScene(board.id, owner.id, test.db)).scene).toBe(scene);
   });
 
   it("prunes cache rows for files that leave the scene", async () => {
@@ -265,25 +231,13 @@ describe("whiteboard image cache", () => {
       "file-b": PNG_DATA_URL,
     });
 
-    const firstPromise = saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const firstPromise = saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
     images.resolveAll();
     await firstPromise;
     expect(await getCachedImage(board.id, "file-b", test.db)).not.toBeNull();
 
     const withoutB = sceneWithFiles({ "file-a": PNG_DATA_URL });
-    await saveWhiteboardScene(
-      board.id,
-      withoutB,
-      owner.id,
-      test.db,
-      images,
-    );
+    await saveWhiteboardScene(board.id, withoutB, owner.id, test.db, images);
 
     expect(await getCachedImage(board.id, "file-a", test.db)).not.toBeNull();
     expect(await getCachedImage(board.id, "file-b", test.db)).toBeNull();
@@ -300,9 +254,9 @@ describe("whiteboard image cache", () => {
 
     await deleteBoard(board.id, owner.id, test.db, new DeferredImageStorage());
 
-    expect(
-      await test.db.select().from(imageCache).where(eq(imageCache.boardId, board.id)),
-    ).toEqual([]);
+    expect(await test.db.select().from(imageCache).where(eq(imageCache.boardId, board.id))).toEqual(
+      [],
+    );
   });
 
   it("commits a scene too large to embed only after externalisation", async () => {
@@ -315,13 +269,7 @@ describe("whiteboard image cache", () => {
     const bigDataUrl = `data:image/png;base64,${bigBytes.toString("base64")}`;
     const scene = sceneWithFiles({ "file-a": bigDataUrl });
 
-    const savePromise = saveWhiteboardScene(
-      board.id,
-      scene,
-      owner.id,
-      test.db,
-      images,
-    );
+    const savePromise = saveWhiteboardScene(board.id, scene, owner.id, test.db, images);
     await waitFor(async () => images.pendingCount === 1);
     const during = await getWhiteboardScene(board.id, owner.id, test.db);
     expect(during.scene).toBe("{}");

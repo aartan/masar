@@ -39,10 +39,7 @@ describe("whiteboard scene image references", () => {
       },
     };
 
-    const serialized = serializeWhiteboardScene(
-      snapshot,
-      new Map([["old-file", "image-1"]]),
-    );
+    const serialized = serializeWhiteboardScene(snapshot, new Map([["old-file", "image-1"]]));
     const parsed = JSON.parse(serialized) as {
       appState: Record<string, unknown>;
       files: Record<string, { dataURL: string }>;
@@ -68,9 +65,9 @@ describe("whiteboard scene image references", () => {
       },
     };
 
-    const parsed = JSON.parse(
-      serializeWhiteboardScene(snapshot, new Map()),
-    ) as { files: Record<string, unknown> };
+    const parsed = JSON.parse(serializeWhiteboardScene(snapshot, new Map())) as {
+      files: Record<string, unknown>;
+    };
     expect(Object.keys(parsed.files)).toEqual(["kept"]);
   });
 
@@ -99,20 +96,18 @@ describe("whiteboard scene image references", () => {
     expect(parseSceneDocument("{}")?.files).toEqual({});
     expect(parseSceneDocument("[]")).toBeNull();
     expect(parseSceneDocument("not json")).toBeNull();
-    expect(
-      parseSceneDocument(JSON.stringify({ files: { bad: "string" } }))?.files,
-    ).toEqual({});
+    expect(parseSceneDocument(JSON.stringify({ files: { bad: "string" } }))?.files).toEqual({});
   });
 
   it("ignores deleted and malformed elements when finding used files", () => {
-    expect(
-      [...referencedFileIds([
+    expect([
+      ...referencedFileIds([
         { fileId: "a" },
         { fileId: "b", isDeleted: true },
         { fileId: 3 },
         null,
-      ])],
-    ).toEqual(["a"]);
+      ]),
+    ]).toEqual(["a"]);
   });
 });
 
@@ -161,9 +156,7 @@ describe("sameSceneContent", () => {
 
   it("distinguishes scenes with different elements or app state", () => {
     const base = scene({ a: "masar://img-1" }, ELEMENTS);
-    const moved = scene({ a: "masar://img-2" }, [
-      { id: "el", type: "image", fileId: "a", x: 10 },
-    ]);
+    const moved = scene({ a: "masar://img-2" }, [{ id: "el", type: "image", fileId: "a", x: 10 }]);
     expect(sameSceneContent(base, moved)).toBe(false);
 
     const otherState = JSON.stringify({
@@ -187,13 +180,13 @@ describe("sameSceneContent", () => {
   it("compares malformed scenes by exact string only", () => {
     expect(sameSceneContent("not json", "not json")).toBe(true);
     expect(sameSceneContent("not json", "other")).toBe(false);
-    expect(sameSceneContent("{}", "{\"elements\":\"nope\"}")).toBe(false);
+    expect(sameSceneContent("{}", '{"elements":"nope"}')).toBe(false);
   });
 
   it("distinguishes scenes whose files have different ids", () => {
-    expect(
-      sameSceneContent(scene({ a: "masar://img-1" }), scene({ b: "masar://img-1" })),
-    ).toBe(false);
+    expect(sameSceneContent(scene({ a: "masar://img-1" }), scene({ b: "masar://img-1" }))).toBe(
+      false,
+    );
   });
 });
 
@@ -208,9 +201,7 @@ describe("fileIdsWithEmbeddedImages", () => {
         referenced: file("masar://img-1"),
       },
     });
-    expect(
-      fileIdsWithEmbeddedImages(raw, new Map([["uploaded", "img-2"]])),
-    ).toEqual(["embedded"]);
+    expect(fileIdsWithEmbeddedImages(raw, new Map([["uploaded", "img-2"]]))).toEqual(["embedded"]);
     expect(fileIdsWithEmbeddedImages("not json")).toEqual([]);
   });
 });

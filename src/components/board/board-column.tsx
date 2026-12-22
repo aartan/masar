@@ -2,11 +2,7 @@
 
 import * as React from "react";
 import { useDroppable } from "@dnd-kit/core";
-import {
-  SortableContext,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
   ArrowLeft,
@@ -83,14 +79,7 @@ export function BoardColumn({
   const [saving, setSaving] = React.useState(false);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `col:${column.id}`,
     data: { type: "column", columnId: column.id },
     disabled: dragDisabled,
@@ -147,11 +136,7 @@ export function BoardColumn({
             dragDisabled && "cursor-not-allowed",
           )}
           aria-label={`Reorder ${column.name} column`}
-          title={
-            dragDisabled
-              ? "Clear filters to reorder columns"
-              : `Reorder ${column.name}`
-          }
+          title={dragDisabled ? "Clear filters to reorder columns" : `Reorder ${column.name}`}
           {...attributes}
           {...listeners}
           disabled={dragDisabled}
@@ -196,9 +181,7 @@ export function BoardColumn({
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => onToggleDone(column)}>
                   <CheckCircle2 />
-                  {column.isDone
-                    ? "Remove completion status"
-                    : "Set as completion column"}
+                  {column.isDone ? "Remove completion status" : "Set as completion column"}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -253,9 +236,7 @@ export function BoardColumn({
                 readOnly={readOnly}
                 onOpen={() => taskHandlers.onOpenTask(task.id)}
                 onDuplicate={() => taskHandlers.onDuplicateTask(task)}
-                onMoveTo={(columnId) =>
-                  taskHandlers.onMoveTask(task.id, columnId)
-                }
+                onMoveTo={(columnId) => taskHandlers.onMoveTask(task.id, columnId)}
                 onDelete={() => taskHandlers.onDeleteTask(task)}
               />
             ))}
@@ -278,9 +259,7 @@ export function BoardColumn({
                   </>
                 ) : (
                   <>
-                    <p className="text-[11.5px] text-muted-foreground">
-                      No tasks yet.
-                    </p>
+                    <p className="text-[11.5px] text-muted-foreground">No tasks yet.</p>
                     {!readOnly && (
                       <button
                         type="button"
@@ -299,61 +278,61 @@ export function BoardColumn({
       </div>
 
       {!readOnly && (
-      <div className="px-2 pt-0.5 pb-2">
-        {composing ? (
-          <div className="rounded-xl border border-border/80 bg-card p-2 shadow-soft">
-            <textarea
-              ref={textareaRef}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  void submitInline();
-                }
-                if (event.key === "Escape") {
-                  setComposing(false);
-                  setTitle("");
-                }
-              }}
-              placeholder="Write a task and press Enter…"
-              rows={2}
-              maxLength={200}
-              className="w-full resize-none bg-transparent px-1 py-1 text-[12.5px] leading-relaxed outline-none placeholder:text-muted-foreground"
-            />
-            <div className="mt-1 flex items-center justify-end gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setComposing(false);
-                  setTitle("");
+        <div className="px-2 pt-0.5 pb-2">
+          {composing ? (
+            <div className="rounded-xl border border-border/80 bg-card p-2 shadow-soft">
+              <textarea
+                ref={textareaRef}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void submitInline();
+                  }
+                  if (event.key === "Escape") {
+                    setComposing(false);
+                    setTitle("");
+                  }
                 }}
-                className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void submitInline()}
-                disabled={!title.trim() || saving}
-                className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground disabled:opacity-50"
-              >
-                {saving && <Loader2 className="size-3 animate-spin" />}
-                Add
-              </button>
+                placeholder="Write a task and press Enter…"
+                rows={2}
+                maxLength={200}
+                className="w-full resize-none bg-transparent px-1 py-1 text-[12.5px] leading-relaxed outline-none placeholder:text-muted-foreground"
+              />
+              <div className="mt-1 flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setComposing(false);
+                    setTitle("");
+                  }}
+                  className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void submitInline()}
+                  disabled={!title.trim() || saving}
+                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground disabled:opacity-50"
+                >
+                  {saving && <Loader2 className="size-3 animate-spin" />}
+                  Add
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setComposing(true)}
-            className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-          >
-            <Plus className="size-3.5" />
-            Add task
-          </button>
-        )}
-      </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setComposing(true)}
+              className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+            >
+              <Plus className="size-3.5" />
+              Add task
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

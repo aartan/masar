@@ -18,11 +18,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { PriorityBars, DueDateChip } from "@/components/shared/task-meta";
 import { Kbd } from "@/components/shared/empty-state";
 import { folderPathLabel } from "@/lib/folder-tree";
-import type {
-  BoardSummary,
-  FolderSummary,
-  SearchResult,
-} from "@/lib/types";
+import type { BoardSummary, FolderSummary, SearchResult } from "@/lib/types";
 import { api } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
 
@@ -126,9 +122,7 @@ export function CommandPalette({
 
     for (const board of boards) {
       if (trimmed && !board.name.toLowerCase().includes(trimmed)) continue;
-      const taskLabel = `${board.taskCount} ${
-        board.taskCount === 1 ? "task" : "tasks"
-      }`;
+      const taskLabel = `${board.taskCount} ${board.taskCount === 1 ? "task" : "tasks"}`;
       navItems.push({
         kind: "nav",
         key: `nav-board-${board.id}`,
@@ -153,8 +147,7 @@ export function CommandPalette({
     return [...navItems, ...taskItems];
   }, [boards, folders, query, results]);
 
-  const activeItemIndex =
-    items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1);
+  const activeItemIndex = items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1);
 
   React.useEffect(() => {
     const element = document.getElementById(`palette-item-${activeItemIndex}`);
@@ -170,16 +163,10 @@ export function CommandPalette({
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIndex(
-        items.length === 0 ? 0 : (activeItemIndex + 1) % items.length,
-      );
+      setActiveIndex(items.length === 0 ? 0 : (activeItemIndex + 1) % items.length);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIndex(
-        items.length === 0
-          ? 0
-          : (activeItemIndex - 1 + items.length) % items.length,
-      );
+      setActiveIndex(items.length === 0 ? 0 : (activeItemIndex - 1 + items.length) % items.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
       select(items[activeItemIndex]);
@@ -215,11 +202,7 @@ export function CommandPalette({
             className="h-13 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
             aria-label="Search tasks and spaces"
             aria-controls="command-results"
-            aria-activedescendant={
-              items.length > 0
-                ? `palette-item-${activeItemIndex}`
-                : undefined
-            }
+            aria-activedescendant={items.length > 0 ? `palette-item-${activeItemIndex}` : undefined}
             autoFocus
           />
           {loading ? (
@@ -239,9 +222,7 @@ export function CommandPalette({
               <div className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
                 <SearchX className="size-5" strokeWidth={1.7} />
               </div>
-              <p className="text-[13px] font-medium">
-                {loading ? "Searching…" : "No matches"}
-              </p>
+              <p className="text-[13px] font-medium">{loading ? "Searching…" : "No matches"}</p>
               <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
                 {loading
                   ? "Looking through every task on your spaces."
@@ -279,24 +260,17 @@ export function CommandPalette({
                         ) : null}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium">
-                          {item.title}
-                        </span>
+                        <span className="block truncate text-[13px] font-medium">{item.title}</span>
                         <span className="block truncate text-[11px] text-muted-foreground">
                           {item.subtitle}
                         </span>
                       </span>
-                      {active && (
-                        <CornerDownLeft className="size-3.5 text-muted-foreground" />
-                      )}
+                      {active && <CornerDownLeft className="size-3.5 text-muted-foreground" />}
                     </button>
                   );
                 }
 
-                if (
-                  index === navCount &&
-                  items.slice(navCount).length > 0
-                ) {
+                if (index === navCount && items.slice(navCount).length > 0) {
                   return (
                     <React.Fragment key={item.key}>
                       <p className="px-2.5 pt-4 pb-1 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
@@ -372,9 +346,7 @@ function TaskRow({
       )}
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium">
-          {task.title}
-        </span>
+        <span className="block truncate text-[13px] font-medium">{task.title}</span>
         <span className="flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
           {task.boardName}
           <span className="text-muted-foreground">/</span>

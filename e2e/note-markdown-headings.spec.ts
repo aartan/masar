@@ -1,16 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import {
-  collectPageErrors,
-  createBoard,
-  deleteBoard,
-  uniqueName,
-} from "./helpers";
+import { collectPageErrors, createBoard, deleteBoard, uniqueName } from "./helpers";
 
 test.describe("note markdown heading consistency", () => {
-  test("Markdown preview headings match their rich text equivalents", async ({
-    page,
-  }) => {
+  test("Markdown preview headings match their rich text equivalents", async ({ page }) => {
     const errors = collectPageErrors(page);
     const noteName = uniqueName("E2E Markdown Headings");
     let boardId: string | undefined;
@@ -30,33 +23,25 @@ test.describe("note markdown heading consistency", () => {
       await page.keyboard.type("Heading one");
       await page.keyboard.press("Enter");
       await page.keyboard.type("Heading two");
-      await page
-        .locator(".masar-note-toolbar")
-        .getByRole("button", { name: "Heading 2" })
-        .click();
+      await page.locator(".masar-note-toolbar").getByRole("button", { name: "Heading 2" }).click();
       await page.keyboard.press("Enter");
       await page.keyboard.type("Heading three");
-      await page
-        .locator(".masar-note-toolbar")
-        .getByRole("button", { name: "Heading 3" })
-        .click();
-      await expect(
-        editor.locator('[data-content-type="heading"] > h1'),
-      ).toContainText("Heading one");
-      await expect(
-        editor.locator('[data-content-type="heading"] > h2'),
-      ).toContainText("Heading two");
-      await expect(
-        editor.locator('[data-content-type="heading"] > h3'),
-      ).toContainText("Heading three");
+      await page.locator(".masar-note-toolbar").getByRole("button", { name: "Heading 3" }).click();
+      await expect(editor.locator('[data-content-type="heading"] > h1')).toContainText(
+        "Heading one",
+      );
+      await expect(editor.locator('[data-content-type="heading"] > h2')).toContainText(
+        "Heading two",
+      );
+      await expect(editor.locator('[data-content-type="heading"] > h3')).toContainText(
+        "Heading three",
+      );
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
       // The rich editor's heading styles are the reference.
       const richStyles = await editor.evaluate((root) => {
         const pick = (tag: string) => {
-          const element = root.querySelector(
-            `[data-content-type="heading"] > ${tag}`,
-          );
+          const element = root.querySelector(`[data-content-type="heading"] > ${tag}`);
           if (!element) return null;
           const style = getComputedStyle(element);
           return {

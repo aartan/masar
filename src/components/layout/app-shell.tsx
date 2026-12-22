@@ -35,10 +35,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     moveFolder,
   } = useWorkspace();
   const location = useLocation();
-  const {
-    collapsed: sidebarCollapsed,
-    toggleCollapsed: toggleSidebarCollapsed,
-  } = useSidebarPreference();
+  const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } =
+    useSidebarPreference();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
@@ -73,10 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  function openCreateBoard(
-    projectId: string | null = null,
-    folderId: string | null = null,
-  ) {
+  function openCreateBoard(projectId: string | null = null, folderId: string | null = null) {
     setMobileOpen(false);
     setCreateBoard({ open: true, projectId, folderId });
   }
@@ -86,9 +81,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="grid h-dvh place-items-center bg-background px-6">
         <div className="max-w-sm text-center">
           <h1 className="font-display text-xl font-semibold">Masar could not open the workspace</h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-            {error}
-          </p>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{error}</p>
           <Button className="mt-5" onClick={() => void refresh()}>
             Try again
           </Button>
@@ -138,9 +131,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <SheetContent side="left" className="p-0">
           <SheetHeader className="sr-only">
             <SheetTitle>Navigation</SheetTitle>
-            <SheetDescription>
-              Workspace navigation and board list
-            </SheetDescription>
+            <SheetDescription>Workspace navigation and board list</SheetDescription>
           </SheetHeader>
           {loading ? (
             <SidebarSkeleton />
@@ -201,17 +192,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/25 bg-warning/10 px-4 py-2 text-[12px]">
             <span className="inline-flex items-center gap-1.5 font-medium text-warning">
               <TriangleAlert className="size-3.5" />
-              {conflictCount} sync conflict{conflictCount === 1 ? "" : "s"} need
-              your review
+              {conflictCount} sync conflict{conflictCount === 1 ? "" : "s"} need your review
             </span>
             <span className="text-muted-foreground">
-              Changes made on different devices are waiting for you to choose a
-              version.
+              Changes made on different devices are waiting for you to choose a version.
             </span>
-            <Link
-              to="/conflicts"
-              className="ml-auto font-medium text-primary hover:underline"
-            >
+            <Link to="/conflicts" className="ml-auto font-medium text-primary hover:underline">
               Review conflicts
             </Link>
           </div>
@@ -235,9 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         open={createBoard.open}
         projectId={createBoard.projectId}
         folderId={createBoard.folderId}
-        onOpenChange={(open) =>
-          setCreateBoard((state) => ({ ...state, open }))
-        }
+        onOpenChange={(open) => setCreateBoard((state) => ({ ...state, open }))}
         onCreated={() => void refresh()}
       />
     </div>
@@ -320,9 +304,7 @@ function SidebarSkeleton({ collapsed = false }: { collapsed?: boolean }) {
           {Array.from({ length: 6 }).map((_, index) => (
             <Skeleton
               key={index}
-              className={
-                index === 0 ? "h-7 w-full rounded-lg" : "h-6 w-[88%] rounded-lg"
-              }
+              className={index === 0 ? "h-7 w-full rounded-lg" : "h-6 w-[88%] rounded-lg"}
             />
           ))}
         </div>

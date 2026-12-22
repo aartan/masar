@@ -4,11 +4,7 @@
  * grammar ids, doubling as picker values and highlighter language names.
  */
 
-import {
-  BlockNoteSchema,
-  createCodeBlockSpec,
-  defaultBlockSpecs,
-} from "@blocknote/core";
+import { BlockNoteSchema, createCodeBlockSpec, defaultBlockSpecs } from "@blocknote/core";
 import { SyntaxHighlightingExtension } from "@blocknote/core/extensions";
 import { createBundledHighlighter } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
@@ -19,10 +15,7 @@ import type { NoteBlockRecord } from "@/lib/note-document";
 export const NOTE_CODE_DEFAULT_LANGUAGE = "text";
 
 /** Aliases power the markdown input rule (```js) and pasted `language-*` classes. */
-export const NOTE_CODE_LANGUAGES: Record<
-  string,
-  { name: string; aliases?: string[] }
-> = {
+export const NOTE_CODE_LANGUAGES: Record<string, { name: string; aliases?: string[] }> = {
   text: { name: "Plain text" },
   javascript: { name: "JavaScript", aliases: ["js"] },
   typescript: { name: "TypeScript", aliases: ["ts"] },
@@ -76,20 +69,11 @@ const NOTE_CODE_BLOCK_SPEC = {
     },
     render: function (
       this: ThisParameterType<
-        NonNullable<
-          (typeof noteCodeBlockBaseSpec)["implementation"]["render"]
-        >
+        NonNullable<(typeof noteCodeBlockBaseSpec)["implementation"]["render"]>
       >,
-      ...args: Parameters<
-        NonNullable<
-          (typeof noteCodeBlockBaseSpec)["implementation"]["render"]
-        >
-      >
+      ...args: Parameters<NonNullable<(typeof noteCodeBlockBaseSpec)["implementation"]["render"]>>
     ) {
-      const result = noteCodeBlockBaseSpec.implementation.render!.call(
-        this,
-        ...args,
-      );
+      const result = noteCodeBlockBaseSpec.implementation.render!.call(this, ...args);
       if (result?.contentDOM) {
         result.contentDOM.setAttribute("spellcheck", "false");
       }
@@ -146,9 +130,7 @@ export function buildNoteCodeTheme(theme: ThemeRegistration): ThemeRegistration 
       .map((entry) => {
         if (!entry.scope) return entry;
         const scopes = Array.isArray(entry.scope) ? entry.scope : [entry.scope];
-        const remaining = scopes.filter(
-          (scope) => scope !== "variable.other.constant",
-        );
+        const remaining = scopes.filter((scope) => scope !== "variable.other.constant");
         if (remaining.length === scopes.length) return entry;
         if (remaining.length === 0) return null;
         return { ...entry, scope: remaining };
@@ -176,9 +158,7 @@ const noteCodeHighlighterFactory = createBundledHighlighter({
   engine: () => createJavaScriptRegexEngine(),
 });
 
-let noteCodeHighlighterPromise: ReturnType<
-  typeof noteCodeHighlighterFactory
-> | null = null;
+let noteCodeHighlighterPromise: ReturnType<typeof noteCodeHighlighterFactory> | null = null;
 
 export function createNoteCodeHighlighter() {
   noteCodeHighlighterPromise ??= noteCodeHighlighterFactory({
@@ -192,9 +172,7 @@ export const NOTE_SYNTAX_HIGHLIGHTING = SyntaxHighlightingExtension({
   createHighlighter: () => createNoteCodeHighlighter(),
 });
 
-export function normalizeNoteCodeLanguages(
-  blocks: NoteBlockRecord[],
-): NoteBlockRecord[] {
+export function normalizeNoteCodeLanguages(blocks: NoteBlockRecord[]): NoteBlockRecord[] {
   const normalize = (block: NoteBlockRecord): NoteBlockRecord => {
     if (block.type !== "codeBlock") {
       const normalizeNested = (nested: unknown): unknown =>
@@ -220,8 +198,7 @@ export function normalizeNoteCodeLanguages(
         ? (block.props as Record<string, unknown>)
         : null;
     const language =
-      typeof props?.language === "string" &&
-      Object.hasOwn(NOTE_CODE_LANGUAGES, props.language)
+      typeof props?.language === "string" && Object.hasOwn(NOTE_CODE_LANGUAGES, props.language)
         ? props.language
         : NOTE_CODE_DEFAULT_LANGUAGE;
     if (props && props.language === language) return block;

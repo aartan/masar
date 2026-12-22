@@ -31,12 +31,7 @@ import { SizeSelect } from "@/components/shared/size-select";
 import { LabelChip } from "@/components/shared/task-meta";
 import { api, errorMessage } from "@/lib/client-api";
 import { folderPathLabel } from "@/lib/folder-tree";
-import type {
-  BoardColumn,
-  BoardSummary,
-  Label as BoardLabel,
-  Task,
-} from "@/lib/types";
+import type { BoardColumn, BoardSummary, Label as BoardLabel, Task } from "@/lib/types";
 import type { Priority, TaskComplexity } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
@@ -90,9 +85,7 @@ function NewTaskForm({
 }) {
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [columnId, setColumnId] = React.useState(
-    defaultColumnId ?? columns[0]?.id ?? "",
-  );
+  const [columnId, setColumnId] = React.useState(defaultColumnId ?? columns[0]?.id ?? "");
   const [priority, setPriority] = React.useState<Priority>("none");
   const [size, setSize] = React.useState<TaskComplexity | null>(null);
   const [dueDate, setDueDate] = React.useState("");
@@ -101,9 +94,7 @@ function NewTaskForm({
 
   function toggleLabel(id: string) {
     setLabelIds((current) =>
-      current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id],
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     );
   }
 
@@ -112,21 +103,18 @@ function NewTaskForm({
     if (!title.trim() || !columnId || loading) return;
     setLoading(true);
     try {
-      const { task } = await api<{ task: Task }>(
-        `/api/boards/${boardId}/tasks`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            title: title.trim(),
-            description: description.trim() || null,
-            columnId,
-            priority,
-            complexity: size,
-            dueDate: dueDate || null,
-            labelIds,
-          }),
-        },
-      );
+      const { task } = await api<{ task: Task }>(`/api/boards/${boardId}/tasks`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim() || null,
+          columnId,
+          priority,
+          complexity: size,
+          dueDate: dueDate || null,
+          labelIds,
+        }),
+      });
       onCreated(task);
       onClose();
       toast.success("Task created", {
@@ -165,8 +153,7 @@ function NewTaskForm({
         </div>
         <div className="space-y-2">
           <Label htmlFor="new-task-description">
-            Description{" "}
-            <span className="font-normal text-muted-foreground">optional</span>
+            Description <span className="font-normal text-muted-foreground">optional</span>
           </Label>
           <Textarea
             id="new-task-description"
@@ -181,11 +168,7 @@ function NewTaskForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>Column</Label>
-            <Select
-              value={columnId}
-              onValueChange={setColumnId}
-              disabled={loading}
-            >
+            <Select value={columnId} onValueChange={setColumnId} disabled={loading}>
               <SelectTrigger>
                 <SelectValue placeholder="Choose a column" />
               </SelectTrigger>
@@ -209,12 +192,7 @@ function NewTaskForm({
           </div>
           <div className="space-y-2">
             <Label>Effort</Label>
-            <SizeSelect
-              value={size}
-              onChange={setSize}
-              disabled={loading}
-              className="h-9"
-            />
+            <SizeSelect value={size} onChange={setSize} disabled={loading} className="h-9" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="new-task-due">Due date</Label>
@@ -254,20 +232,11 @@ function NewTaskForm({
           </div>
         )}
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={loading}
-          >
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
           <Button type="submit" disabled={!title.trim() || loading}>
-            {loading ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Plus className="size-4" />
-            )}
+            {loading ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
             Create task
           </Button>
         </DialogFooter>
@@ -325,23 +294,18 @@ function ColumnForm({
     if (!name.trim() || loading) return;
     setLoading(true);
     try {
-      const endpoint = editing
-        ? `/api/columns/${column?.id}`
-        : `/api/boards/${boardId}/columns`;
+      const endpoint = editing ? `/api/columns/${column?.id}` : `/api/boards/${boardId}/columns`;
       const { column: saved } = await api<{ column: BoardColumn }>(endpoint, {
         method: editing ? "PATCH" : "POST",
-        body: JSON.stringify(
-          editing ? { name: name.trim() } : { name: name.trim(), isDone },
-        ),
+        body: JSON.stringify(editing ? { name: name.trim() } : { name: name.trim(), isDone }),
       });
       onSaved(saved);
       onClose();
       toast.success(editing ? "Column renamed" : "Column created");
     } catch (error) {
-      toast.error(
-        editing ? "Could not rename column" : "Could not create column",
-        { description: errorMessage(error) },
-      );
+      toast.error(editing ? "Could not rename column" : "Could not create column", {
+        description: errorMessage(error),
+      });
     } finally {
       setLoading(false);
     }
@@ -380,23 +344,15 @@ function ColumnForm({
               className="mt-0.5"
             />
             <span>
-              <span className="block text-[12.5px] font-medium">
-                Completion column
-              </span>
+              <span className="block text-[12.5px] font-medium">Completion column</span>
               <span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground">
-                Tasks moved here count as completed. Only one column can be the
-                completion column.
+                Tasks moved here count as completed. Only one column can be the completion column.
               </span>
             </span>
           </label>
         )}
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={loading}
-          >
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
           <Button type="submit" disabled={!name.trim() || loading}>
@@ -471,9 +427,7 @@ function BoardSettingsForm({
   const [name, setName] = React.useState(board.name);
   const [description, setDescription] = React.useState(board.description ?? "");
   const [projectId, setProjectId] = React.useState(board.projectId ?? "");
-  const [folderId, setFolderId] = React.useState<string | null>(
-    board.folderId,
-  );
+  const [folderId, setFolderId] = React.useState<string | null>(board.folderId);
   const [loading, setLoading] = React.useState(false);
   const activeProjects = projects.filter((project) => !project.archived);
   const projectFolders = folders
@@ -494,18 +448,15 @@ function BoardSettingsForm({
     if (!name.trim() || loading) return;
     setLoading(true);
     try {
-      const { board: saved } = await api<{ board: BoardSummary }>(
-        `/api/boards/${board.id}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            name: name.trim(),
-            description: description.trim() || null,
-            ...(projectId ? { projectId } : {}),
-            folderId,
-          }),
-        },
-      );
+      const { board: saved } = await api<{ board: BoardSummary }>(`/api/boards/${board.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: name.trim(),
+          description: description.trim() || null,
+          ...(projectId ? { projectId } : {}),
+          folderId,
+        }),
+      });
       onSaved(saved);
       onClose();
       toast.success("Space updated");
@@ -530,11 +481,7 @@ function BoardSettingsForm({
               : "Rename your space, update its description, move it between projects or folders, and manage its labels."}
         </DialogDescription>
       </DialogHeader>
-      <form
-        id="board-settings-form"
-        onSubmit={handleSubmit}
-        className="space-y-4"
-      >
+      <form id="board-settings-form" onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="board-settings-name">Name</Label>
           <Input
@@ -579,9 +526,7 @@ function BoardSettingsForm({
             <Label>Folder</Label>
             <Select
               value={folderId ?? "__root__"}
-              onValueChange={(value) =>
-                setFolderId(value === "__root__" ? null : value)
-              }
+              onValueChange={(value) => setFolderId(value === "__root__" ? null : value)}
               disabled={loading}
             >
               <SelectTrigger>
@@ -628,19 +573,10 @@ function BoardSettingsForm({
         >
           Delete space…
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          disabled={loading}
-        >
+        <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
           Cancel
         </Button>
-        <Button
-          type="submit"
-          form="board-settings-form"
-          disabled={!name.trim() || loading}
-        >
+        <Button type="submit" form="board-settings-form" disabled={!name.trim() || loading}>
           {loading && <Loader2 className="size-4 animate-spin" />}
           Save changes
         </Button>

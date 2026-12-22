@@ -151,10 +151,7 @@ function fieldDefinitions(type: SyncConflictView["entityType"]): FieldDefinition
   }
 }
 
-function rawValue(
-  data: Record<string, unknown>,
-  key: string,
-): unknown {
+function rawValue(data: Record<string, unknown>, key: string): unknown {
   return data[key];
 }
 
@@ -216,16 +213,10 @@ function formatValue(
     return lookup.labels.get(value) ?? "Unknown label";
   }
   if (key === "priority" && typeof value === "string") {
-    return (
-      PRIORITY_META[value as keyof typeof PRIORITY_META]?.label ??
-      capitalize(value)
-    );
+    return PRIORITY_META[value as keyof typeof PRIORITY_META]?.label ?? capitalize(value);
   }
   if (key === "complexity" && typeof value === "string") {
-    return (
-      TASK_COMPLEXITY_META[value as keyof typeof TASK_COMPLEXITY_META]?.label ??
-      value
-    );
+    return TASK_COMPLEXITY_META[value as keyof typeof TASK_COMPLEXITY_META]?.label ?? value;
   }
   if (key === "color" && typeof value === "string") {
     return capitalize(value);
@@ -398,8 +389,7 @@ export function buildConflictDiff(
       local,
       cloud,
       changed,
-      ...(field.kind === "longText" &&
-      (local !== "Not set" || cloud !== "Not set")
+      ...(field.kind === "longText" && (local !== "Not set" || cloud !== "Not set")
         ? {
             longText: {
               cloud: cloud === "Not set" ? "" : cloud,
@@ -420,11 +410,7 @@ export function buildConflictDiff(
         `${whiteboard.modified} modified`,
       ].join(" · ")
     : note
-      ? [
-          `${note.added} added`,
-          `${note.removed} removed`,
-          `${note.modified} modified`,
-        ].join(" · ")
+      ? [`${note.added} added`, `${note.removed} removed`, `${note.modified} modified`].join(" · ")
       : changedLabels.length > 0
         ? `Changed: ${changedLabels.join(", ")}`
         : "Only metadata changed";
@@ -448,9 +434,7 @@ export function diffText(before: string, after: string): TextDiffLine[] {
   for (let i = a.length - 1; i >= 0; i -= 1) {
     for (let j = b.length - 1; j >= 0; j -= 1) {
       table[i]![j] =
-        a[i] === b[j]
-          ? table[i + 1]![j + 1]! + 1
-          : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+        a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
     }
   }
 

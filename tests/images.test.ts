@@ -1,20 +1,10 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getDb } from "@/db";
 import { getLocalUser } from "@/lib/server/desktop";
 import { createLocalApp } from "@/server/app";
 import { PNG_BYTES, PNG_DATA_URL, pngDataUrl } from "./helpers/image-fixtures";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
-
 
 const API_URL = "https://sync.example.test";
 const TOKEN = "premium-session-token";
@@ -77,12 +67,9 @@ function uploadBody(
   return form;
 }
 
-function stubFetch(
-  handler: (url: string, init: RequestInit) => Response | Promise<Response>,
-) {
-  const mock = vi.fn(
-    async (input: string | URL | Request, init: RequestInit = {}) =>
-      handler(String(input), init),
+function stubFetch(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
+  const mock = vi.fn(async (input: string | URL | Request, init: RequestInit = {}) =>
+    handler(String(input), init),
   );
   vi.stubGlobal("fetch", mock);
   return mock;
@@ -138,13 +125,10 @@ describe("image proxy routes", () => {
     stubFetch((url) => {
       calls.push(url);
       const isThumb = url.endsWith("?variant=thumb");
-      return new Response(
-        new Uint8Array(isThumb ? [9, 9] : [1, 2, 3, 4]),
-        {
-          status: 200,
-          headers: { "content-type": "image/webp" },
-        },
-      );
+      return new Response(new Uint8Array(isThumb ? [9, 9] : [1, 2, 3, 4]), {
+        status: 200,
+        headers: { "content-type": "image/webp" },
+      });
     });
 
     const original = await request("/api/images/image-1");
@@ -152,15 +136,11 @@ describe("image proxy routes", () => {
     expect(original.headers.get("content-type")).toBe("image/webp");
     expect(original.headers.get("cache-control")).toContain("immutable");
     expect(original.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(new Uint8Array(await original.arrayBuffer())).toEqual(
-      new Uint8Array([1, 2, 3, 4]),
-    );
+    expect(new Uint8Array(await original.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
 
     const thumb = await request("/api/images/image-1?variant=thumb");
     expect(thumb.status).toBe(200);
-    expect(new Uint8Array(await thumb.arrayBuffer())).toEqual(
-      new Uint8Array([9, 9]),
-    );
+    expect(new Uint8Array(await thumb.arrayBuffer())).toEqual(new Uint8Array([9, 9]));
 
     expect(calls).toEqual([
       `${API_URL}/v1/images/image-1`,
@@ -245,7 +225,7 @@ describe("image proxy routes", () => {
     const svg = await request("/api/images", {
       method: "POST",
       body: uploadBody(
-        new File(["<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"], "icon.svg", {
+        new File(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], "icon.svg", {
           type: "image/svg+xml",
         }),
       ),
@@ -324,27 +304,21 @@ describe("image cache routes", () => {
   it("caches, serves and confirms a whiteboard image", async () => {
     const boardId = await makeWhiteboard();
 
-    const put = await request(
-      `/api/boards/${boardId}/images/file-a/cache`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ dataURL: DATA_URL }),
-      },
-    );
+    const put = await request(`/api/boards/${boardId}/images/file-a/cache`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dataURL: DATA_URL }),
+    });
     expect(put.status).toBe(201);
 
     const get = await request(`/api/boards/${boardId}/images/file-a/cache`);
     expect(get.status).toBe(200);
     expect(get.headers.get("content-type")).toBe("image/png");
-    expect(new Uint8Array(await get.arrayBuffer())).toEqual(
-      new Uint8Array(PNG_BYTES),
-    );
+    expect(new Uint8Array(await get.arrayBuffer())).toEqual(new Uint8Array(PNG_BYTES));
 
-    const remove = await request(
-      `/api/boards/${boardId}/images/file-a/cache`,
-      { method: "DELETE" },
-    );
+    const remove = await request(`/api/boards/${boardId}/images/file-a/cache`, {
+      method: "DELETE",
+    });
     expect(remove.status).toBe(200);
     expect(await remove.json()).toEqual({ removed: true });
 
@@ -359,21 +333,16 @@ describe("image cache routes", () => {
 
     // The local cache is SQLite-only, so the free workspace can keep bytes
     // durable before a scene or note save lands.
-    const response = await request(
-      `/api/boards/${boardId}/images/file-a/cache`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ dataURL: DATA_URL }),
-      },
-    );
+    const response = await request(`/api/boards/${boardId}/images/file-a/cache`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dataURL: DATA_URL }),
+    });
     expect(response.status).toBe(201);
 
     const get = await request(`/api/boards/${boardId}/images/file-a/cache`);
     expect(get.status).toBe(200);
-    expect(new Uint8Array(await get.arrayBuffer())).toEqual(
-      new Uint8Array(PNG_BYTES),
-    );
+    expect(new Uint8Array(await get.arrayBuffer())).toEqual(new Uint8Array(PNG_BYTES));
   });
 
   it("caches images for a kanban board carrying task attachments", async () => {
@@ -394,68 +363,51 @@ describe("image cache routes", () => {
 
     const get = await request(`/api/boards/${board.id}/images/image-1/cache`);
     expect(get.status).toBe(200);
-    expect(new Uint8Array(await get.arrayBuffer())).toEqual(
-      new Uint8Array(PNG_BYTES),
-    );
+    expect(new Uint8Array(await get.arrayBuffer())).toEqual(new Uint8Array(PNG_BYTES));
   });
 
   it("rejects malformed payloads and unknown boards", async () => {
     const boardId = await makeWhiteboard();
 
-    const invalid = await request(
-      `/api/boards/${boardId}/images/file-a/cache`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ dataURL: "not-a-data-url" }),
-      },
-    );
+    const invalid = await request(`/api/boards/${boardId}/images/file-a/cache`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dataURL: "not-a-data-url" }),
+    });
     expect(invalid.status).toBe(422);
 
-    const nonImage = await request(
-      `/api/boards/${boardId}/images/file-a/cache`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          dataURL: "data:text/plain;base64,aGVsbG8=",
-        }),
-      },
-    );
+    const nonImage = await request(`/api/boards/${boardId}/images/file-a/cache`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        dataURL: "data:text/plain;base64,aGVsbG8=",
+      }),
+    });
     expect(nonImage.status).toBe(415);
 
-    const spoofed = await request(
-      `/api/boards/${boardId}/images/file-a/cache`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          dataURL: `data:image/png;base64,${Buffer.from("not an image").toString("base64")}`,
-        }),
-      },
-    );
+    const spoofed = await request(`/api/boards/${boardId}/images/file-a/cache`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        dataURL: `data:image/png;base64,${Buffer.from("not an image").toString("base64")}`,
+      }),
+    });
     expect(spoofed.status).toBe(422);
 
-    const svg = await request(
-      `/api/boards/${boardId}/images/file-a/cache`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          dataURL: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
-        }),
-      },
-    );
+    const svg = await request(`/api/boards/${boardId}/images/file-a/cache`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        dataURL: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+      }),
+    });
     expect(svg.status).toBe(415);
 
-    const unknownBoard = await request(
-      `/api/boards/nope/images/file-a/cache`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ dataURL: DATA_URL }),
-      },
-    );
+    const unknownBoard = await request(`/api/boards/nope/images/file-a/cache`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dataURL: DATA_URL }),
+    });
     expect(unknownBoard.status).toBe(404);
   });
 });
@@ -514,10 +466,9 @@ describe("task attachment routes", () => {
     expect(body.task.imageCount).toBe(1);
     expect(body.task.images).toHaveLength(1);
 
-    const remove = await request(
-      `/api/tasks/${taskId}/images/${attached.image.id}`,
-      { method: "DELETE" },
-    );
+    const remove = await request(`/api/tasks/${taskId}/images/${attached.image.id}`, {
+      method: "DELETE",
+    });
     expect(remove.status).toBe(200);
     expect(await remove.json()).toEqual({ ok: true });
 

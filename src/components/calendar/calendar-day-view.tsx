@@ -43,9 +43,7 @@ export function CalendarDayView({
             <span
               className={cn(
                 "grid size-11 shrink-0 place-items-center rounded-xl text-[17px] font-semibold tabular-nums",
-                today
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted/60 text-foreground",
+                today ? "bg-primary text-primary-foreground" : "bg-muted/60 text-foreground",
               )}
             >
               {format(cursor, "d")}
@@ -79,12 +77,10 @@ export function CalendarDayView({
                   <span className="mx-auto grid size-11 place-items-center rounded-full bg-accent text-accent-foreground">
                     <CalendarDays className="size-5" strokeWidth={1.7} />
                   </span>
-                  <p className="mt-3 text-[13px] font-medium">
-                    Nothing scheduled
-                  </p>
+                  <p className="mt-3 text-[13px] font-medium">Nothing scheduled</p>
                   <p className="mx-auto mt-1 max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
-                    Drag a task here from the Unscheduled list or another
-                    calendar date to schedule it.
+                    Drag a task here from the Unscheduled list or another calendar date to schedule
+                    it.
                   </p>
                 </div>
               </div>

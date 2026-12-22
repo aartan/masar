@@ -28,11 +28,7 @@ export function CalendarPage() {
       })
       .catch((caught: unknown) => {
         if (active) {
-          setError(
-            caught instanceof Error
-              ? caught.message
-              : "Could not load the calendar.",
-          );
+          setError(caught instanceof Error ? caught.message : "Could not load the calendar.");
         }
       })
       .finally(() => {
@@ -72,16 +68,12 @@ export function CalendarPage() {
           <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
             <CalendarDays className="size-5" />
           </span>
-          <h1 className="font-display mt-4 text-xl font-semibold">
-            Calendar could not be loaded
-          </h1>
+          <h1 className="font-display mt-4 text-xl font-semibold">Calendar could not be loaded</h1>
           <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
             {error ?? "Your workspace could not be reached. Please try again."}
           </p>
           <div className="mt-5 flex justify-center gap-2">
-            <Button onClick={() => setAttempt((value) => value + 1)}>
-              Try again
-            </Button>
+            <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
             <Button asChild variant="outline">
               <Link to="/">Back to overview</Link>
             </Button>
@@ -137,14 +129,9 @@ function CalendarSkeleton() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-6">
           <div className="grid min-h-[420px] flex-1 grid-cols-7 overflow-hidden rounded-xl border border-border/70 bg-card">
             {Array.from({ length: 35 }).map((_, index) => (
-              <div
-                key={index}
-                className="border-r border-b border-border/55 p-1.5 last:border-r-0"
-              >
+              <div key={index} className="border-r border-b border-border/55 p-1.5 last:border-r-0">
                 <Skeleton className="size-5 rounded-full" />
-                {index % 4 === 0 && (
-                  <Skeleton className="mt-1.5 h-3 w-full rounded" />
-                )}
+                {index % 4 === 0 && <Skeleton className="mt-1.5 h-3 w-full rounded" />}
               </div>
             ))}
           </div>
@@ -155,10 +142,7 @@ function CalendarSkeleton() {
           <Skeleton className="mt-2 h-3 w-44" />
           <div className="mt-4 space-y-2">
             {Array.from({ length: 3 }).map((_, index) => (
-              <div
-                key={index}
-                className="rounded-lg border border-border/65 bg-card p-2.5"
-              >
+              <div key={index} className="rounded-lg border border-border/65 bg-card p-2.5">
                 <Skeleton className="h-3 w-4/5" />
                 <Skeleton className="mt-2 h-2.5 w-1/2" />
               </div>

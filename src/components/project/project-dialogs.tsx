@@ -86,8 +86,7 @@ export function RenameProjectDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="project-description">
-              Description{" "}
-              <span className="font-normal text-muted-foreground">optional</span>
+              Description <span className="font-normal text-muted-foreground">optional</span>
             </Label>
             <Textarea
               id="project-description"
@@ -185,8 +184,7 @@ export function CreateProjectDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="new-project-description">
-              Description{" "}
-              <span className="font-normal text-muted-foreground">optional</span>
+              Description <span className="font-normal text-muted-foreground">optional</span>
             </Label>
             <Textarea
               id="new-project-description"
@@ -269,11 +267,10 @@ export function DeleteProjectDialog({
         <DialogHeader>
           <DialogTitle>Delete project</DialogTitle>
           <DialogDescription>
-            This permanently deletes <strong>{project?.name}</strong>. It
-            contains {boardCount} space{boardCount === 1 ? "" : "s"} (
-            {project?.kanbanCount ?? 0} Kanban, {whiteboardCount} Whiteboard,{" "}
-            {noteCount} Note) and {taskCount} task{taskCount === 1 ? "" : "s"}.
-            This cannot be undone.
+            This permanently deletes <strong>{project?.name}</strong>. It contains {boardCount}{" "}
+            space{boardCount === 1 ? "" : "s"} ({project?.kanbanCount ?? 0} Kanban,{" "}
+            {whiteboardCount} Whiteboard, {noteCount} Note) and {taskCount} task
+            {taskCount === 1 ? "" : "s"}. This cannot be undone.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5">

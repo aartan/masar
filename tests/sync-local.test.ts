@@ -80,24 +80,18 @@ describe("local sync outbox", () => {
     expect(state.bootstrapped).toBe(true);
 
     const pending = await listPendingChanges(0, 500);
-    expect(pending.some((change) => change.entityType === "board" && change.entityId === board.id)).toBe(true);
+    expect(
+      pending.some((change) => change.entityType === "board" && change.entityId === board.id),
+    ).toBe(true);
     expect(pending.filter((change) => change.entityType === "column")).toHaveLength(
       detail.columns.length,
     );
   });
 
   it("bootstraps folders parent-first with their spaces and folder assignments", async () => {
-    const rootBoard = await createBoard(
-      { name: "Root space" },
-      LOCAL_USER_ID,
-      test.db,
-    );
+    const rootBoard = await createBoard({ name: "Root space" }, LOCAL_USER_ID, test.db);
     const projectId = rootBoard.projectId!;
-    const parent = await createFolder(
-      { projectId, name: "Parent" },
-      LOCAL_USER_ID,
-      test.db,
-    );
+    const parent = await createFolder({ projectId, name: "Parent" }, LOCAL_USER_ID, test.db);
     const child = await createFolder(
       { projectId, parentId: parent.id, name: "Child" },
       LOCAL_USER_ID,
@@ -111,23 +105,16 @@ describe("local sync outbox", () => {
 
     await prepareSync("remote-user-a");
     const pending = await listPendingChanges(0, 500);
-    const folderChanges = pending.filter(
-      (change) => change.entityType === "folder",
-    );
-    expect(folderChanges.map((change) => change.entityId)).toEqual([
-      parent.id,
-      child.id,
-    ]);
+    const folderChanges = pending.filter((change) => change.entityType === "folder");
+    expect(folderChanges.map((change) => change.entityId)).toEqual([parent.id, child.id]);
     expect(folderChanges[1]?.data).toMatchObject({
       id: child.id,
       project_id: projectId,
       parent_id: parent.id,
     });
     expect(
-      pending.find(
-        (change) =>
-          change.entityType === "board" && change.entityId === nestedBoard.id,
-      )?.data,
+      pending.find((change) => change.entityType === "board" && change.entityId === nestedBoard.id)
+        ?.data,
     ).toMatchObject({ project_id: projectId, folder_id: child.id });
   });
 
@@ -144,11 +131,11 @@ describe("local sync outbox", () => {
 
     let pending = await listPendingChanges(0, 500);
     expect(pending.filter((change) => change.entityType === "board")).toHaveLength(2);
-    expect(pending.some((change) => change.entityType === "task" && change.entityId === task.id)).toBe(true);
     expect(
-      pending.find(
-        (change) => change.entityType === "task" && change.entityId === task.id,
-      )?.data,
+      pending.some((change) => change.entityType === "task" && change.entityId === task.id),
+    ).toBe(true);
+    expect(
+      pending.find((change) => change.entityType === "task" && change.entityId === task.id)?.data,
     ).toMatchObject({ complexity: "L" });
 
     const last = pending[pending.length - 1]!;
@@ -231,10 +218,7 @@ describe("local sync outbox", () => {
     ]);
 
     expect(result.applied).toBe(1);
-    const [row] = await test.db
-      .select()
-      .from(boards)
-      .where(eq(boards.id, "remote-board-1"));
+    const [row] = await test.db.select().from(boards).where(eq(boards.id, "remote-board-1"));
     expect(row?.name).toBe("Remote board");
     expect(row?.ownerId).toBe(LOCAL_USER_ID);
     expect(row?.projectId).toBeTruthy();
@@ -309,9 +293,7 @@ describe("local sync outbox", () => {
     expect(result.applied).toBe(4);
     expect(result.skipped).toHaveLength(0);
     const remoteFolders = await test.db.select().from(folders);
-    expect(
-      remoteFolders.find((folder) => folder.id === "remote-child"),
-    ).toMatchObject({
+    expect(remoteFolders.find((folder) => folder.id === "remote-child")).toMatchObject({
       projectId: "remote-project",
       parentId: "remote-parent",
     });
@@ -325,12 +307,8 @@ describe("local sync outbox", () => {
     });
     // Remote apply is suppressed, so nothing echoes back to the cloud.
     const pending = await listPendingChanges(0, 500);
-    expect(pending.filter((change) => change.entityType === "folder")).toHaveLength(
-      0,
-    );
-    expect(pending.filter((change) => change.entityType === "board")).toHaveLength(
-      0,
-    );
+    expect(pending.filter((change) => change.entityType === "folder")).toHaveLength(0);
+    expect(pending.filter((change) => change.entityType === "board")).toHaveLength(0);
   });
 
   it("applies remote task size estimates", async () => {
@@ -365,9 +343,9 @@ describe("local sync outbox", () => {
 
     expect(result.applied).toBe(1);
     const refreshed = await getBoardDetail(board.id, LOCAL_USER_ID, test.db);
-    expect(
-      refreshed.tasks.find((task) => task.id === "remote-task-1"),
-    ).toMatchObject({ complexity: "XL" });
+    expect(refreshed.tasks.find((task) => task.id === "remote-task-1")).toMatchObject({
+      complexity: "XL",
+    });
   });
 
   it("keeps a newer local edit and queues it when an older remote change arrives", async () => {
@@ -417,10 +395,7 @@ describe("local sync outbox", () => {
     expect(result.skipped).toEqual([
       expect.objectContaining({ entityId: "remote-board-2", reason: "Local change is newer" }),
     ]);
-    const [row] = await test.db
-      .select()
-      .from(boards)
-      .where(eq(boards.id, "remote-board-2"));
+    const [row] = await test.db.select().from(boards).where(eq(boards.id, "remote-board-2"));
     expect(row?.name).toBe("Local newer");
     const pending = await listPendingChanges(0, 10);
     expect(pending.some((change) => change.entityId === "remote-board-2")).toBe(true);
@@ -480,10 +455,7 @@ describe("local sync outbox", () => {
     expect(result.skipped).toEqual([
       expect.objectContaining({ entityId: "remote-board-3", reason: "Local change is newer" }),
     ]);
-    const [row] = await test.db
-      .select()
-      .from(boards)
-      .where(eq(boards.id, "remote-board-3"));
+    const [row] = await test.db.select().from(boards).where(eq(boards.id, "remote-board-3"));
     expect(row?.name).toBe("Local unsynced");
     // Skipping the remote change must not rewrite the pending edit's causal
     // base; otherwise a real cross-device change would be silently overwritten.
@@ -498,9 +470,7 @@ describe("local sync outbox", () => {
     let pending = await listPendingChanges(0, 500);
     const last = pending[pending.length - 1]!;
 
-    await acknowledgeChanges(last.id, [
-      { entityType: "board", entityId: board.id, revision: 9 },
-    ]);
+    await acknowledgeChanges(last.id, [{ entityType: "board", entityId: board.id, revision: 9 }]);
 
     const revisions = await getClient().execute(
       "select revision from sync_entity_revisions where entity_type = 'board' and entity_id = ?",
@@ -512,9 +482,7 @@ describe("local sync outbox", () => {
     expect(pending.some((change) => change.entityId === board.id)).toBe(false);
 
     // Revisions only move forward: a replayed ack must not regress them.
-    await acknowledgeChanges(10_000, [
-      { entityType: "board", entityId: board.id, revision: 5 },
-    ]);
+    await acknowledgeChanges(10_000, [{ entityType: "board", entityId: board.id, revision: 5 }]);
     const after = await getClient().execute(
       "select revision from sync_entity_revisions where entity_type = 'board' and entity_id = ?",
       [board.id],
@@ -578,10 +546,7 @@ describe("local sync outbox", () => {
     expect(result.applied).toBe(3);
     expect(result.skipped).toEqual([]);
 
-    const [board] = await test.db
-      .select()
-      .from(boards)
-      .where(eq(boards.id, "remote-wb-board"));
+    const [board] = await test.db.select().from(boards).where(eq(boards.id, "remote-wb-board"));
     expect(board?.type).toBe("whiteboard");
     expect(board?.projectId).toBe("remote-project-1");
 
@@ -620,40 +585,20 @@ describe("local sync outbox", () => {
 
   it("coalesces repeated whiteboard snapshots in the outbox", async () => {
     await prepareSync("remote-user-a");
-    const board = await createBoard(
-      { name: "Canvas", type: "whiteboard" },
-      LOCAL_USER_ID,
-      test.db,
-    );
+    const board = await createBoard({ name: "Canvas", type: "whiteboard" }, LOCAL_USER_ID, test.db);
 
-    await saveWhiteboardScene(
-      board.id,
-      '{"elements":[{"id":"one"}]}',
-      LOCAL_USER_ID,
-      test.db,
-    );
-    await saveWhiteboardScene(
-      board.id,
-      '{"elements":[{"id":"two"}]}',
-      LOCAL_USER_ID,
-      test.db,
-    );
+    await saveWhiteboardScene(board.id, '{"elements":[{"id":"one"}]}', LOCAL_USER_ID, test.db);
+    await saveWhiteboardScene(board.id, '{"elements":[{"id":"two"}]}', LOCAL_USER_ID, test.db);
 
     const pending = await listPendingChanges(0, 500);
-    const whiteboardChanges = pending.filter(
-      (change) => change.entityType === "whiteboard",
-    );
+    const whiteboardChanges = pending.filter((change) => change.entityType === "whiteboard");
     expect(whiteboardChanges).toHaveLength(1);
     expect(String(whiteboardChanges[0]?.data.scene)).toContain('"id":"two"');
   });
 
   it("coalesces repeated note snapshots in the outbox", async () => {
     await prepareSync("remote-user-a");
-    const board = await createBoard(
-      { name: "Log", type: "note" },
-      LOCAL_USER_ID,
-      test.db,
-    );
+    const board = await createBoard({ name: "Log", type: "note" }, LOCAL_USER_ID, test.db);
 
     await saveNoteDocument(
       board.id,
@@ -669,9 +614,7 @@ describe("local sync outbox", () => {
     );
 
     const pending = await listPendingChanges(0, 500);
-    const noteChanges = pending.filter(
-      (change) => change.entityType === "note",
-    );
+    const noteChanges = pending.filter((change) => change.entityType === "note");
     expect(noteChanges).toHaveLength(1);
     expect(String(noteChanges[0]?.data.document)).toContain('"id":"two"');
     expect(String(noteChanges[0]?.data.format)).toBe("rich");
@@ -680,11 +623,7 @@ describe("local sync outbox", () => {
 
   it("carries the markdown source and format in note snapshots", async () => {
     await prepareSync("remote-user-a");
-    const board = await createBoard(
-      { name: "Markdown", type: "note" },
-      LOCAL_USER_ID,
-      test.db,
-    );
+    const board = await createBoard({ name: "Markdown", type: "note" }, LOCAL_USER_ID, test.db);
 
     await saveNoteContent(
       board.id,
@@ -694,9 +633,7 @@ describe("local sync outbox", () => {
     );
 
     const pending = await listPendingChanges(0, 500);
-    const noteChanges = pending.filter(
-      (change) => change.entityType === "note",
-    );
+    const noteChanges = pending.filter((change) => change.entityType === "note");
     expect(noteChanges).toHaveLength(1);
     expect(String(noteChanges[0]?.data.format)).toBe("markdown");
     expect(String(noteChanges[0]?.data.markdown)).toBe("# Hello");
@@ -704,11 +641,7 @@ describe("local sync outbox", () => {
 
   it("does not queue a board change when a note document is saved", async () => {
     await prepareSync("remote-user-a");
-    const board = await createBoard(
-      { name: "Log", type: "note" },
-      LOCAL_USER_ID,
-      test.db,
-    );
+    const board = await createBoard({ name: "Log", type: "note" }, LOCAL_USER_ID, test.db);
     await getClient().execute("delete from sync_changes");
 
     await saveNoteDocument(
@@ -761,10 +694,7 @@ describe("local sync outbox", () => {
     expect(result.applied).toBe(2);
     expect(result.skipped).toEqual([]);
 
-    const [board] = await test.db
-      .select()
-      .from(boards)
-      .where(eq(boards.id, "remote-note-board"));
+    const [board] = await test.db.select().from(boards).where(eq(boards.id, "remote-note-board"));
     expect(board?.type).toBe("note");
 
     const document = await getClient().execute({
@@ -1056,19 +986,10 @@ describe("local sync outbox", () => {
 
   it("does not queue a board change when a whiteboard scene is saved", async () => {
     await prepareSync("remote-user-a");
-    const board = await createBoard(
-      { name: "Canvas", type: "whiteboard" },
-      LOCAL_USER_ID,
-      test.db,
-    );
+    const board = await createBoard({ name: "Canvas", type: "whiteboard" }, LOCAL_USER_ID, test.db);
     await getClient().execute("delete from sync_changes");
 
-    await saveWhiteboardScene(
-      board.id,
-      '{"elements":[]}',
-      LOCAL_USER_ID,
-      test.db,
-    );
+    await saveWhiteboardScene(board.id, '{"elements":[]}', LOCAL_USER_ID, test.db);
 
     const pending = await listPendingChanges(0, 500);
     expect(pending.map((change) => change.entityType)).toEqual(["whiteboard"]);
@@ -1104,9 +1025,7 @@ describe("local sync outbox", () => {
     const rows = await test.db.select().from(boards).where(eq(boards.id, board.id));
     expect(rows).toHaveLength(0);
     const pending = await listPendingChanges(0, 500);
-    expect(
-      pending.some((change) => change.entityId === board.id && change.deleted),
-    ).toBe(true);
+    expect(pending.some((change) => change.entityId === board.id && change.deleted)).toBe(true);
   });
 
   it("keeps the local edit's base when it survives a remote delete", async () => {
@@ -1116,9 +1035,7 @@ describe("local sync outbox", () => {
     // Simulate an entity that already round-tripped the cloud: its bootstrap
     // outbox rows have been acked and revision 1 is known locally.
     await getClient().execute("delete from sync_changes");
-    await acknowledgeChanges(0, [
-      { entityType: "board", entityId: board.id, revision: 1 },
-    ]);
+    await acknowledgeChanges(0, [{ entityType: "board", entityId: board.id, revision: 1 }]);
     await updateBoard(board.id, { name: "Local newer" }, LOCAL_USER_ID, test.db);
 
     const result = await applyRemoteChanges(2, [
@@ -1149,11 +1066,7 @@ describe("local sync outbox", () => {
     await prepareSync("remote-user-a");
     const { board } = await makeBoard("Folder host");
     const projectId = board.projectId!;
-    const parent = await createFolder(
-      { projectId, name: "Parent" },
-      LOCAL_USER_ID,
-      test.db,
-    );
+    const parent = await createFolder({ projectId, name: "Parent" }, LOCAL_USER_ID, test.db);
     const child = await createFolder(
       { projectId, parentId: parent.id, name: "Child" },
       LOCAL_USER_ID,
@@ -1183,10 +1096,7 @@ describe("local sync outbox", () => {
     const remainingFolders = await test.db.select().from(folders);
     expect(remainingFolders.map((folder) => folder.id)).toEqual([child.id]);
     expect(remainingFolders[0]?.parentId).toBeNull();
-    const [promoted] = await test.db
-      .select()
-      .from(boards)
-      .where(eq(boards.id, nested.id));
+    const [promoted] = await test.db.select().from(boards).where(eq(boards.id, nested.id));
     expect(promoted?.folderId).toBeNull();
     // Promotion updates happen with triggers suppressed; they must not echo.
     expect(await listPendingChanges(0, 500)).toHaveLength(0);
@@ -1226,9 +1136,9 @@ describe("local sync outbox", () => {
         revision: 4,
       },
     ]);
-    expect(
-      skipped.skipped.some((item) => item.reason === "Conflict awaiting resolution"),
-    ).toBe(true);
+    expect(skipped.skipped.some((item) => item.reason === "Conflict awaiting resolution")).toBe(
+      true,
+    );
 
     await applyCloudConflict("conflict-1", {
       deleted: false,
@@ -1237,10 +1147,7 @@ describe("local sync outbox", () => {
       revision: 5,
     });
 
-    const [resolved] = await test.db
-      .select()
-      .from(boards)
-      .where(eq(boards.id, board.id));
+    const [resolved] = await test.db.select().from(boards).where(eq(boards.id, board.id));
     expect(resolved?.name).toBe("Cloud resolved");
     expect(await listSyncConflicts()).toHaveLength(0);
     const revision = await getClient().execute(
@@ -1287,9 +1194,7 @@ describe("local sync outbox", () => {
 
     // A workspace database is bound to one premium account; re-queueing every
     // row for a different account would leak the previous account's data.
-    await expect(prepareSync("remote-user-b")).rejects.toThrow(
-      /bound to premium account/,
-    );
+    await expect(prepareSync("remote-user-b")).rejects.toThrow(/bound to premium account/);
 
     const state = await getSyncState();
     expect(state.remoteUserId).toBe("remote-user-a");

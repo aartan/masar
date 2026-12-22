@@ -16,11 +16,7 @@ const API_URL = `http://127.0.0.1:${API_PORT}`;
 const WEB_URL = `http://localhost:${WEB_PORT}`;
 const repoRoot = path.resolve(__dirname, "..", "..");
 
-function run(
-  command: string,
-  args: string[],
-  env: NodeJS.ProcessEnv = process.env,
-) {
+function run(command: string, args: string[], env: NodeJS.ProcessEnv = process.env) {
   return spawn(command, args, {
     cwd: repoRoot,
     env,

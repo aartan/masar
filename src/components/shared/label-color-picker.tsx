@@ -33,14 +33,10 @@ export function LabelColorPicker({
           disabled={disabled}
           className={cn(
             "grid size-5 place-items-center rounded-full border transition-colors disabled:opacity-50",
-            value === color
-              ? "border-foreground"
-              : "border-transparent hover:border-border",
+            value === color ? "border-foreground" : "border-transparent hover:border-border",
           )}
         >
-          <span
-            className={cn("size-2.5 rounded-full", LABEL_COLOR_SWATCH[color])}
-          />
+          <span className={cn("size-2.5 rounded-full", LABEL_COLOR_SWATCH[color])} />
         </button>
       ))}
     </div>

@@ -33,9 +33,7 @@ export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  emailVerified: integer("email_verified", { mode: "boolean" })
-    .notNull()
-    .default(false),
+  emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
   image: text("image"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -83,10 +81,7 @@ export const accounts = sqliteTable(
   },
   (table) => [
     index("accounts_user_id_idx").on(table.userId),
-    uniqueIndex("accounts_provider_account_unique").on(
-      table.providerId,
-      table.accountId,
-    ),
+    uniqueIndex("accounts_provider_account_unique").on(table.providerId, table.accountId),
   ],
 );
 
@@ -128,9 +123,7 @@ export const projects = sqliteTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [
-    index("projects_owner_position_idx").on(table.ownerId, table.position),
-  ],
+  (table) => [index("projects_owner_position_idx").on(table.ownerId, table.position)],
 );
 
 /**
@@ -154,10 +147,9 @@ export const folders = sqliteTable(
     projectId: text("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    parentId: text("parent_id").references(
-      (): AnySQLiteColumn => folders.id,
-      { onDelete: "set null" },
-    ),
+    parentId: text("parent_id").references((): AnySQLiteColumn => folders.id, {
+      onDelete: "set null",
+    }),
     name: text("name").notNull(),
     position: integer("position").notNull().default(0),
     createdAt: createdAt(),
@@ -169,11 +161,7 @@ export const folders = sqliteTable(
       table.parentId,
       table.position,
     ),
-    index("folders_owner_parent_position_idx").on(
-      table.ownerId,
-      table.parentId,
-      table.position,
-    ),
+    index("folders_owner_parent_position_idx").on(table.ownerId, table.parentId, table.position),
   ],
 );
 
@@ -312,16 +300,12 @@ export const subtasks = sqliteTable(
       .notNull()
       .references(() => tasks.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
-    completed: integer("completed", { mode: "boolean" })
-      .notNull()
-      .default(false),
+    completed: integer("completed", { mode: "boolean" }).notNull().default(false),
     position: integer("position").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
   },
-  (table) => [
-    index("subtasks_task_idx").on(table.taskId, table.position),
-  ],
+  (table) => [index("subtasks_task_idx").on(table.taskId, table.position)],
 );
 
 export const comments = sqliteTable(
@@ -357,9 +341,7 @@ export const taskImages = sqliteTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [
-    index("task_images_task_position_idx").on(table.taskId, table.position),
-  ],
+  (table) => [index("task_images_task_position_idx").on(table.taskId, table.position)],
 );
 
 /** Kept out of `boards` so board-list reads stay small. */
@@ -452,9 +434,7 @@ export const syncState = sqliteTable("sync_state", {
   remoteUserId: text("remote_user_id"),
   lastRevision: integer("last_revision").notNull().default(0),
   lastSyncedAt: integer("last_synced_at", { mode: "timestamp_ms" }),
-  bootstrapped: integer("bootstrapped", { mode: "boolean" })
-    .notNull()
-    .default(false),
+  bootstrapped: integer("bootstrapped", { mode: "boolean" }).notNull().default(false),
   /** Suppresses change triggers while remote changes are being applied. */
   applying: integer("applying", { mode: "boolean" }).notNull().default(false),
 });
@@ -476,9 +456,7 @@ export const syncChanges = sqliteTable(
     baseRevision: integer("base_revision"),
     createdAt: createdAt(),
   },
-  (table) => [
-    index("sync_changes_entity_idx").on(table.entityType, table.entityId),
-  ],
+  (table) => [index("sync_changes_entity_idx").on(table.entityType, table.entityId)],
 );
 
 /**
@@ -512,17 +490,11 @@ export const syncConflicts = sqliteTable(
     entityType: text("entity_type").notNull(),
     entityId: text("entity_id").notNull(),
     localData: text("local_data").notNull().default("{}"),
-    localDeleted: integer("local_deleted", { mode: "boolean" })
-      .notNull()
-      .default(false),
-    localUpdatedAt: integer("local_updated_at", { mode: "timestamp_ms" })
-      .notNull(),
+    localDeleted: integer("local_deleted", { mode: "boolean" }).notNull().default(false),
+    localUpdatedAt: integer("local_updated_at", { mode: "timestamp_ms" }).notNull(),
     cloudData: text("cloud_data").notNull().default("{}"),
-    cloudDeleted: integer("cloud_deleted", { mode: "boolean" })
-      .notNull()
-      .default(false),
-    cloudUpdatedAt: integer("cloud_updated_at", { mode: "timestamp_ms" })
-      .notNull(),
+    cloudDeleted: integer("cloud_deleted", { mode: "boolean" }).notNull().default(false),
+    cloudUpdatedAt: integer("cloud_updated_at", { mode: "timestamp_ms" }).notNull(),
     winningRevision: integer("winning_revision").notNull(),
     projectId: text("project_id"),
     projectName: text("project_name"),
@@ -531,9 +503,7 @@ export const syncConflicts = sqliteTable(
     entityLabel: text("entity_label"),
     createdAt: createdAt(),
   },
-  (table) => [
-    index("sync_conflicts_entity_idx").on(table.entityType, table.entityId),
-  ],
+  (table) => [index("sync_conflicts_entity_idx").on(table.entityType, table.entityId)],
 );
 
 /** Per-installation facts (e.g. sample seeded). Never synced. */
@@ -548,7 +518,6 @@ export const workspaceMeta = sqliteTable("workspace_meta", {
  * are untouched. Nothing reads or writes them.
  */
 export const billingCustomers = sqliteTable(
-
   "billing_customers",
   {
     id: text("id").primaryKey(),
@@ -560,9 +529,7 @@ export const billingCustomers = sqliteTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [
-    index("billing_customers_stripe_customer_idx").on(table.stripeCustomerId),
-  ],
+  (table) => [index("billing_customers_stripe_customer_idx").on(table.stripeCustomerId)],
 );
 
 export const subscriptions = sqliteTable(
@@ -610,9 +577,7 @@ export const pendingSignups = sqliteTable(
     email: text("email").notNull().unique(),
     /** Deleted as soon as the account is provisioned or abandoned by cleanup. */
     passwordHash: text("password_hash"),
-    demoContent: integer("demo_content", { mode: "boolean" })
-      .notNull()
-      .default(false),
+    demoContent: integer("demo_content", { mode: "boolean" }).notNull().default(false),
     stripeCustomerId: text("stripe_customer_id"),
     checkoutSessionId: text("checkout_session_id"),
     status: text("status").notNull().default("pending"),

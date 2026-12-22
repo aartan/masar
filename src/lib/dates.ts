@@ -19,10 +19,7 @@ export function addDaysIso(iso: string, days: number): string {
   return todayIso(date);
 }
 
-export function formatDueDate(
-  dueDate: string | null,
-  reference = new Date(),
-): string | null {
+export function formatDueDate(dueDate: string | null, reference = new Date()): string | null {
   if (!dueDate) return null;
   const date = parseISO(`${dueDate}T00:00:00`);
   if (isToday(date)) return "Today";

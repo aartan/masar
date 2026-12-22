@@ -32,11 +32,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { type BlockNoteEditor, type PartialBlock } from "@blocknote/core";
-import {
-  useEditorChange,
-  useEditorDOMElement,
-  useEditorSelectionChange,
-} from "@blocknote/react";
+import { useEditorChange, useEditorDOMElement, useEditorSelectionChange } from "@blocknote/react";
 
 import {
   DropdownMenu,
@@ -149,10 +145,7 @@ export function NoteToolbarButton({
   const button = (
     <button
       type="button"
-      className={cn(
-        "masar-note-toolbar-button",
-        className,
-      )}
+      className={cn("masar-note-toolbar-button", className)}
       aria-label={label}
       aria-pressed={selected}
       aria-disabled={disabled || undefined}
@@ -174,13 +167,7 @@ export function NoteToolbarButton({
   );
 }
 
-function NoteToolbarGroup({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
+function NoteToolbarGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="masar-note-toolbar-group" role="group" aria-label={label}>
       {children}
@@ -250,10 +237,7 @@ export function NoteFormattingToolbar({
   const imageInputRef = React.useRef<HTMLInputElement | null>(null);
   const editorElement = useEditorDOMElement(editor);
 
-  useEditorSelectionChange(
-    () => setSelectionVersion((version) => version + 1),
-    editor,
-  );
+  useEditorSelectionChange(() => setSelectionVersion((version) => version + 1), editor);
   useEditorChange(() => setContentVersion((version) => version + 1), editor);
 
   const openLinkEditor = React.useCallback(() => {
@@ -279,8 +263,7 @@ export function NoteFormattingToolbar({
   const selectedBlocks = editor.getSelection()?.blocks ?? [block];
   const currentType = block.type;
   const activeStyles = editor.getActiveStyles();
-  const textAlignment =
-    "textAlignment" in block.props ? block.props.textAlignment : undefined;
+  const textAlignment = "textAlignment" in block.props ? block.props.textAlignment : undefined;
   const highlightColor =
     "backgroundColor" in activeStyles &&
     typeof activeStyles.backgroundColor === "string" &&
@@ -340,11 +323,7 @@ export function NoteFormattingToolbar({
   const insertTable = () => {
     editor.focus();
     const reference = editor.getTextCursorPosition().block;
-    const [inserted] = editor.insertBlocks(
-      [createTableBlock()],
-      reference,
-      "after",
-    );
+    const [inserted] = editor.insertBlocks([createTableBlock()], reference, "after");
     if (!inserted) {
       toast.error("Could not insert a table");
       return;
@@ -385,9 +364,7 @@ export function NoteFormattingToolbar({
     try {
       const result = await upload(file, imageBlock.id);
       const url =
-        typeof result === "string"
-          ? result
-          : (result as { props?: { url?: unknown } }).props?.url;
+        typeof result === "string" ? result : (result as { props?: { url?: unknown } }).props?.url;
       if (typeof url !== "string") {
         throw new Error("The image upload returned no URL.");
       }
@@ -415,9 +392,7 @@ export function NoteFormattingToolbar({
     if (linkText) {
       editor.createLink(validation.url, linkText);
     } else {
-      editor.insertInlineContent([
-        { type: "link", href: validation.url, content: validation.url },
-      ]);
+      editor.insertInlineContent([{ type: "link", href: validation.url, content: validation.url }]);
     }
     setLinkOpen(false);
   };
@@ -609,10 +584,7 @@ export function NoteFormattingToolbar({
               Cancel
             </button>
             {linkError && (
-              <span
-                className="masar-note-link-error"
-                role="alert"
-              >
+              <span className="masar-note-link-error" role="alert">
                 {linkError}
               </span>
             )}
@@ -797,10 +769,7 @@ export function NoteFormattingToolbar({
                       onSelect={() => toggleHighlight(color.value)}
                     >
                       <span
-                        className={cn(
-                          "mr-2 size-3.5 rounded-full",
-                          SWATCH_CLASSES[color.value],
-                        )}
+                        className={cn("mr-2 size-3.5 rounded-full", SWATCH_CLASSES[color.value])}
                       />
                       {color.label}
                       {highlightColor === color.value && (
@@ -838,10 +807,7 @@ export function NoteFormattingToolbar({
           <>
             <span className="masar-note-toolbar-divider" aria-hidden="true" />
             <NoteToolbarGroup label="Markdown">
-              <NoteToolbarButton
-                label="Switch to Markdown"
-                onClick={onSwitchToMarkdown}
-              >
+              <NoteToolbarButton label="Switch to Markdown" onClick={onSwitchToMarkdown}>
                 <Braces />
               </NoteToolbarButton>
             </NoteToolbarGroup>

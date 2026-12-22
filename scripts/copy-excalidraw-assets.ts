@@ -22,9 +22,7 @@ const source = path.join(
 const target = path.join(root, "public", "excalidraw-assets", "fonts");
 
 if (!existsSync(source)) {
-  console.error(
-    "[excalidraw-assets] source fonts not found; is @excalidraw/excalidraw installed?",
-  );
+  console.error("[excalidraw-assets] source fonts not found; is @excalidraw/excalidraw installed?");
   process.exit(1);
 }
 

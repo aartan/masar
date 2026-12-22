@@ -21,12 +21,10 @@ function iso(offset: number): string {
 }
 
 // Drop away from the cell's existing task chips.
-const dropInCellCorner = (box: {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}) => ({ x: box.x + box.width - 12, y: box.y + box.height - 12 });
+const dropInCellCorner = (box: { x: number; y: number; width: number; height: number }) => ({
+  x: box.x + box.width - 12,
+  y: box.y + box.height - 12,
+});
 
 test.describe("calendar view", () => {
   test.beforeEach(async ({ page }) => {
@@ -70,14 +68,9 @@ test.describe("calendar view", () => {
       }
 
       await page.goto("/");
-      await page
-        .locator("aside")
-        .getByRole("link", { name: "Calendar", exact: true })
-        .click();
+      await page.locator("aside").getByRole("link", { name: "Calendar", exact: true }).click();
       await expect(page).toHaveURL(/\/calendar$/);
-      await expect(
-        page.getByRole("heading", { name: "Calendar", level: 1 }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Calendar", level: 1 })).toBeVisible();
 
       const unscheduledPanel = page.getByRole("region", {
         name: "Unscheduled tasks",
@@ -91,9 +84,7 @@ test.describe("calendar view", () => {
         }),
       ).toBeVisible();
 
-      await expect(
-        page.getByRole("button", { name: "Open task: Calendar overdue" }),
-      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Open task: Calendar overdue" })).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Open task: Calendar completed" }),
       ).toBeVisible();
@@ -105,9 +96,10 @@ test.describe("calendar view", () => {
       await expect(moreTasks).toHaveText("+2 more");
 
       await moreTasks.click();
-      await expect(
-        page.getByRole("button", { name: "Day", exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("button", { name: "Day", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       await expect(
         page.getByRole("button", {
           name: "Open task: Calendar upcoming D",
@@ -115,9 +107,10 @@ test.describe("calendar view", () => {
       ).toBeVisible();
 
       await page.getByRole("button", { name: "Week", exact: true }).click();
-      await expect(
-        page.getByRole("button", { name: "Week", exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("button", { name: "Week", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       // The week view is anchored to the drilled-into day.
       await expect(
         page.getByRole("button", { name: "Open task: Calendar upcoming A" }),
@@ -125,14 +118,12 @@ test.describe("calendar view", () => {
 
       await page.getByRole("button", { name: "Month", exact: true }).click();
 
-      await page
-        .getByRole("button", { name: "Open task: Calendar overdue" })
-        .click();
+      await page.getByRole("button", { name: "Open task: Calendar overdue" }).click();
       const sheet = page.getByRole("dialog", { name: "Task details" });
       await expect(sheet).toBeVisible();
-      await expect(
-        sheet.getByRole("textbox", { name: "Task title" }),
-      ).toHaveValue("Calendar overdue");
+      await expect(sheet.getByRole("textbox", { name: "Task title" })).toHaveValue(
+        "Calendar overdue",
+      );
       await sheet.getByRole("button", { name: "Close task details" }).click();
       await expect(sheet).toHaveCount(0);
 
@@ -158,9 +149,7 @@ test.describe("calendar view", () => {
           }
         ).task.dueDate,
       ).toBe(iso(1));
-      await expect(
-        unscheduledPanel.getByText("Everything is scheduled"),
-      ).toBeVisible();
+      await expect(unscheduledPanel.getByText("Everything is scheduled")).toBeVisible();
 
       const secondPatch = page.waitForResponse(
         (response) =>
@@ -189,13 +178,10 @@ test.describe("calendar view", () => {
       const calendar = (await calendarResponse.json()) as {
         calendar: { tasks: Array<{ id: string; dueDate: string | null }> };
       };
-      expect(
-        calendar.calendar.tasks.find((task) => task.id === unscheduled.id)
-          ?.dueDate,
-      ).toBe(iso(1));
-      expect(
-        calendar.calendar.tasks.find((task) => task.id === overdue.id)?.dueDate,
-      ).toBe(iso(3));
+      expect(calendar.calendar.tasks.find((task) => task.id === unscheduled.id)?.dueDate).toBe(
+        iso(1),
+      );
+      expect(calendar.calendar.tasks.find((task) => task.id === overdue.id)?.dueDate).toBe(iso(3));
       await expect(
         page
           .getByRole("region", { name: "Unscheduled tasks" })
@@ -208,9 +194,7 @@ test.describe("calendar view", () => {
     }
   });
 
-  test("is responsive and exposes the unscheduled list on mobile", async ({
-    page,
-  }) => {
+  test("is responsive and exposes the unscheduled list on mobile", async ({ page }) => {
     const errors = collectPageErrors(page);
     const boardName = uniqueName("E2E Calendar Mobile");
     let boardId: string | undefined;
@@ -237,28 +221,16 @@ test.describe("calendar view", () => {
       await nav.getByRole("link", { name: "Calendar", exact: true }).click();
 
       await expect(page).toHaveURL(/\/calendar$/);
-      await expect(
-        page.getByRole("heading", { name: "Calendar", level: 1 }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: "Month", exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: "Week", exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: "Day", exact: true }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Calendar", level: 1 })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Month", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Week", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Day", exact: true })).toBeVisible();
 
       const mobilePanel = page.getByRole("region", {
         name: "Unscheduled tasks",
       });
-      await expect(
-        mobilePanel.getByLabel("1 unscheduled task", { exact: true }),
-      ).toBeVisible();
-      await mobilePanel
-        .getByRole("button", { name: "Expand unscheduled tasks" })
-        .click();
+      await expect(mobilePanel.getByLabel("1 unscheduled task", { exact: true })).toBeVisible();
+      await mobilePanel.getByRole("button", { name: "Expand unscheduled tasks" }).click();
       await expect(
         mobilePanel.getByRole("button", {
           name: "Open task: Mobile unscheduled",
@@ -268,20 +240,17 @@ test.describe("calendar view", () => {
       // Month cells collapse to dots on phones; the day view exposes the
       // scheduled tasks and still opens the shared task sheet.
       const todayLabel = format(TODAY, "EEEE, MMMM d, yyyy");
-      await page
-        .getByRole("button", { name: `Open ${todayLabel}` })
-        .click();
-      await expect(
-        page.getByRole("button", { name: "Day", exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
+      await page.getByRole("button", { name: `Open ${todayLabel}` }).click();
+      await expect(page.getByRole("button", { name: "Day", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       const scheduledChip = page.getByRole("button", {
         name: "Open task: Mobile scheduled",
       });
       await expect(scheduledChip).toBeVisible();
       await scheduledChip.click();
-      await expect(
-        page.getByRole("dialog", { name: "Task details" }),
-      ).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Task details" })).toBeVisible();
 
       expect(errors).toEqual([]);
     } finally {

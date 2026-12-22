@@ -14,24 +14,16 @@ const ThemeContext = React.createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = "masar:theme";
 
 function systemTheme(): "light" | "dark" {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 function readTheme(): Theme {
   const bridgeTheme = window.masarDesktop?.initialTheme;
-  if (
-    bridgeTheme === "light" ||
-    bridgeTheme === "dark" ||
-    bridgeTheme === "system"
-  ) {
+  if (bridgeTheme === "light" || bridgeTheme === "dark" || bridgeTheme === "system") {
     return bridgeTheme;
   }
   const stored = window.localStorage.getItem(STORAGE_KEY);
-  return stored === "light" || stored === "dark" || stored === "system"
-    ? stored
-    : "light";
+  return stored === "light" || stored === "dark" || stored === "system" ? stored : "light";
 }
 
 function applyTheme(theme: Theme): "light" | "dark" {
@@ -44,8 +36,8 @@ function applyTheme(theme: Theme): "light" | "dark" {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = React.useState<Theme>(() => readTheme());
-  const [resolvedTheme, setResolvedTheme] = React.useState<"light" | "dark">(
-    () => (theme === "system" ? "light" : theme),
+  const [resolvedTheme, setResolvedTheme] = React.useState<"light" | "dark">(() =>
+    theme === "system" ? "light" : theme,
   );
 
   React.useLayoutEffect(() => {

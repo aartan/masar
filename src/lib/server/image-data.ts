@@ -58,9 +58,7 @@ export function parseImageDataUrl(value: unknown): ParsedImageDataUrl {
     };
   }
 
-  const base64 = parts
-    .slice(1)
-    .some((part) => part.trim().toLowerCase() === "base64");
+  const base64 = parts.slice(1).some((part) => part.trim().toLowerCase() === "base64");
 
   try {
     const payload = value.slice(comma + 1);
@@ -119,20 +117,14 @@ export function validateSceneEmbeddedImages(scene: string): void {
       decodeVerifiedImageDataUrl(dataURL);
     } catch (error) {
       if (error instanceof ApiError) {
-        throw new ApiError(
-          labelled(error.message, `Image file "${fileId}"`),
-          error.status,
-        );
+        throw new ApiError(labelled(error.message, `Image file "${fileId}"`), error.status);
       }
       throw error;
     }
   }
 }
 
-function walkNoteBlock(
-  block: Record<string, unknown>,
-  onUrl: (url: string) => void,
-): void {
+function walkNoteBlock(block: Record<string, unknown>, onUrl: (url: string) => void): void {
   const props = block.props;
   if (props && typeof props === "object" && !Array.isArray(props)) {
     const url = (props as Record<string, unknown>).url;

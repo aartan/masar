@@ -107,10 +107,7 @@ const keepLocalConflictSchema = z.object({
 function requireSyncScope(): string {
   const scope = process.env.MASAR_SYNC_SCOPE?.trim();
   if (!scope) {
-    throw new ApiError(
-      "This workspace is not connected to premium sync.",
-      409,
-    );
+    throw new ApiError("This workspace is not connected to premium sync.", 409);
   }
   return scope;
 }
@@ -131,10 +128,7 @@ syncRoutes.post("/sync/prepare", async (c) => {
     const input = await parseJsonBody(c.req.raw, prepareSchema);
     const scope = requireSyncScope();
     if (input.remoteUserId !== scope) {
-      throw new ApiError(
-        "This workspace belongs to a different premium account.",
-        409,
-      );
+      throw new ApiError("This workspace belongs to a different premium account.", 409);
     }
     await ensureSyncWorkspaceUser();
     return jsonOk({

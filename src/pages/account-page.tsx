@@ -14,10 +14,7 @@ import { toast } from "sonner";
 
 import { AccountSettingsHeading } from "@/components/account/account-settings-heading";
 import { DeleteAccountLink } from "@/components/account/delete-account-link";
-import {
-  SubscribeButton,
-  SubscribeSection,
-} from "@/components/account/subscribe-section";
+import { SubscribeButton, SubscribeSection } from "@/components/account/subscribe-section";
 import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -71,11 +68,7 @@ export function AccountPage() {
       })
       .catch((caught: unknown) => {
         if (active) {
-          setError(
-            caught instanceof Error
-              ? caught.message
-              : "Could not load your account.",
-          );
+          setError(caught instanceof Error ? caught.message : "Could not load your account.");
         }
       })
       .finally(() => {
@@ -108,9 +101,7 @@ export function AccountPage() {
       setPremium(status);
       return status;
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "The action could not be completed.",
-      );
+      setError(caught instanceof Error ? caught.message : "The action could not be completed.");
       return null;
     } finally {
       setBusy(null);
@@ -146,11 +137,7 @@ export function AccountPage() {
         description: result.message,
       });
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not request a password reset.",
-      );
+      setError(caught instanceof Error ? caught.message : "Could not request a password reset.");
     } finally {
       setBusy(null);
     }
@@ -159,10 +146,7 @@ export function AccountPage() {
   async function submitAuth(event: React.FormEvent) {
     event.preventDefault();
     if (!bridge) return;
-    if (
-      !email.trim() ||
-      (mode === "register" ? password.trim().length : password.length) < 8
-    ) {
+    if (!email.trim() || (mode === "register" ? password.trim().length : password.length) < 8) {
       setError("Enter a valid email and a password of at least 8 characters.");
       return;
     }
@@ -204,11 +188,7 @@ export function AccountPage() {
         description: `${result.boards} space(s) and ${result.tasks} task(s) copied to your cloud workspace and queued for sync.`,
       });
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not import the local workspace.",
-      );
+      setError(caught instanceof Error ? caught.message : "Could not import the local workspace.");
     } finally {
       setBusy(null);
     }
@@ -221,14 +201,10 @@ export function AccountPage() {
     try {
       if (action === "checkout") await bridge.startCheckout();
       else await bridge.openPortal();
-      setNotice(
-        "Complete the secure Stripe step in your browser, then refresh your status here.",
-      );
+      setNotice("Complete the secure Stripe step in your browser, then refresh your status here.");
       toast.success("Browser opened");
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not open billing.",
-      );
+      setError(caught instanceof Error ? caught.message : "Could not open billing.");
     } finally {
       setBusy(null);
     }
@@ -244,9 +220,8 @@ export function AccountPage() {
           />
           <Card className="mt-6">
             <CardContent className="px-5 py-6 text-[13px] leading-relaxed text-muted-foreground">
-              Cloud sync is available in the Masar desktop application.
-              This browser preview always uses the local SQLite workspace and
-              works fully offline.
+              Cloud sync is available in the Masar desktop application. This browser preview always
+              uses the local SQLite workspace and works fully offline.
             </CardContent>
           </Card>
         </div>
@@ -260,9 +235,7 @@ export function AccountPage() {
         <PageSurface className="grid h-full place-items-center px-6 text-center">
           <div className="max-w-sm">
             <p className="text-[13px] font-medium">Could not load your account</p>
-            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
-              {error}
-            </p>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{error}</p>
           </div>
         </PageSurface>
       );
@@ -328,10 +301,10 @@ export function AccountPage() {
               </CardHeader>
               <CardContent className="space-y-3 text-[12.5px] leading-relaxed text-muted-foreground">
                 <p>
-                  Your local workspace stays free and fully functional offline.
-                  Sign in to access your cloud workspace. Changes sync automatically
-                  across your devices while your subscription is active. Your local 
-                  data is only uploaded when you choose to import it.
+                  Your local workspace stays free and fully functional offline. Sign in to access
+                  your cloud workspace. Changes sync automatically across your devices while your
+                  subscription is active. Your local data is only uploaded when you choose to import
+                  it.
                 </p>
               </CardContent>
             </Card>
@@ -393,8 +366,8 @@ export function AccountPage() {
                                 "If an account exists for that email, we've sent password reset instructions."}
                             </p>
                             <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">
-                              The link expires after a short time. Check your
-                              spam folder if you don't see it.
+                              The link expires after a short time. Check your spam folder if you
+                              don't see it.
                             </p>
                           </div>
                         </div>
@@ -411,8 +384,8 @@ export function AccountPage() {
                   ) : (
                     <form onSubmit={submitPasswordReset} className="space-y-4">
                       <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-                        Enter the email address for your Masar account and we'll
-                        send a secure password reset link.
+                        Enter the email address for your Masar account and we'll send a secure
+                        password reset link.
                       </p>
                       <div className="space-y-1.5">
                         <Label htmlFor="reset-email">Email</Label>
@@ -427,11 +400,7 @@ export function AccountPage() {
                           autoFocus
                         />
                       </div>
-                      <Button
-                        type="submit"
-                        className="w-full"
-                        disabled={busy !== null}
-                      >
+                      <Button type="submit" className="w-full" disabled={busy !== null}>
                         {busy === "forgot" ? (
                           <Loader2 className="size-4 animate-spin" />
                         ) : (
@@ -496,20 +465,12 @@ export function AccountPage() {
                         type="password"
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
-                        autoComplete={
-                          mode === "register"
-                            ? "new-password"
-                            : "current-password"
-                        }
+                        autoComplete={mode === "register" ? "new-password" : "current-password"}
                         placeholder="At least 8 characters"
                         disabled={busy !== null}
                       />
                     </div>
-                    <Button
-                      type="submit"
-                      className="w-full"
-                      disabled={busy !== null}
-                    >
+                    <Button type="submit" className="w-full" disabled={busy !== null}>
                       {busy === "login" || busy === "register" ? (
                         <Loader2 className="size-4 animate-spin" />
                       ) : (
@@ -608,19 +569,12 @@ function ConnectedAccount({
 }) {
   const entitlement = premium.entitlement;
   const summary = entitlement ? entitlementSummary(entitlement) : null;
-  const price = formatBillingAmount(
-    premium.subscription?.amount,
-    premium.subscription?.currency,
-  );
+  const price = formatBillingAmount(premium.subscription?.amount, premium.subscription?.currency);
   const interval = billingIntervalLabel(premium.subscription?.interval);
   const endDate = formatBillingDate(
-    entitlement
-      ? entitlementEndDate(entitlement)
-      : premium.subscription?.currentPeriodEnd,
+    entitlement ? entitlementEndDate(entitlement) : premium.subscription?.currentPeriodEnd,
   );
-  const endLabel = entitlement
-    ? entitlementEndLabel(entitlement)
-    : "Current period ends";
+  const endLabel = entitlement ? entitlementEndLabel(entitlement) : "Current period ends";
   const showSubscribe = premium.billingConfigured && !entitlement?.entitled;
   const hasEndedSubscription =
     entitlement?.reason === "expired" || entitlement?.reason === "canceled";
@@ -629,113 +583,100 @@ function ConnectedAccount({
     <>
       <Card className="mt-6">
         <CardHeader className="gap-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <CardTitle className="truncate">
-              {premium.user?.name ?? "Account"}
-            </CardTitle>
-            <p className="truncate text-[12px] text-muted-foreground">
-              {premium.user?.email}
-            </p>
-          </div>
-          {entitlement && (
-            <Badge variant={statusTone(entitlement)}>
-              {statusLabel(entitlement)}
-            </Badge>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {entitlement && summary && (
-          <div>
-            <p className="text-[14px] font-medium text-foreground">
-              {summary.title}
-            </p>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
-              {summary.description}
-            </p>
-          </div>
-        )}
-
-        {premium.subscription && (
-          <>
-            <Separator />
-            <dl className="grid gap-1.5 text-[12.5px] sm:grid-cols-2">
-              <Detail
-                label="Plan"
-                value={premium.subscription.planName ?? "Cloud Sync"}
-              />
-              <Detail
-                label="Price"
-                value={
-                  price ? `${price}${interval ? ` / ${interval}` : ""}` : null
-                }
-              />
-              <Detail label={endLabel} value={endDate} />
-            </dl>
-          </>
-        )}
-
-        <Separator />
-
-        <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-          You're using your cloud workspace. Changes sync automatically in 
-          the background while you're signed in. Your local workspace remains 
-          untouched and becomes active again when you sign out.
-        </p>
-
-        {premium.error && (
-          <p className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-[12px] leading-relaxed text-destructive">
-            {premium.error}
-          </p>
-        )}
-
-        {!premium.billingConfigured && (
-          <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-[12px] leading-relaxed text-muted-foreground">
-            Billing is not currently available. Existing access rules still apply.
-          </p>
-        )}
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <Button variant="outline" onClick={onImportLocal} disabled={busy !== null}>
-            {busy === "import" ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Cloud className="size-4" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <CardTitle className="truncate">{premium.user?.name ?? "Account"}</CardTitle>
+              <p className="truncate text-[12px] text-muted-foreground">{premium.user?.email}</p>
+            </div>
+            {entitlement && (
+              <Badge variant={statusTone(entitlement)}>{statusLabel(entitlement)}</Badge>
             )}
-            Import local workspace
-          </Button>
-          <Button variant="outline" onClick={onRefresh} disabled={busy !== null}>
-            {busy === "refresh" ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <RefreshCw className="size-4" />
-            )}
-            Refresh status
-          </Button>
-          {showSubscribe && !hasEndedSubscription && (
-            <SubscribeButton busy={busy} onCheckout={onCheckout} />
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {entitlement && summary && (
+            <div>
+              <p className="text-[14px] font-medium text-foreground">{summary.title}</p>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
+                {summary.description}
+              </p>
+            </div>
           )}
-          {premium.billingConfigured && premium.subscription && (
-            <Button variant="outline" onClick={onPortal} disabled={busy !== null}>
-              {busy === "portal" ? (
+
+          {premium.subscription && (
+            <>
+              <Separator />
+              <dl className="grid gap-1.5 text-[12.5px] sm:grid-cols-2">
+                <Detail label="Plan" value={premium.subscription.planName ?? "Cloud Sync"} />
+                <Detail
+                  label="Price"
+                  value={price ? `${price}${interval ? ` / ${interval}` : ""}` : null}
+                />
+                <Detail label={endLabel} value={endDate} />
+              </dl>
+            </>
+          )}
+
+          <Separator />
+
+          <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+            You're using your cloud workspace. Changes sync automatically in the background while
+            you're signed in. Your local workspace remains untouched and becomes active again when
+            you sign out.
+          </p>
+
+          {premium.error && (
+            <p className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-[12px] leading-relaxed text-destructive">
+              {premium.error}
+            </p>
+          )}
+
+          {!premium.billingConfigured && (
+            <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-[12px] leading-relaxed text-muted-foreground">
+              Billing is not currently available. Existing access rules still apply.
+            </p>
+          )}
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <Button variant="outline" onClick={onImportLocal} disabled={busy !== null}>
+              {busy === "import" ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
-                <ExternalLink className="size-4" />
+                <Cloud className="size-4" />
               )}
-              Manage billing
+              Import local workspace
             </Button>
-          )}
-          <Button variant="ghost" onClick={onLogout} disabled={busy !== null}>
-            {busy === "logout" ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <LogOut className="size-4" />
+            <Button variant="outline" onClick={onRefresh} disabled={busy !== null}>
+              {busy === "refresh" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <RefreshCw className="size-4" />
+              )}
+              Refresh status
+            </Button>
+            {showSubscribe && !hasEndedSubscription && (
+              <SubscribeButton busy={busy} onCheckout={onCheckout} />
             )}
-            Sign out
-          </Button>
-        </div>
-      </CardContent>
+            {premium.billingConfigured && premium.subscription && (
+              <Button variant="outline" onClick={onPortal} disabled={busy !== null}>
+                {busy === "portal" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <ExternalLink className="size-4" />
+                )}
+                Manage billing
+              </Button>
+            )}
+            <Button variant="ghost" onClick={onLogout} disabled={busy !== null}>
+              {busy === "logout" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <LogOut className="size-4" />
+              )}
+              Sign out
+            </Button>
+          </div>
+        </CardContent>
       </Card>
       {showSubscribe && hasEndedSubscription && (
         <SubscribeSection busy={busy} onCheckout={onCheckout} />

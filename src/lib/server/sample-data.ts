@@ -104,8 +104,7 @@ const SAMPLE_TASKS: SampleTask[] = [
   },
   {
     title: "Research calendar integrations",
-    description:
-      "Compare Google Calendar, Outlook, and Cron. Focus on two-way due-date sync.",
+    description: "Compare Google Calendar, Outlook, and Cron. Focus on two-way due-date sync.",
     column: "Backlog",
     priority: "medium",
     complexity: "M",
@@ -170,10 +169,7 @@ const SAMPLE_TASKS: SampleTask[] = [
     complexity: "M",
     dueInDays: 3,
     labels: ["Engineering"],
-    subtasks: [
-      { title: "Pick an event taxonomy" },
-      { title: "Add server-side events" },
-    ],
+    subtasks: [{ title: "Pick an event taxonomy" }, { title: "Add server-side events" }],
     createdDaysAgo: 4,
     updatedAgo: { unit: "hours", value: 26 },
   },
@@ -299,8 +295,7 @@ const SAMPLE_TASKS: SampleTask[] = [
   },
   {
     title: "Ship marketing site",
-    description:
-      "A fast landing page with a live product tour and clear pricing.",
+    description: "A fast landing page with a live product tour and clear pricing.",
     column: "Done",
     priority: "medium",
     complexity: "L",
@@ -669,36 +664,32 @@ export function buildSampleWorkspace(ownerId: string): SampleWorkspaceRows {
   ];
 
   const columnIds = new Map<string, string>();
-  const columnRows: Array<typeof columns.$inferInsert> = SAMPLE_COLUMNS.map(
-    (column, index) => {
-      const id = randomUUID();
-      columnIds.set(column.name, id);
-      return {
-        id,
-        boardId: kanbanBoardId,
-        name: column.name,
-        position: index,
-        isDone: column.isDone,
-        createdAt: daysAgo(14),
-        updatedAt: daysAgo(14),
-      };
-    },
-  );
+  const columnRows: Array<typeof columns.$inferInsert> = SAMPLE_COLUMNS.map((column, index) => {
+    const id = randomUUID();
+    columnIds.set(column.name, id);
+    return {
+      id,
+      boardId: kanbanBoardId,
+      name: column.name,
+      position: index,
+      isDone: column.isDone,
+      createdAt: daysAgo(14),
+      updatedAt: daysAgo(14),
+    };
+  });
 
   const labelIds = new Map<string, string>();
-  const labelRows: Array<typeof labels.$inferInsert> = SAMPLE_LABELS.map(
-    (label, index) => {
-      const id = randomUUID();
-      labelIds.set(label.name, id);
-      return {
-        id,
-        boardId: kanbanBoardId,
-        name: label.name,
-        color: label.color,
-        createdAt: new Date(daysAgo(14).getTime() + index * 1000),
-      };
-    },
-  );
+  const labelRows: Array<typeof labels.$inferInsert> = SAMPLE_LABELS.map((label, index) => {
+    const id = randomUUID();
+    labelIds.set(label.name, id);
+    return {
+      id,
+      boardId: kanbanBoardId,
+      name: label.name,
+      color: label.color,
+      createdAt: new Date(daysAgo(14).getTime() + index * 1000),
+    };
+  });
 
   const taskRows: Array<typeof tasks.$inferInsert> = [];
   const taskLabelRows: Array<typeof taskLabels.$inferInsert> = [];
@@ -730,8 +721,7 @@ export function buildSampleWorkspace(ownerId: string): SampleWorkspaceRows {
       description: task.description ?? null,
       priority: task.priority,
       complexity: task.complexity,
-      dueDate:
-        task.dueInDays === undefined ? null : isoDateFromNow(task.dueInDays),
+      dueDate: task.dueInDays === undefined ? null : isoDateFromNow(task.dueInDays),
       position,
       completedAt,
       createdAt,

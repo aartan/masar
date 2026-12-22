@@ -11,8 +11,7 @@ const buttonVariants = cva(
       variant: {
         default:
           "bg-primary text-primary-foreground shadow-[inset_0_1px_0_oklch(1_0_0/0.12),0_1px_2px_oklch(0.2_0.01_150/0.12)] hover:bg-primary/90 active:translate-y-px",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/75",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/75",
         outline:
           "border border-border bg-card/60 text-foreground shadow-[0_1px_0_oklch(1_0_0/0.5)_inset] hover:border-border/80 hover:bg-accent/60",
         ghost: "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
@@ -43,8 +42,7 @@ function Button({
   size,
   asChild = false,
   ...props
-}: React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
+}: React.ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
   const Comp = asChild ? Slot : "button";
   return (
     <Comp

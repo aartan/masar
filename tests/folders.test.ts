@@ -1,11 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { boards, projects } from "@/db/schema";
-import {
-  createBoard,
-  listBoards,
-  moveBoard,
-} from "@/lib/server/boards";
+import { createBoard, listBoards, moveBoard } from "@/lib/server/boards";
 import {
   createFolder,
   deleteFolder,
@@ -82,46 +78,26 @@ describe("folders", () => {
     expect(folderSpace.position).toBe(0);
 
     const detail = await getProjectDetail(project.id, owner.id, test.db);
-    expect(detail.folders.map((folder) => folder.name).sort()).toEqual([
-      "Marketing",
-      "Q3",
-    ]);
-    expect(
-      detail.boards.find((board) => board.id === folderSpace.id)?.folderId,
-    ).toBe(q3.id);
+    expect(detail.folders.map((folder) => folder.name).sort()).toEqual(["Marketing", "Q3"]);
+    expect(detail.boards.find((board) => board.id === folderSpace.id)?.folderId).toBe(q3.id);
   });
 
   it("re-parents and reorders folders without allowing cycles", async () => {
     const project = await makeProject();
-    const alpha = await createFolder(
-      { projectId: project.id, name: "Alpha" },
-      owner.id,
-      test.db,
-    );
-    const beta = await createFolder(
-      { projectId: project.id, name: "Beta" },
-      owner.id,
-      test.db,
-    );
+    const alpha = await createFolder({ projectId: project.id, name: "Alpha" }, owner.id, test.db);
+    const beta = await createFolder({ projectId: project.id, name: "Beta" }, owner.id, test.db);
     const child = await createFolder(
       { projectId: project.id, parentId: alpha.id, name: "Child" },
       owner.id,
       test.db,
     );
 
-    await moveFolder(
-      beta.id,
-      { parentId: alpha.id, index: 0 },
-      owner.id,
-      test.db,
-    );
+    await moveFolder(beta.id, { parentId: alpha.id, index: 0 }, owner.id, test.db);
     let folders = await listFolders(owner.id, test.db);
     const betaMoved = folders.find((folder) => folder.id === beta.id)!;
     expect(betaMoved.parentId).toBe(alpha.id);
     expect(betaMoved.position).toBe(0);
-    expect(
-      folders.find((folder) => folder.id === child.id)?.position,
-    ).toBe(1);
+    expect(folders.find((folder) => folder.id === child.id)?.position).toBe(1);
 
     await expect(
       moveFolder(alpha.id, { parentId: child.id, index: 0 }, owner.id, test.db),
@@ -140,21 +116,9 @@ describe("folders", () => {
 
   it("moves spaces into folders and back to the project root", async () => {
     const project = await makeProject();
-    const folder = await createFolder(
-      { projectId: project.id, name: "Folder" },
-      owner.id,
-      test.db,
-    );
-    const first = await createBoard(
-      { name: "First", projectId: project.id },
-      owner.id,
-      test.db,
-    );
-    const second = await createBoard(
-      { name: "Second", projectId: project.id },
-      owner.id,
-      test.db,
-    );
+    const folder = await createFolder({ projectId: project.id, name: "Folder" }, owner.id, test.db);
+    const first = await createBoard({ name: "First", projectId: project.id }, owner.id, test.db);
+    const second = await createBoard({ name: "Second", projectId: project.id }, owner.id, test.db);
 
     await moveBoard(
       { projectId: project.id, folderId: folder.id, boardIds: [first.id] },
@@ -195,11 +159,7 @@ describe("folders", () => {
       owner.id,
       test.db,
     );
-    const doomed = await createFolder(
-      { projectId: project.id, name: "Doomed" },
-      owner.id,
-      test.db,
-    );
+    const doomed = await createFolder({ projectId: project.id, name: "Doomed" }, owner.id, test.db);
     const child = await createFolder(
       { projectId: project.id, parentId: doomed.id, name: "Child" },
       owner.id,
@@ -215,9 +175,7 @@ describe("folders", () => {
 
     const folders = await listFolders(owner.id, test.db);
     expect(folders.some((folder) => folder.id === doomed.id)).toBe(false);
-    expect(folders.find((folder) => folder.id === existing.id)?.position).toBe(
-      0,
-    );
+    expect(folders.find((folder) => folder.id === existing.id)?.position).toBe(0);
     expect(folders.find((folder) => folder.id === child.id)).toMatchObject({
       parentId: null,
       position: 1,
@@ -243,31 +201,17 @@ describe("folders", () => {
       test.db,
     );
 
-    const renamed = await updateFolder(
-      folder.id,
-      { name: "Renamed" },
-      owner.id,
-      test.db,
-    );
+    const renamed = await updateFolder(folder.id, { name: "Renamed" }, owner.id, test.db);
     expect(renamed.name).toBe("Renamed");
 
     await expect(
-      moveFolder(
-        folder.id,
-        { parentId: otherFolder.id, index: 0 },
-        owner.id,
-        test.db,
-      ),
+      moveFolder(folder.id, { parentId: otherFolder.id, index: 0 }, owner.id, test.db),
     ).rejects.toThrow(/between projects/i);
   });
 
   it("deletes a project's folder tree and spaces together", async () => {
     const project = await makeProject("With folders");
-    const parent = await createFolder(
-      { projectId: project.id, name: "Parent" },
-      owner.id,
-      test.db,
-    );
+    const parent = await createFolder({ projectId: project.id, name: "Parent" }, owner.id, test.db);
     const child = await createFolder(
       { projectId: project.id, parentId: parent.id, name: "Child" },
       owner.id,
@@ -288,33 +232,19 @@ describe("folders", () => {
 
   it("keeps archived projects read-only and scopes folders to their owner", async () => {
     const project = await makeProject();
-    const folder = await createFolder(
-      { projectId: project.id, name: "Locked" },
-      owner.id,
-      test.db,
-    );
+    const folder = await createFolder({ projectId: project.id, name: "Locked" }, owner.id, test.db);
     await archiveProject(project.id, owner.id, test.db);
 
     await expect(
-      createFolder(
-        { projectId: project.id, name: "Nope" },
-        owner.id,
-        test.db,
-      ),
+      createFolder({ projectId: project.id, name: "Nope" }, owner.id, test.db),
     ).rejects.toThrow(/archived/i);
-    await expect(
-      updateFolder(folder.id, { name: "Nope" }, owner.id, test.db),
-    ).rejects.toThrow(/archived/i);
-    await expect(
-      deleteFolder(folder.id, owner.id, test.db),
-    ).rejects.toThrow(/archived/i);
+    await expect(updateFolder(folder.id, { name: "Nope" }, owner.id, test.db)).rejects.toThrow(
+      /archived/i,
+    );
+    await expect(deleteFolder(folder.id, owner.id, test.db)).rejects.toThrow(/archived/i);
 
     await expect(
-      createFolder(
-        { projectId: project.id, name: "Wrong owner" },
-        other.id,
-        test.db,
-      ),
+      createFolder({ projectId: project.id, name: "Wrong owner" }, other.id, test.db),
     ).rejects.toThrow(/not found/i);
     await expect(
       updateFolder(folder.id, { name: "Wrong owner" }, other.id, test.db),

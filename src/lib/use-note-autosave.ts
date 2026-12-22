@@ -3,14 +3,8 @@ import * as React from "react";
 import type { BlockNoteEditor } from "@blocknote/core";
 
 import { api } from "@/lib/client-api";
-import {
-  canonicalizeNoteDocument,
-  noteDocumentsEquivalent,
-} from "@/lib/note-document";
-import {
-  forgetPendingDocument,
-  rememberPendingDocument,
-} from "@/lib/note-pending-document";
+import { canonicalizeNoteDocument, noteDocumentsEquivalent } from "@/lib/note-document";
+import { forgetPendingDocument, rememberPendingDocument } from "@/lib/note-pending-document";
 import { NoteSaveLoop, type NoteSaveStatus } from "@/lib/note-save-loop";
 import type { NoteDocument, NoteFormat } from "@/lib/types";
 
@@ -66,23 +60,20 @@ export function useNoteAutosave({
   boardIdRef.current = boardId;
   const formatRef = React.useRef<NoteFormat>("rich");
 
-  const persistNow = React.useCallback(
-    (targetBoardId: string, serialized: string) => {
-      const format = formatRef.current;
-      void api(`/api/boards/${targetBoardId}/document`, {
-        method: "PUT",
-        body: JSON.stringify(
-          format === "markdown"
-            ? { format: "markdown", markdown: serialized }
-            : {
-                format: "rich",
-                document: canonicalizeNoteDocument(serialized, targetBoardId),
-              },
-        ),
-      }).catch(() => undefined);
-    },
-    [],
-  );
+  const persistNow = React.useCallback((targetBoardId: string, serialized: string) => {
+    const format = formatRef.current;
+    void api(`/api/boards/${targetBoardId}/document`, {
+      method: "PUT",
+      body: JSON.stringify(
+        format === "markdown"
+          ? { format: "markdown", markdown: serialized }
+          : {
+              format: "rich",
+              document: canonicalizeNoteDocument(serialized, targetBoardId),
+            },
+      ),
+    }).catch(() => undefined);
+  }, []);
 
   // On a board change the cleanup hands unsaved work to a fire-and-forget
   // save for the previous board and disposes the old loop.
@@ -106,17 +97,14 @@ export function useNoteAutosave({
                   ? { format: "markdown", markdown: serialized }
                   : {
                       format: "rich",
-                      document: canonicalizeNoteDocument(
-                        serialized,
-                        saveBoardId,
-                      ),
+                      document: canonicalizeNoteDocument(serialized, saveBoardId),
                     },
               ),
             },
           );
           const stored =
             format === "markdown"
-              ? result.document.markdown ?? ""
+              ? (result.document.markdown ?? "")
               : result.document.document || "[]";
           return {
             document: stored,
@@ -131,9 +119,7 @@ export function useNoteAutosave({
           }
         },
         isEquivalent: (a, b) =>
-          formatRef.current === "markdown"
-            ? a === b
-            : noteDocumentsEquivalent(a, b, targetBoardId),
+          formatRef.current === "markdown" ? a === b : noteDocumentsEquivalent(a, b, targetBoardId),
       }),
     };
     return () => {
@@ -147,11 +133,7 @@ export function useNoteAutosave({
       // this board's loop) goes away and no save is in flight; an in-flight
       // drain persists its queue silently after dispose.
       const pending = owned.loop.pendingDocument;
-      if (
-        pending &&
-        !owned.loop.isContentSaved(pending) &&
-        !owned.loop.saving
-      ) {
+      if (pending && !owned.loop.isContentSaved(pending) && !owned.loop.saving) {
         persistNow(boardId, pending);
       }
       owned.loop.dispose();
@@ -214,18 +196,14 @@ export function useNoteAutosave({
           // E.g. an undo back to the saved state; don't leave the indicator
           // stuck at "Unsaved changes".
           setStatus((current) =>
-            current.phase === "saved"
-              ? current
-              : { phase: "saved", at: Date.now() },
+            current.phase === "saved" ? current : { phase: "saved", at: Date.now() },
           );
         }
         return;
       }
 
       rememberPendingDocument(boardId, format, serialized);
-      setStatus((current) =>
-        current.phase === "unsaved" ? current : { phase: "unsaved" },
-      );
+      setStatus((current) => (current.phase === "unsaved" ? current : { phase: "unsaved" }));
       if (debounceRef.current) clearTimeout(debounceRef.current);
       debounceRef.current = setTimeout(() => {
         debounceRef.current = null;
@@ -250,12 +228,9 @@ export function useNoteAutosave({
     [recordChange],
   );
 
-  const beginRemoteApplication = React.useCallback(
-    (format: NoteFormat, serialized: string) => {
-      markerRef.current = { format, serialized };
-    },
-    [],
-  );
+  const beginRemoteApplication = React.useCallback((format: NoteFormat, serialized: string) => {
+    markerRef.current = { format, serialized };
+  }, []);
 
   const adoptAndFlush = React.useCallback(
     (format: NoteFormat, serialized: string) => {

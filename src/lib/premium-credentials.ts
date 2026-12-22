@@ -1,10 +1,6 @@
 import type { PremiumCredentials, PremiumRegistration } from "./premium-types";
 
-export function requireTrimmedString(
-  value: unknown,
-  field: string,
-  max = 200,
-): string {
+export function requireTrimmedString(value: unknown, field: string, max = 200): string {
   if (typeof value !== "string") throw new Error(`${field} is required.`);
   const trimmed = value.trim();
   if (!trimmed) throw new Error(`${field} is required.`);

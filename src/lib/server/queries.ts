@@ -28,18 +28,10 @@ import type {
   ProjectSummary,
   Task,
 } from "@/lib/types";
-import type {
-  BoardType,
-  LabelColor,
-  Priority,
-  TaskComplexity,
-} from "@/lib/constants";
+import type { BoardType, LabelColor, Priority, TaskComplexity } from "@/lib/constants";
 
 function ownedBoardIds(database: AppDatabase, ownerId: string) {
-  return database
-    .select({ id: boards.id })
-    .from(boards)
-    .where(eq(boards.ownerId, ownerId));
+  return database.select({ id: boards.id }).from(boards).where(eq(boards.ownerId, ownerId));
 }
 
 function normalizeNoteFormat(format: string | null | undefined): NoteFormat {
@@ -62,8 +54,7 @@ export function serializeBoard(
     type: row.type as BoardType,
     name: row.name,
     description: row.description,
-    noteFormat:
-      row.type === "note" ? normalizeNoteFormat(counts.noteFormat) : null,
+    noteFormat: row.type === "note" ? normalizeNoteFormat(counts.noteFormat) : null,
     position: row.position,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -198,9 +189,7 @@ export async function fetchBoardSummaries(
 
   if (boardRows.length === 0) return [];
   const boardIds = boardRows.map((row) => row.id);
-  const noteBoardIds = boardRows
-    .filter((row) => row.type === "note")
-    .map((row) => row.id);
+  const noteBoardIds = boardRows.filter((row) => row.type === "note").map((row) => row.id);
 
   const [taskCounts, doneCounts, columnCounts, noteFormats] = await Promise.all([
     database
@@ -212,9 +201,7 @@ export async function fetchBoardSummaries(
       .select({ boardId: tasks.boardId, value: count() })
       .from(tasks)
       .innerJoin(columns, eq(tasks.columnId, columns.id))
-      .where(
-        and(eq(columns.isDone, true), inArray(tasks.boardId, boardIds)),
-      )
+      .where(and(eq(columns.isDone, true), inArray(tasks.boardId, boardIds)))
       .groupBy(tasks.boardId),
     database
       .select({ boardId: columns.boardId, value: count() })
@@ -241,8 +228,7 @@ export async function fetchBoardSummaries(
       taskCount: taskMap.get(row.id) ?? 0,
       doneCount: doneMap.get(row.id) ?? 0,
       columnCount: columnMap.get(row.id) ?? 0,
-      noteFormat:
-        row.type === "note" ? noteFormatMap.get(row.id) ?? "rich" : null,
+      noteFormat: row.type === "note" ? (noteFormatMap.get(row.id) ?? "rich") : null,
     }),
   );
 }
@@ -281,19 +267,13 @@ export async function fetchBoardSummary(
   if (!row) return null;
 
   const [[taskRow], [doneRow], [columnRow], [noteRow]] = await Promise.all([
-    database
-      .select({ value: count() })
-      .from(tasks)
-      .where(eq(tasks.boardId, boardId)),
+    database.select({ value: count() }).from(tasks).where(eq(tasks.boardId, boardId)),
     database
       .select({ value: count() })
       .from(tasks)
       .innerJoin(columns, eq(tasks.columnId, columns.id))
       .where(and(eq(tasks.boardId, boardId), eq(columns.isDone, true))),
-    database
-      .select({ value: count() })
-      .from(columns)
-      .where(eq(columns.boardId, boardId)),
+    database.select({ value: count() }).from(columns).where(eq(columns.boardId, boardId)),
     row.type === "note"
       ? database
           .select({ format: notes.format })
@@ -307,8 +287,7 @@ export async function fetchBoardSummary(
     taskCount: taskRow?.value ?? 0,
     doneCount: doneRow?.value ?? 0,
     columnCount: columnRow?.value ?? 0,
-    noteFormat:
-      row.type === "note" ? normalizeNoteFormat(noteRow?.format) : null,
+    noteFormat: row.type === "note" ? normalizeNoteFormat(noteRow?.format) : null,
   });
 }
 
@@ -321,10 +300,7 @@ export async function fetchColumns(
     .select()
     .from(columns)
     .where(
-      and(
-        eq(columns.boardId, boardId),
-        inArray(columns.boardId, ownedBoardIds(database, ownerId)),
-      ),
+      and(eq(columns.boardId, boardId), inArray(columns.boardId, ownedBoardIds(database, ownerId))),
     )
     .orderBy(asc(columns.position), asc(columns.createdAt));
   return rows.map(serializeColumn);
@@ -339,10 +315,7 @@ export async function fetchLabels(
     .select()
     .from(labels)
     .where(
-      and(
-        eq(labels.boardId, boardId),
-        inArray(labels.boardId, ownedBoardIds(database, ownerId)),
-      ),
+      and(eq(labels.boardId, boardId), inArray(labels.boardId, ownedBoardIds(database, ownerId))),
     )
     .orderBy(asc(labels.createdAt));
   return rows.map(serializeLabel);
@@ -352,9 +325,7 @@ export async function fetchTasks(
   database: AppDatabase,
   options: { ownerId: string; boardId?: string; taskId?: string },
 ): Promise<Task[]> {
-  const conditions = [
-    inArray(tasks.boardId, ownedBoardIds(database, options.ownerId)),
-  ];
+  const conditions = [inArray(tasks.boardId, ownedBoardIds(database, options.ownerId))];
   if (options.boardId) conditions.push(eq(tasks.boardId, options.boardId));
   if (options.taskId) conditions.push(eq(tasks.id, options.taskId));
 
@@ -460,10 +431,7 @@ export async function requireFolder(
 
 export function assertProjectWritable(project: ProjectRow): void {
   if (project.archived) {
-    throw new ApiError(
-      "This project is archived. Restore it to make changes.",
-      409,
-    );
+    throw new ApiError("This project is archived. Restore it to make changes.", 409);
   }
 }
 
@@ -563,18 +531,19 @@ export async function fetchProjectSummaries(
       .select({
         boardId: tasks.boardId,
         total: count(),
-        done: sql<number>`sum(case when ${columns.isDone} = 1 then 1 else 0 end)`.mapWith(
-          Number,
-        ),
+        done: sql<number>`sum(case when ${columns.isDone} = 1 then 1 else 0 end)`.mapWith(Number),
       })
       .from(tasks)
       .innerJoin(columns, eq(tasks.columnId, columns.id))
-      .where(inArray(tasks.boardId, boardRows.map((board) => board.id)))
+      .where(
+        inArray(
+          tasks.boardId,
+          boardRows.map((board) => board.id),
+        ),
+      )
       .groupBy(tasks.boardId);
 
-    const boardProject = new Map(
-      boardRows.map((board) => [board.id, board.projectId]),
-    );
+    const boardProject = new Map(boardRows.map((board) => [board.id, board.projectId]));
     for (const row of taskRows) {
       const projectId = boardProject.get(row.boardId);
       if (!projectId) continue;
@@ -600,11 +569,7 @@ export async function fetchProjectSummaries(
   );
 }
 
-export async function requireColumn(
-  database: AppDatabase,
-  columnId: string,
-  ownerId: string,
-) {
+export async function requireColumn(database: AppDatabase, columnId: string, ownerId: string) {
   const [row] = await database
     .select({ column: columns })
     .from(columns)
@@ -630,11 +595,7 @@ export async function requireTask(
   return row.task;
 }
 
-export async function requireLabel(
-  database: AppDatabase,
-  labelId: string,
-  ownerId: string,
-) {
+export async function requireLabel(database: AppDatabase, labelId: string, ownerId: string) {
   const [row] = await database
     .select({ label: labels })
     .from(labels)
@@ -645,11 +606,7 @@ export async function requireLabel(
   return row.label;
 }
 
-export async function requireSubtask(
-  database: AppDatabase,
-  subtaskId: string,
-  ownerId: string,
-) {
+export async function requireSubtask(database: AppDatabase, subtaskId: string, ownerId: string) {
   const [row] = await database
     .select({ subtask: subtasks })
     .from(subtasks)
@@ -661,11 +618,7 @@ export async function requireSubtask(
   return row.subtask;
 }
 
-export async function requireComment(
-  database: AppDatabase,
-  commentId: string,
-  ownerId: string,
-) {
+export async function requireComment(database: AppDatabase, commentId: string, ownerId: string) {
   const [row] = await database
     .select({ comment: comments })
     .from(comments)
@@ -683,10 +636,7 @@ export function isUniqueConstraintError(error: unknown): boolean {
 
   while (current && typeof current === "object" && !seen.has(current)) {
     seen.add(current);
-    if (
-      current instanceof Error &&
-      /unique constraint failed/i.test(current.message)
-    ) {
+    if (current instanceof Error && /unique constraint failed/i.test(current.message)) {
       return true;
     }
     current = (current as { cause?: unknown }).cause;
@@ -695,10 +645,7 @@ export function isUniqueConstraintError(error: unknown): boolean {
   return false;
 }
 
-export async function nextTaskPosition(
-  database: AppDatabase,
-  columnId: string,
-): Promise<number> {
+export async function nextTaskPosition(database: AppDatabase, columnId: string): Promise<number> {
   const [row] = await database
     .select({ value: sql<number>`coalesce(max(${tasks.position}), -1)` })
     .from(tasks)
@@ -706,10 +653,7 @@ export async function nextTaskPosition(
   return (row?.value ?? -1) + 1;
 }
 
-export async function nextColumnPosition(
-  database: AppDatabase,
-  boardId: string,
-): Promise<number> {
+export async function nextColumnPosition(database: AppDatabase, boardId: string): Promise<number> {
   const [row] = await database
     .select({ value: sql<number>`coalesce(max(${columns.position}), -1)` })
     .from(columns)
@@ -717,10 +661,7 @@ export async function nextColumnPosition(
   return (row?.value ?? -1) + 1;
 }
 
-export async function nextProjectPosition(
-  database: AppDatabase,
-  ownerId: string,
-): Promise<number> {
+export async function nextProjectPosition(database: AppDatabase, ownerId: string): Promise<number> {
   const [row] = await database
     .select({ value: sql<number>`coalesce(max(${projects.position}), -1)` })
     .from(projects)

@@ -1,33 +1,19 @@
 import * as React from "react";
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Loader2,
-  Trash2,
-  TriangleAlert,
-} from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, Trash2, TriangleAlert } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import { AccountSettingsHeading } from "@/components/account/account-settings-heading";
 import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isDeleteAccountConfirmed } from "@/lib/account-deletion";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
-import {
-  DELETE_ACCOUNT_PHRASE,
-  type PremiumStatus,
-} from "@/lib/premium-types";
+import { DELETE_ACCOUNT_PHRASE, type PremiumStatus } from "@/lib/premium-types";
 
 export function DeleteAccountPage() {
   const bridge = window.masarDesktop;
@@ -39,9 +25,7 @@ export function DeleteAccountPage() {
   const [deleting, setDeleting] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const [deleted, setDeleted] = React.useState(false);
-  const [cleanupWarning, setCleanupWarning] = React.useState<string | null>(
-    null,
-  );
+  const [cleanupWarning, setCleanupWarning] = React.useState<string | null>(null);
   const showSkeleton = useDelayedLoading(loading);
   const confirmed = isDeleteAccountConfirmed(confirmation);
 
@@ -55,11 +39,7 @@ export function DeleteAccountPage() {
       })
       .catch((caught: unknown) => {
         if (active) {
-          setLoadError(
-            caught instanceof Error
-              ? caught.message
-              : "Could not load your account.",
-          );
+          setLoadError(caught instanceof Error ? caught.message : "Could not load your account.");
         }
       })
       .finally(() => {
@@ -134,8 +114,8 @@ export function DeleteAccountPage() {
             <div>
               <CardTitle>Account deleted</CardTitle>
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
-                Your Masar account and all synced data were permanently
-                deleted. Your offline local workspace is still available.
+                Your Masar account and all synced data were permanently deleted. Your offline local
+                workspace is still available.
               </p>
             </div>
             {cleanupWarning && (
@@ -182,8 +162,8 @@ export function DeleteAccountPage() {
         <Card className="mt-6">
           <CardContent className="space-y-4 px-5 py-6">
             <p className="text-[13px] leading-relaxed text-muted-foreground">
-              No premium account is connected. Sign in from Account settings
-              before deleting an account.
+              No premium account is connected. Sign in from Account settings before deleting an
+              account.
             </p>
             <BackToAccount />
           </CardContent>
@@ -205,31 +185,26 @@ export function DeleteAccountPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-            Deleting your account cannot be undone. Review what will be
-            removed before continuing.
+            Deleting your account cannot be undone. Review what will be removed before continuing.
           </p>
           <Separator />
           <ul className="space-y-2 text-[12.5px] leading-relaxed text-muted-foreground">
             <li>Your Masar account and sign-in access are permanently removed.</li>
             <li>
-              Synced cloud data is erased, including spaces, columns, tasks,
-              labels, subtasks, and comments.
+              Synced cloud data is erased, including spaces, columns, tasks, labels, subtasks, and
+              comments.
             </li>
             <li>All active sessions and sync access are revoked immediately.</li>
-            <li>
-              Any active subscription is canceled and billing access ends.
-            </li>
-            <li>
-              The synced copy and stored session on this device are removed.
-            </li>
+            <li>Any active subscription is canceled and billing access ends.</li>
+            <li>The synced copy and stored session on this device are removed.</li>
           </ul>
           <div className="rounded-lg border border-border/70 bg-muted/30 px-3.5 py-3 text-[12px] leading-relaxed text-muted-foreground">
             <p className="font-medium text-foreground/85">
               Your offline local workspace is not affected.
             </p>
             <p className="mt-1">
-              The separate local workspace stored on this device remains
-              available without an account.
+              The separate local workspace stored on this device remains available without an
+              account.
             </p>
           </div>
         </CardContent>
@@ -263,9 +238,7 @@ export function DeleteAccountPage() {
                 autoFocus
                 disabled={deleting}
                 placeholder={DELETE_ACCOUNT_PHRASE}
-                aria-describedby={
-                  deleteError ? "delete-account-error" : undefined
-                }
+                aria-describedby={deleteError ? "delete-account-error" : undefined}
               />
               <p className="text-[11.5px] leading-relaxed text-muted-foreground">
                 This field is case-sensitive.
@@ -292,11 +265,7 @@ export function DeleteAccountPage() {
                 <ArrowLeft />
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                variant="destructive"
-                disabled={!confirmed || deleting}
-              >
+              <Button type="submit" variant="destructive" disabled={!confirmed || deleting}>
                 {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
                 {deleting ? "Deleting account…" : "Delete account permanently"}
               </Button>

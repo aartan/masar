@@ -1,33 +1,12 @@
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { eq } from "drizzle-orm";
 
 import { getClient, getDb } from "@/db";
 import { boards, imageCache, taskImages } from "@/db/schema";
-import {
-  createBoard,
-  deleteBoard,
-  getBoardDetail,
-} from "@/lib/server/boards";
-import {
-  addTaskImage,
-  deleteTaskImage,
-  reuploadTaskImage,
-} from "@/lib/server/task-images";
-import {
-  createTask,
-  deleteTask,
-  duplicateTask,
-  getTaskDetail,
-} from "@/lib/server/tasks";
+import { createBoard, deleteBoard, getBoardDetail } from "@/lib/server/boards";
+import { addTaskImage, deleteTaskImage, reuploadTaskImage } from "@/lib/server/task-images";
+import { createTask, deleteTask, duplicateTask, getTaskDetail } from "@/lib/server/tasks";
 import { putCachedImage } from "@/lib/server/image-cache";
 import type { SceneImageStorage } from "@/lib/server/images";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
@@ -119,10 +98,7 @@ describe("task image attachments", () => {
 
     const detail = await getTaskDetail(task.id, LOCAL_USER_ID, test.db);
     expect(detail.imageCount).toBe(2);
-    expect(detail.images.map((image) => image.id)).toEqual([
-      first.id,
-      second.id,
-    ]);
+    expect(detail.images.map((image) => image.id)).toEqual([first.id, second.id]);
 
     const boardDetail = await getBoardDetail(board.id, LOCAL_USER_ID, test.db);
     const listed = boardDetail.tasks.find((row) => row.id === task.id);
@@ -132,17 +108,12 @@ describe("task image attachments", () => {
   it("rejects invalid, missing and oversized embedded images", async () => {
     const { task } = await makeTask();
 
-    await expect(
-      addTaskImage(task.id, {}, LOCAL_USER_ID, test.db),
-    ).rejects.toMatchObject({ status: 422 });
+    await expect(addTaskImage(task.id, {}, LOCAL_USER_ID, test.db)).rejects.toMatchObject({
+      status: 422,
+    });
 
     await expect(
-      addTaskImage(
-        task.id,
-        { dataURL: "data:text/plain;base64,aGVsbG8=" },
-        LOCAL_USER_ID,
-        test.db,
-      ),
+      addTaskImage(task.id, { dataURL: "data:text/plain;base64,aGVsbG8=" }, LOCAL_USER_ID, test.db),
     ).rejects.toMatchObject({ status: 415 });
 
     await expect(
@@ -189,12 +160,7 @@ describe("task image attachments", () => {
     );
 
     await expect(
-      addTaskImage(
-        task.id,
-        { dataURL: pngDataUrl() },
-        LOCAL_USER_ID,
-        test.db,
-      ),
+      addTaskImage(task.id, { dataURL: pngDataUrl() }, LOCAL_USER_ID, test.db),
     ).rejects.toMatchObject({ status: 413 });
   });
 
@@ -253,10 +219,7 @@ describe("task image attachments", () => {
 
     expect(first.url).toBe("/api/images/image-1");
     expect(retry.id).toBe(first.id);
-    const rows = await test.db
-      .select()
-      .from(taskImages)
-      .where(eq(taskImages.taskId, task.id));
+    const rows = await test.db.select().from(taskImages).where(eq(taskImages.taskId, task.id));
     expect(rows).toHaveLength(1);
   });
 
@@ -289,10 +252,7 @@ describe("task image attachments", () => {
     expect(result).toEqual({ url: "/api/images/image-42", updated: 2 });
     expect(removed).toEqual([]);
     const detail = await getTaskDetail(task.id, LOCAL_USER_ID, test.db);
-    expect(detail.images.map((image) => image.id)).toEqual([
-      first.id,
-      second.id,
-    ]);
+    expect(detail.images.map((image) => image.id)).toEqual([first.id, second.id]);
     expect(detail.images.map((image) => image.url)).toEqual([
       "/api/images/image-42",
       "/api/images/image-42",
@@ -312,22 +272,10 @@ describe("task image attachments", () => {
 
   it("requires premium storage to promote an embedded attachment", async () => {
     const { task } = await makeTask();
-    const image = await addTaskImage(
-      task.id,
-      { dataURL: pngDataUrl() },
-      LOCAL_USER_ID,
-      test.db,
-    );
+    const image = await addTaskImage(task.id, { dataURL: pngDataUrl() }, LOCAL_USER_ID, test.db);
 
     await expect(
-      reuploadTaskImage(
-        task.id,
-        image.id,
-        "image-44",
-        LOCAL_USER_ID,
-        test.db,
-        null,
-      ),
+      reuploadTaskImage(task.id, image.id, "image-44", LOCAL_USER_ID, test.db, null),
     ).rejects.toMatchObject({ status: 409 });
   });
 
@@ -348,13 +296,7 @@ describe("task image attachments", () => {
       test.db,
     );
 
-    await deleteTaskImage(
-      task.id,
-      image.id,
-      LOCAL_USER_ID,
-      test.db,
-      storage,
-    );
+    await deleteTaskImage(task.id, image.id, LOCAL_USER_ID, test.db, storage);
 
     expect(removed).toEqual(["image-7"]);
     const cacheRows = await test.db
@@ -389,46 +331,23 @@ describe("task image attachments", () => {
     expect(copy.images[0]?.id).not.toBe(image.id);
     expect(copy.images[0]?.url).toBe(image.url);
 
-    await deleteTaskImage(
-      task.id,
-      image.id,
-      LOCAL_USER_ID,
-      test.db,
-      storage,
-    );
+    await deleteTaskImage(task.id, image.id, LOCAL_USER_ID, test.db, storage);
     expect(removed).toEqual([]);
     expect(
-      await test.db
-        .select()
-        .from(imageCache)
-        .where(eq(imageCache.fileId, "image-9")),
+      await test.db.select().from(imageCache).where(eq(imageCache.fileId, "image-9")),
     ).toHaveLength(1);
 
-    await deleteTask(
-      copy.id,
-      LOCAL_USER_ID,
-      test.db,
-      storage,
-    );
+    await deleteTask(copy.id, LOCAL_USER_ID, test.db, storage);
     expect(removed).toEqual(["image-9"]);
     expect(
-      await test.db
-        .select()
-        .from(imageCache)
-        .where(eq(imageCache.fileId, "image-9")),
+      await test.db.select().from(imageCache).where(eq(imageCache.fileId, "image-9")),
     ).toHaveLength(0);
   });
 
   it("deletes a board's task images without treating them as external references", async () => {
     const { board, task } = await makeTask();
     const { storage, removed } = fakeImageStorage();
-    await addTaskImage(
-      task.id,
-      { imageId: "image-board" },
-      LOCAL_USER_ID,
-      test.db,
-      storage,
-    );
+    await addTaskImage(task.id, { imageId: "image-board" }, LOCAL_USER_ID, test.db, storage);
 
     await deleteBoard(board.id, LOCAL_USER_ID, test.db, storage);
 
@@ -440,18 +359,14 @@ describe("task image helpers", () => {
   it("measures base64 and plain data URLs", () => {
     const bytes = new Uint8Array([1, 2, 3, 4]);
     expect(dataUrlByteSize(dataUrl(bytes))).toBe(4);
-    expect(
-      dataUrlByteSize("data:image/svg+xml,%3Csvg%3E%3C%2Fsvg%3E"),
-    ).toBe("<svg></svg>".length);
+    expect(dataUrlByteSize("data:image/svg+xml,%3Csvg%3E%3C%2Fsvg%3E")).toBe("<svg></svg>".length);
     expect(dataUrlByteSize("not-a-data-url")).toBe(0);
   });
 
   it("recognizes canonical and cache URLs only", () => {
     expect(taskImageUrl("image-1")).toBe("/api/images/image-1");
     expect(taskImageUrlId("/api/images/image-1")).toBe("image-1");
-    expect(taskImageUrlId(taskImageCacheUrl("board-1", "image-1"))).toBe(
-      "image-1",
-    );
+    expect(taskImageUrlId(taskImageCacheUrl("board-1", "image-1"))).toBe("image-1");
     expect(taskImageUrlId("data:image/png;base64,AAAA")).toBeNull();
     expect(taskImageUrlId("/api/images/")).toBeNull();
   });

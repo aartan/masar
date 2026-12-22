@@ -13,10 +13,7 @@ interface Journal {
   entries?: Array<{ tag?: string; when?: number }>;
 }
 
-function migrationTimestamp(
-  migrationsFolder: string,
-  tag: string,
-): number | null {
+function migrationTimestamp(migrationsFolder: string, tag: string): number | null {
   try {
     const journal = JSON.parse(
       readFileSync(join(migrationsFolder, "meta", "_journal.json"), "utf8"),
@@ -60,14 +57,8 @@ async function syncChangesColumns(client: Client): Promise<Set<string>> {
  * `sync_changes_capture_base` trigger fills the current column from
  * `sync_entity_revisions`, which is what the sync engine reads.
  */
-async function adoptLegacyBaseRevision(
-  client: Client,
-  migrationsFolder: string,
-): Promise<void> {
-  const migrationAt = migrationTimestamp(
-    migrationsFolder,
-    LEGACY_BASE_REVISION_MIGRATION,
-  );
+async function adoptLegacyBaseRevision(client: Client, migrationsFolder: string): Promise<void> {
+  const migrationAt = migrationTimestamp(migrationsFolder, LEGACY_BASE_REVISION_MIGRATION);
   if (migrationAt === null) return;
   if ((await lastAppliedMigration(client)) >= migrationAt) return;
 
@@ -83,10 +74,7 @@ async function adoptLegacyBaseRevision(
   );
 }
 
-export async function migrateDatabase(
-  client: Client,
-  migrationsFolder: string,
-): Promise<void> {
+export async function migrateDatabase(client: Client, migrationsFolder: string): Promise<void> {
   await adoptLegacyBaseRevision(client, migrationsFolder);
   await migrate(drizzle(client), { migrationsFolder });
 }

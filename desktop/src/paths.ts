@@ -9,9 +9,7 @@ function userDataDir(): string {
 }
 
 function resolveResource(...segments: string[]): string {
-  const base = app.isPackaged
-    ? process.resourcesPath
-    : path.join(process.cwd(), "desktop");
+  const base = app.isPackaged ? process.resourcesPath : path.join(process.cwd(), "desktop");
   return path.join(base, ...segments);
 }
 

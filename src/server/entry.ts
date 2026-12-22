@@ -1,10 +1,7 @@
 import { serve } from "@hono/node-server";
 
 import { getLocalUser } from "@/lib/server/desktop";
-import {
-  ensureSampleWorkspace,
-  isSampleSeedingEnabled,
-} from "@/lib/server/sample";
+import { ensureSampleWorkspace, isSampleSeedingEnabled } from "@/lib/server/sample";
 import { createLocalApp } from "./app";
 
 const port = Number(process.env.PORT ?? 4782);

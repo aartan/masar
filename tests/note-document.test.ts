@@ -65,11 +65,8 @@ describe("note document helpers", () => {
       content?: unknown;
     }>;
     expect(parsed[1]?.props?.url).toBe("/api/boards/board-1/images/image-1/cache");
-    const nested = (parsed[2] as { children?: Array<{ props?: { url?: string } }> })
-      .children ?? [];
-    expect(nested[0]?.props?.url).toBe(
-      "/api/boards/board-1/images/image-2/cache",
-    );
+    const nested = (parsed[2] as { children?: Array<{ props?: { url?: string } }> }).children ?? [];
+    expect(nested[0]?.props?.url).toBe("/api/boards/board-1/images/image-2/cache");
     expect(parsed[0]).toEqual(JSON.parse(DOCUMENT)[0]);
   });
 

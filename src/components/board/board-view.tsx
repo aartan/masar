@@ -40,12 +40,7 @@ import {
   ColumnFormDialog,
   NewTaskDialog,
 } from "@/components/board/board-dialogs";
-import {
-  SizeBadge,
-  DueDateChip,
-  LabelChip,
-  PriorityBars,
-} from "@/components/shared/task-meta";
+import { SizeBadge, DueDateChip, LabelChip, PriorityBars } from "@/components/shared/task-meta";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { SpaceDescription } from "@/components/shared/space-description";
 import { PageSurface } from "@/components/layout/page-surface";
@@ -103,9 +98,7 @@ function subscribeToView(onStoreChange: () => void) {
 }
 
 function readStoredView(): ViewMode {
-  return window.localStorage.getItem(VIEW_STORAGE_KEY) === "list"
-    ? "list"
-    : "board";
+  return window.localStorage.getItem(VIEW_STORAGE_KEY) === "list" ? "list" : "board";
 }
 
 export function BoardView({
@@ -122,36 +115,24 @@ export function BoardView({
   const navigate = useNavigate();
   const { refreshBoards } = useWorkspace();
   const [board, setBoard] = React.useState<BoardSummary>(initialData.board);
-  const [columns, setColumns] = React.useState<BoardColumnType[]>(
-    initialData.columns,
-  );
+  const [columns, setColumns] = React.useState<BoardColumnType[]>(initialData.columns);
   const [tasks, setTasks] = React.useState<Task[]>(initialData.tasks);
   const [labels, setLabels] = React.useState<Label[]>(initialData.labels);
   const [filters, setFilters] = React.useState<TaskFilters>({
     ...EMPTY_FILTERS,
   });
   const view = React.useSyncExternalStore(subscribeToView, readStoredView);
-  const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(
-    initialTaskId ?? null,
-  );
+  const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(initialTaskId ?? null);
   const [newTaskOpen, setNewTaskOpen] = React.useState(false);
-  const [newTaskColumnId, setNewTaskColumnId] = React.useState<
-    string | undefined
-  >();
+  const [newTaskColumnId, setNewTaskColumnId] = React.useState<string | undefined>();
   const [columnDialogOpen, setColumnDialogOpen] = React.useState(false);
-  const [editingColumn, setEditingColumn] =
-    React.useState<BoardColumnType | null>(null);
+  const [editingColumn, setEditingColumn] = React.useState<BoardColumnType | null>(null);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteBoardOpen, setDeleteBoardOpen] = React.useState(false);
-  const [deleteColumnTarget, setDeleteColumnTarget] =
-    React.useState<BoardColumnType | null>(null);
-  const [deleteTaskTarget, setDeleteTaskTarget] = React.useState<Task | null>(
-    null,
-  );
+  const [deleteColumnTarget, setDeleteColumnTarget] = React.useState<BoardColumnType | null>(null);
+  const [deleteTaskTarget, setDeleteTaskTarget] = React.useState<Task | null>(null);
   const [activeTaskId, setActiveTaskId] = React.useState<string | null>(null);
-  const [activeColumnId, setActiveColumnId] = React.useState<string | null>(
-    null,
-  );
+  const [activeColumnId, setActiveColumnId] = React.useState<string | null>(null);
   const [isReordering, setIsReordering] = React.useState(false);
   const dragSnapshotRef = React.useRef<{
     tasks: Task[];
@@ -172,10 +153,7 @@ export function BoardView({
   // filters and scroll position). Skip while a drag is in flight and retry when
   // it settles.
   React.useEffect(() => {
-    if (
-      refreshToken === 0 ||
-      refreshToken === lastAppliedRefreshRef.current
-    ) {
+    if (refreshToken === 0 || refreshToken === lastAppliedRefreshRef.current) {
       return;
     }
     // Consume this refresh even if a drag is active. The next sync cycle will
@@ -187,20 +165,10 @@ export function BoardView({
     setColumns(initialData.columns);
     setTasks(initialData.tasks);
     setLabels(initialData.labels);
-    if (
-      selectedTaskId &&
-      !initialData.tasks.some((task) => task.id === selectedTaskId)
-    ) {
+    if (selectedTaskId && !initialData.tasks.some((task) => task.id === selectedTaskId)) {
       setSelectedTaskId(null);
     }
-  }, [
-    refreshToken,
-    initialData,
-    activeTaskId,
-    activeColumnId,
-    isReordering,
-    selectedTaskId,
-  ]);
+  }, [refreshToken, initialData, activeTaskId, activeColumnId, isReordering, selectedTaskId]);
 
   React.useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -236,10 +204,7 @@ export function BoardView({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [readOnly]);
 
-  const filteredTasks = React.useMemo(
-    () => filterAndSortTasks(tasks, filters),
-    [tasks, filters],
-  );
+  const filteredTasks = React.useMemo(() => filterAndSortTasks(tasks, filters), [tasks, filters]);
   const filtersActive = hasActiveFilters(filters);
   const reorderPaused = filtersActive || filters.sort !== "manual";
   const dragDisabled = readOnly || reorderPaused || isReordering;
@@ -248,20 +213,14 @@ export function BoardView({
   );
   const doneCount = tasks.filter((task) => doneColumnIds.has(task.columnId)).length;
   const overdueCount = tasks.filter(
-    (task) =>
-      !doneColumnIds.has(task.columnId) &&
-      task.dueDate &&
-      task.dueDate < todayIso(),
+    (task) => !doneColumnIds.has(task.columnId) && task.dueDate && task.dueDate < todayIso(),
   ).length;
   const completion = completionPercent(doneCount, tasks.length);
-  const selectedTask =
-    tasks.find((task) => task.id === selectedTaskId) ?? null;
+  const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? null;
   const activeTask = tasks.find((task) => task.id === activeTaskId) ?? null;
-  const activeColumn =
-    columns.find((column) => column.id === activeColumnId) ?? null;
+  const activeColumn = columns.find((column) => column.id === activeColumnId) ?? null;
   const defaultColumnId =
-    columns.find((column) => column.name.toLowerCase() === "to do")?.id ??
-    columns[0]?.id;
+    columns.find((column) => column.name.toLowerCase() === "to do")?.id ?? columns[0]?.id;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -288,8 +247,7 @@ export function BoardView({
     });
     const taskCollision = pointerCollisions.find(
       (collision) =>
-        (collision.data?.droppableContainer.data.current as DragData | undefined)
-          ?.type === "task",
+        (collision.data?.droppableContainer.data.current as DragData | undefined)?.type === "task",
     );
     if (taskCollision) return [taskCollision];
     if (pointerCollisions.length > 0) return pointerCollisions;
@@ -316,9 +274,7 @@ export function BoardView({
     taskMutationVersionRef.current += 1;
     const existing = tasks.find((task) => task.id === updated.id);
     setTasks((current) =>
-      current.map((task) =>
-        task.id === updated.id ? { ...task, ...updated } : task,
-      ),
+      current.map((task) => (task.id === updated.id ? { ...task, ...updated } : task)),
     );
     if (existing && existing.columnId !== updated.columnId) {
       void refreshBoards();
@@ -341,16 +297,12 @@ export function BoardView({
 
   function handleLabelCreated(label: Label) {
     setLabels((current) =>
-      current.some((item) => item.id === label.id)
-        ? current
-        : [...current, label],
+      current.some((item) => item.id === label.id) ? current : [...current, label],
     );
   }
 
   function handleLabelUpdated(updated: Label) {
-    setLabels((current) =>
-      current.map((label) => (label.id === updated.id ? updated : label)),
-    );
+    setLabels((current) => current.map((label) => (label.id === updated.id ? updated : label)));
   }
 
   function handleLabelDeleted(labelId: string) {
@@ -378,10 +330,9 @@ export function BoardView({
 
   async function duplicateTask(task: Task) {
     try {
-      const { task: copy } = await api<{ task: Task }>(
-        `/api/tasks/${task.id}/duplicate`,
-        { method: "POST" },
-      );
+      const { task: copy } = await api<{ task: Task }>(`/api/tasks/${task.id}/duplicate`, {
+        method: "POST",
+      });
       taskMutationVersionRef.current += 1;
       setTasks((current) => [...current, copy]);
       toast.success("Task duplicated", { description: copy.title });
@@ -398,9 +349,7 @@ export function BoardView({
     try {
       await api(`/api/tasks/${deleteTaskTarget.id}`, { method: "DELETE" });
       taskMutationVersionRef.current += 1;
-      setTasks((current) =>
-        current.filter((task) => task.id !== deleteTaskTarget.id),
-      );
+      setTasks((current) => current.filter((task) => task.id !== deleteTaskTarget.id));
       setDeleteTaskTarget(null);
       toast.success("Task deleted");
       void refreshBoards();
@@ -411,18 +360,12 @@ export function BoardView({
     }
   }
 
-  async function createInlineTask(
-    columnId: string,
-    title: string,
-  ): Promise<boolean> {
+  async function createInlineTask(columnId: string, title: string): Promise<boolean> {
     try {
-      const { task } = await api<{ task: Task }>(
-        `/api/boards/${board.id}/tasks`,
-        {
-          method: "POST",
-          body: JSON.stringify({ columnId, title }),
-        },
-      );
+      const { task } = await api<{ task: Task }>(`/api/boards/${board.id}/tasks`, {
+        method: "POST",
+        body: JSON.stringify({ columnId, title }),
+      });
       taskMutationVersionRef.current += 1;
       setTasks((current) => [...current, task]);
       void refreshBoards();
@@ -435,24 +378,17 @@ export function BoardView({
     }
   }
 
-  async function commitTaskOrder(
-    nextTasks: Task[],
-    previousTasks: Task[],
-    columnName?: string,
-  ) {
+  async function commitTaskOrder(nextTasks: Task[], previousTasks: Task[], columnName?: string) {
     const version = ++taskMutationVersionRef.current;
     queuedCommitsRef.current += 1;
     setIsReordering(true);
 
     const run = async () => {
       try {
-        const data = await api<{ tasks: Task[] }>(
-          `/api/boards/${board.id}/tasks/reorder`,
-          {
-            method: "POST",
-            body: JSON.stringify(buildTaskOrderPayload(nextTasks, columns)),
-          },
-        );
+        const data = await api<{ tasks: Task[] }>(`/api/boards/${board.id}/tasks/reorder`, {
+          method: "POST",
+          body: JSON.stringify(buildTaskOrderPayload(nextTasks, columns)),
+        });
         if (version === taskMutationVersionRef.current) {
           setTasks(data.tasks);
           if (columnName) {
@@ -540,9 +476,7 @@ export function BoardView({
   function handleColumnSaved(saved: BoardColumnType) {
     setColumns((current) => {
       const base = saved.isDone
-        ? current.map((column) =>
-            column.id === saved.id ? column : { ...column, isDone: false },
-          )
+        ? current.map((column) => (column.id === saved.id ? column : { ...column, isDone: false }))
         : current;
       const exists = base.some((column) => column.id === saved.id);
       const next = exists
@@ -562,11 +496,7 @@ export function BoardView({
         },
       );
       handleColumnSaved(saved);
-      toast.success(
-        saved.isDone
-          ? "Completion column updated"
-          : "Completion status removed",
-      );
+      toast.success(saved.isDone ? "Completion column updated" : "Completion status removed");
     } catch (error) {
       toast.error("Could not update column", {
         description: errorMessage(error),
@@ -575,18 +505,13 @@ export function BoardView({
   }
 
   async function reloadBoard() {
-    const data = await api<{ board: BoardDetail }>(
-      `/api/boards/${board.id}`,
-    );
+    const data = await api<{ board: BoardDetail }>(`/api/boards/${board.id}`);
     taskMutationVersionRef.current += 1;
     setBoard(data.board.board);
     setColumns(data.board.columns);
     setTasks(data.board.tasks);
     setLabels(data.board.labels);
-    if (
-      selectedTaskId &&
-      !data.board.tasks.some((task) => task.id === selectedTaskId)
-    ) {
+    if (selectedTaskId && !data.board.tasks.some((task) => task.id === selectedTaskId)) {
       setSelectedTaskId(null);
     }
     return data.board;
@@ -594,9 +519,7 @@ export function BoardView({
 
   async function deleteColumn() {
     if (!deleteColumnTarget) return;
-    const target = columns.find(
-      (column) => column.id !== deleteColumnTarget.id,
-    );
+    const target = columns.find((column) => column.id !== deleteColumnTarget.id);
     try {
       const result = await api<{ movedTasks: number; targetColumnId: string }>(
         `/api/columns/${deleteColumnTarget.id}`,
@@ -664,12 +587,7 @@ export function BoardView({
       }
 
       if (overType === "task" && overTaskId) {
-        return moveTaskOverTask(
-          currentTasks,
-          taskId,
-          targetColumnId,
-          overTaskId,
-        );
+        return moveTaskOverTask(currentTasks, taskId, targetColumnId, overTaskId);
       }
 
       return moveTaskToColumnEnd(currentTasks, taskId, targetColumnId);
@@ -711,12 +629,7 @@ export function BoardView({
         if (overData?.type === "task" && overData.taskId) {
           // Mirror dnd-kit's array-move preview using the current order, so
           // the card lands exactly where the placeholder was shown.
-          nextTasks = moveTaskOverTask(
-            tasks,
-            taskId,
-            targetColumnId,
-            overData.taskId,
-          );
+          nextTasks = moveTaskOverTask(tasks, taskId, targetColumnId, overData.taskId);
         } else if (overData?.type === "column-drop") {
           nextTasks = moveTaskToColumnEnd(tasks, taskId, targetColumnId);
         }
@@ -805,9 +718,7 @@ export function BoardView({
                   {completion}% complete
                 </span>
                 {overdueCount > 0 && (
-                  <span className="text-destructive">
-                    {overdueCount} overdue
-                  </span>
+                  <span className="text-destructive">{overdueCount} overdue</span>
                 )}
                 {isReordering && (
                   <span className="flex items-center gap-1 text-muted-foreground">
@@ -909,10 +820,8 @@ export function BoardView({
         {view === "board" && reorderPaused && (
           <div className="flex items-center gap-2 border-t border-border/50 bg-muted/25 px-4 py-1.5 text-[10.5px] text-muted-foreground sm:px-6">
             <Info className="size-3" />
-            {filtersActive
-              ? "Filters are active"
-              : "Cards are sorted automatically"}{" "}
-            — reordering is paused.
+            {filtersActive ? "Filters are active" : "Cards are sorted automatically"} — reordering
+            is paused.
             <button
               type="button"
               onClick={() => {
@@ -971,8 +880,7 @@ export function BoardView({
                   taskHandlers={{
                     onOpenTask: openTask,
                     onDuplicateTask: (task) => void duplicateTask(task),
-                    onMoveTask: (taskId, columnId) =>
-                      void moveTask(taskId, columnId),
+                    onMoveTask: (taskId, columnId) => void moveTask(taskId, columnId),
                     onDeleteTask: (task) => setDeleteTaskTarget(task),
                   }}
                 />
@@ -1003,9 +911,7 @@ export function BoardView({
                 <TaskDragOverlay
                   task={activeTask}
                   labels={labels}
-                  column={columns.find(
-                    (column) => column.id === activeTask.columnId,
-                  )}
+                  column={columns.find((column) => column.id === activeTask.columnId)}
                 />
               ) : activeColumn ? (
                 <ColumnDragOverlay
@@ -1087,10 +993,8 @@ export function BoardView({
         title="Delete this task?"
         description={
           <>
-            <span className="font-medium text-foreground">
-              {deleteTaskTarget?.title}
-            </span>{" "}
-            and its subtasks and comments will be permanently removed.
+            <span className="font-medium text-foreground">{deleteTaskTarget?.title}</span> and its
+            subtasks and comments will be permanently removed.
           </>
         }
         confirmLabel="Delete task"
@@ -1107,8 +1011,8 @@ export function BoardView({
           <>
             {deleteColumnTaskCount > 0 ? (
               <>
-                Its {deleteColumnTaskCount}{" "}
-                {deleteColumnTaskCount === 1 ? "task" : "tasks"} will be moved to{" "}
+                Its {deleteColumnTaskCount} {deleteColumnTaskCount === 1 ? "task" : "tasks"} will be
+                moved to{" "}
                 <span className="font-medium text-foreground">
                   {deleteColumnTargetColumn?.name ?? "another column"}
                 </span>
@@ -1129,9 +1033,9 @@ export function BoardView({
         title={`Delete ${board.name}?`}
         description={
           <>
-            All {tasks.length} {tasks.length === 1 ? "task" : "tasks"} across{" "}
-            {columns.length} {columns.length === 1 ? "column" : "columns"} will
-            be permanently deleted. This cannot be undone.
+            All {tasks.length} {tasks.length === 1 ? "task" : "tasks"} across {columns.length}{" "}
+            {columns.length === 1 ? "column" : "columns"} will be permanently deleted. This cannot
+            be undone.
           </>
         }
         confirmLabel="Delete space"
@@ -1163,9 +1067,7 @@ function TaskDragOverlay({
           ))}
         </div>
       )}
-      <h4 className="text-[13px] leading-[1.4] font-medium text-foreground">
-        {task.title}
-      </h4>
+      <h4 className="text-[13px] leading-[1.4] font-medium text-foreground">{task.title}</h4>
       <div className="mt-2.5 flex items-center gap-2">
         <PriorityBars priority={task.priority} />
         <SizeBadge size={task.complexity} />
@@ -1175,13 +1077,7 @@ function TaskDragOverlay({
   );
 }
 
-function ColumnDragOverlay({
-  column,
-  count,
-}: {
-  column: BoardColumnType;
-  count: number;
-}) {
+function ColumnDragOverlay({ column, count }: { column: BoardColumnType; count: number }) {
   return (
     <div className="w-[300px] rotate-[1deg] cursor-grabbing rounded-2xl border border-border/80 bg-muted/60 p-3 shadow-float backdrop-blur">
       <div className="flex items-center gap-2">

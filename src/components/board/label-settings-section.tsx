@@ -7,12 +7,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { LabelManagerPopover } from "@/components/shared/label-manager-popover";
 import { LabelChip } from "@/components/shared/task-meta";
 import { errorMessage } from "@/lib/client-api";
-import {
-  createLabel,
-  deleteLabel,
-  updateLabel,
-  type LabelDraft,
-} from "@/lib/labels";
+import { createLabel, deleteLabel, updateLabel, type LabelDraft } from "@/lib/labels";
 import type { Label as BoardLabel } from "@/lib/types";
 
 export function LabelSettingsSection({
@@ -28,9 +23,7 @@ export function LabelSettingsSection({
   onUpdated: (label: BoardLabel) => void;
   onDeleted: (labelId: string) => void;
 }) {
-  const [deleteTarget, setDeleteTarget] = React.useState<BoardLabel | null>(
-    null,
-  );
+  const [deleteTarget, setDeleteTarget] = React.useState<BoardLabel | null>(null);
   const [deleting, setDeleting] = React.useState(false);
 
   async function handleCreate(draft: LabelDraft) {
@@ -77,9 +70,7 @@ export function LabelSettingsSection({
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {labels.length === 0 ? (
-          <span className="text-[11.5px] text-muted-foreground">
-            No labels yet.
-          </span>
+          <span className="text-[11.5px] text-muted-foreground">No labels yet.</span>
         ) : (
           labels.map((label) => <LabelChip key={label.id} label={label} />)
         )}
@@ -93,11 +84,9 @@ export function LabelSettingsSection({
         title={`Delete ${deleteTarget?.name ?? "label"}?`}
         description={
           <>
-            <span className="font-medium text-foreground">
-              {deleteTarget?.name}
-            </span>{" "}
-            will be removed from this board and from every task that uses it.
-            The tasks themselves will not be deleted.
+            <span className="font-medium text-foreground">{deleteTarget?.name}</span> will be
+            removed from this board and from every task that uses it. The tasks themselves will not
+            be deleted.
           </>
         }
         confirmLabel="Delete label"

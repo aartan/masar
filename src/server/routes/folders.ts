@@ -9,11 +9,7 @@ import {
   moveFolder,
   updateFolder,
 } from "@/lib/server/folders";
-import {
-  folderCreateSchema,
-  folderUpdateSchema,
-  moveFolderSchema,
-} from "@/lib/validation";
+import { folderCreateSchema, folderUpdateSchema, moveFolderSchema } from "@/lib/validation";
 
 export const folderRoutes = new Hono();
 

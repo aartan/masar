@@ -10,9 +10,7 @@ import {
   uniqueName,
 } from "./helpers";
 
-test("saves task descriptions on blur and on panel dismissal", async ({
-  page,
-}) => {
+test("saves task descriptions on blur and on panel dismissal", async ({ page }) => {
   const errors = collectPageErrors(page);
   const boardName = uniqueName("Description Autosave");
   const taskTitle = "Description autosave task";
@@ -29,14 +27,10 @@ test("saves task descriptions on blur and on panel dismissal", async ({
     });
 
     await page.goto(`/boards/${boardId}`);
-    await page
-      .getByRole("button", { name: `Open task: ${taskTitle}` })
-      .click();
+    await page.getByRole("button", { name: `Open task: ${taskTitle}` }).click();
 
     const sheet = page.getByRole("dialog", { name: "Task details" });
-    const description = sheet.getByPlaceholder(
-      "Add context, links, or acceptance criteria…",
-    );
+    const description = sheet.getByPlaceholder("Add context, links, or acceptance criteria…");
     const taskPatch = () =>
       page.waitForResponse(
         (response) =>
@@ -50,8 +44,7 @@ test("saves task descriptions on blur and on panel dismissal", async ({
     const insideResponse = await insidePatch;
     expect(insideResponse.ok()).toBe(true);
     expect(
-      ((await insideResponse.json()) as { task: { description: string } }).task
-        .description,
+      ((await insideResponse.json()) as { task: { description: string } }).task.description,
     ).toBe("Saved after clicking inside the panel");
 
     await description.fill("Saved when the panel is dismissed");
@@ -60,15 +53,12 @@ test("saves task descriptions on blur and on panel dismissal", async ({
     const outsideResponse = await outsidePatch;
     expect(outsideResponse.ok()).toBe(true);
     expect(
-      ((await outsideResponse.json()) as { task: { description: string } }).task
-        .description,
+      ((await outsideResponse.json()) as { task: { description: string } }).task.description,
     ).toBe("Saved when the panel is dismissed");
     await expect(sheet).toBeHidden();
 
     await page.reload();
-    await page
-      .getByRole("button", { name: `Open task: ${taskTitle}` })
-      .click();
+    await page.getByRole("button", { name: `Open task: ${taskTitle}` }).click();
     await expect(
       page
         .getByRole("dialog", { name: "Task details" })

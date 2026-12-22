@@ -1,17 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  uploadImageFile,
-  type ImageUploadProgress,
-} from "@/lib/client-image";
+import { uploadImageFile, type ImageUploadProgress } from "@/lib/client-image";
 import { PNG_BYTES } from "./helpers/image-fixtures";
 
 type FakeHandler = (xhr: FakeXMLHttpRequest, form: FormData) => void;
 
-function successfulUpload(
-  xhr: FakeXMLHttpRequest,
-  _form: FormData,
-): void {
+function successfulUpload(xhr: FakeXMLHttpRequest, _form: FormData): void {
   xhr.upload.onprogress?.({
     lengthComputable: true,
     loaded: 5,
@@ -41,12 +35,7 @@ class FakeXMLHttpRequest {
   onload: (() => void) | null = null;
   upload: {
     onprogress:
-      | ((event: {
-          lengthComputable: boolean;
-          loaded: number;
-          total: number;
-        }) => void)
-      | null;
+      ((event: { lengthComputable: boolean; loaded: number; total: number }) => void) | null;
     onload: (() => void) | null;
   } = { onprogress: null, onload: null };
 

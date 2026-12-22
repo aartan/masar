@@ -142,6 +142,11 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
   const { projects, refresh, imageStorage } = useWorkspace();
   const online = useOnline();
   const [board, setBoard] = React.useState(initialBoard);
+  const [prevInitialBoard, setPrevInitialBoard] = React.useState(initialBoard);
+  if (prevInitialBoard !== initialBoard) {
+    setPrevInitialBoard(initialBoard);
+    setBoard(initialBoard);
+  }
   const readOnly = projects.find((project) => project.id === board.projectId)?.archived ?? false;
 
   const [initialData, setInitialData] = React.useState<ExcalidrawInitialDataState | null>(null);
@@ -150,13 +155,9 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
   const [status, setStatus] = React.useState<SaveStatus>({ phase: "idle" });
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  /** Tracks the board id for the save loop even if the prop is swapped. */
-  const boardIdRef = React.useRef(board.id);
-
-  React.useEffect(() => {
-    setBoard(initialBoard);
-    boardIdRef.current = initialBoard.id;
-  }, [initialBoard]);
+  /** Tracks the board id for the save loop. BoardPage mounts this component
+   * with `key={boardId}`, so the id never changes while mounted. */
+  const boardIdRef = React.useRef(initialBoard.id);
 
   const apiRef = React.useRef<ExcalidrawImperativeAPI | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
@@ -188,17 +189,19 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     update: updateUpload,
     finish: finishUpload,
     dismiss: dismissUpload,
-    clear: clearUploads,
   } = uploads;
   const imageStorageRef = React.useRef(imageStorage);
-  imageStorageRef.current = imageStorage;
+  React.useEffect(() => {
+    imageStorageRef.current = imageStorage;
+  }, [imageStorage]);
 
   /**
    * Owns dirty-state tracking and serializes saves so slow image uploads can
-   * never produce overlapping PUTs or stale canonical scenes.
+   * never produce overlapping PUTs or stale canonical scenes. Created once on
+   * mount; its callbacks read refs so they always see current values.
    */
   const loopRef = React.useRef<WhiteboardSaveLoop | null>(null);
-  if (loopRef.current === null) {
+  React.useEffect(() => {
     loopRef.current = new WhiteboardSaveLoop({
       save: async (serialized) => {
         const embeddedFileIds = fileIdsWithEmbeddedImages(serialized, externalImagesRef.current);
@@ -231,9 +234,9 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
         }
 
         const saved = result.scene.scene || "{}";
-        // The server may have replaced embedded images with references, so the
-        // canonical saved scene (not the request body) is what we compare
-        // against next time.
+        // The server may have replaced embedded images with references, so
+        // the canonical saved scene (not the request body) is what we
+        // compare against next time.
         externalImagesRef.current = sceneImageReferences(saved);
         for (const fileId of inFlight) {
           if (externalImagesRef.current.has(fileId)) {
@@ -250,8 +253,8 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
             });
           }
         }
-        // A retried image can become referenced in a later save even when it
-        // was not the file that triggered this one.
+        // A retried image can become referenced in a later save even when
+        // it was not the file that triggered this one.
         const savedFileIds = new Set(Object.keys(parseSceneDocument(saved)?.files ?? {}));
         for (const fileId of trackedFileIdsRef.current) {
           if (externalImagesRef.current.has(fileId)) {
@@ -271,7 +274,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
         if (next.phase === "saved") forgetPendingScene(boardIdRef.current);
       },
     });
-  }
+  }, [startUpload, updateUpload, finishUpload, dismissUpload]);
 
   const startRemoteFill = React.useCallback(
     (
@@ -305,20 +308,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
   );
 
   React.useEffect(() => {
-    initialFileIdsRef.current = new Set();
-    trackedFileIdsRef.current = new Set();
-    embeddedFileIdsRef.current = new Set();
-    embeddedStatusRegisteredRef.current = false;
-    cachedFilesRef.current = new Set();
-    externalImagesRef.current = new Map();
-    uploadSequenceRef.current = 0;
-    clearUploads();
-    setInitialData(null);
-  }, [board.id, clearUploads]);
-
-  React.useEffect(() => {
     let active = true;
-    setLoadError(null);
     void api<{ scene: WhiteboardScene }>(`/api/boards/${board.id}/scene`)
       .then(async (result) => {
         if (!active) return;
@@ -359,7 +349,8 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
           }),
         );
         if (!active) return;
-        loopRef.current!.setSavedScene(raw);
+        const loop = loopRef.current;
+        if (loop) loop.setSavedScene(raw);
         externalImagesRef.current = hydrated.references;
         initialFileIdsRef.current = new Set(Object.keys(hydrated.files));
         const embeddedFileIds = fileIdsWithEmbeddedImages(source, hydrated.references);
@@ -411,9 +402,11 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
         // Continue the interrupted save so the pending scene reaches the
         // database (and the upload finishes in the background).
         if (pending) {
-          const loop = loopRef.current!;
-          loop.change(pending);
-          loop.flush();
+          const loop = loopRef.current;
+          if (loop) {
+            loop.change(pending);
+            loop.flush();
+          }
         }
         if (hydrated.references.size > 0) {
           startRemoteFill(
@@ -430,7 +423,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     return () => {
       active = false;
     };
-  }, [board.id, startRemoteFill]);
+  }, [board.id, startRemoteFill, startUpload, finishUpload, readOnly]);
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -699,12 +692,11 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
         },
         externalImagesRef.current,
       );
-      const loop = loopRef.current;
-      if (!loop) return;
       // Excalidraw re-emits onChange after any parent re-render (including a
       // save status update). Ignore identical snapshots so failed saves keep
       // their error/retry state instead of scheduling another attempt.
-      if (loop.pendingScene === serialized) return;
+      const loop = loopRef.current;
+      if (!loop || loop.pendingScene === serialized) return;
 
       // Drop dock entries for images that were added and removed again before
       // a save could include them.

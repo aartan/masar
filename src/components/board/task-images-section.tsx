@@ -69,10 +69,11 @@ function TaskImageSource({
 }) {
   const imageId = taskImageUrlId(image.url);
   const [stage, setStage] = React.useState<ImageStage>(imageId ? "cache" : "original");
-
-  React.useEffect(() => {
+  const [prevImageUrl, setPrevImageUrl] = React.useState(image.url);
+  if (prevImageUrl !== image.url) {
+    setPrevImageUrl(image.url);
     setStage(imageId ? "cache" : "original");
-  }, [image.url, imageId]);
+  }
 
   if (!imageId) {
     return <img src={image.url} alt={image.name ?? "Task image"} className={className} />;
@@ -255,7 +256,6 @@ export function TaskImagesSection({
   const [removingId, setRemovingId] = React.useState<string | null>(null);
 
   const taskIdRef = React.useRef(taskId);
-  taskIdRef.current = taskId;
   const previousTaskIdRef = React.useRef(taskId);
 
   React.useEffect(() => {
@@ -265,6 +265,7 @@ export function TaskImagesSection({
   React.useEffect(() => {
     if (previousTaskIdRef.current === taskId) return;
     previousTaskIdRef.current = taskId;
+    taskIdRef.current = taskId;
     clearUploads();
     retryFilesRef.current.clear();
     setPreview(null);
@@ -277,119 +278,112 @@ export function TaskImagesSection({
   const embeddedImages = images.filter((image) => isImageDataUrl(image.url));
   const canRetryEmbedded = imageStorage && !readOnly && online && embeddedImages.length > 0;
 
-  function updateProgress(
-    id: string,
-    progress: {
-      phase: "uploading" | "processing" | "caching" | "embedding";
-      fraction: number | null;
-    },
-  ): void {
-    if (progress.phase === "uploading") {
-      updateUpload(id, { phase: "uploading", progress: progress.fraction });
-    } else if (progress.phase === "processing") {
-      updateUpload(id, { phase: "processing", progress: null });
-    } else {
-      updateUpload(id, { phase: "saving", progress: null });
-    }
-  }
-
-  async function runUpload(id: string, file: File): Promise<void> {
-    const requestTaskId = taskId;
-    try {
-      const { image, embedded } = await uploadTaskImage(requestTaskId, boardId, file, {
-        imageStorageAvailable: imageStorage,
-        onProgress: (progress) => updateProgress(id, progress),
-      });
-      if (taskIdRef.current !== requestTaskId) {
-        // The sheet moved to another task while this upload finished. The
-        // attachment belongs to the previous task; never merge it into the
-        // new task's list.
-        return;
-      }
-      const next = [...imagesRef.current, image];
-      imagesRef.current = next;
-      onImagesChange(next);
-      if (embedded) {
-        // The attachment exists as a data URL. The image tile's cloud-off
-        // badge and the section banner offer the in-place cloud promotion;
-        // re-running this upload would create a duplicate attachment.
-        retryFilesRef.current.delete(id);
-        finishUpload(id, "local", {
-          message: imageStorage
-            ? "Cloud upload failed. Stored on this device."
-            : "Stored on this device",
-          retryable: false,
-          autoDismissMs: 5_000,
-        });
+  const updateProgress = React.useCallback(
+    (
+      id: string,
+      progress: {
+        phase: "uploading" | "processing" | "caching" | "embedding";
+        fraction: number | null;
+      },
+    ): void => {
+      if (progress.phase === "uploading") {
+        updateUpload(id, { phase: "uploading", progress: progress.fraction });
+      } else if (progress.phase === "processing") {
+        updateUpload(id, { phase: "processing", progress: null });
       } else {
-        retryFilesRef.current.delete(id);
-        finishUpload(id, "done", { autoDismissMs: 3_000 });
+        updateUpload(id, { phase: "saving", progress: null });
       }
-    } catch (error) {
-      if (taskIdRef.current !== requestTaskId) return;
-      retryFilesRef.current.set(id, file);
-      finishUpload(id, "failed", {
-        message: errorMessage(error),
-        retryable: true,
-      });
-      toast.error("Could not attach image", {
-        description: errorMessage(error),
-      });
-    }
-  }
+    },
+    [updateUpload],
+  );
 
-  async function addFiles(files: File[]) {
-    if (!files.length || readOnly) return;
-    const available = MAX_TASK_IMAGES - imagesRef.current.length - activeUploads.length;
-    const accepted = files.slice(0, Math.max(0, available));
-    if (accepted.length < files.length) {
-      toast.error(`A task can have at most ${MAX_TASK_IMAGES} images.`);
-    }
-
-    const jobs: Array<{ id: string; file: File }> = [];
-    for (const file of accepted) {
-      const validation = await validateImageFile(file);
-      if (!validation.ok) {
-        toast.error("Only image files can be attached", {
-          description: `${file.name}: ${validation.message}`,
+  const runUpload = React.useCallback(
+    async (id: string, file: File): Promise<void> => {
+      const requestTaskId = taskId;
+      try {
+        const { image, embedded } = await uploadTaskImage(requestTaskId, boardId, file, {
+          imageStorageAvailable: imageStorage,
+          onProgress: (progress) => updateProgress(id, progress),
         });
-        continue;
+        if (taskIdRef.current !== requestTaskId) {
+          // The sheet moved to another task while this upload finished. The
+          // attachment belongs to the previous task; never merge it into the
+          // new task's list.
+          return;
+        }
+        const next = [...imagesRef.current, image];
+        imagesRef.current = next;
+        onImagesChange(next);
+        if (embedded) {
+          // The attachment exists as a data URL. The image tile's cloud-off
+          // badge and the section banner offer the in-place cloud promotion;
+          // re-running this upload would create a duplicate attachment.
+          retryFilesRef.current.delete(id);
+          finishUpload(id, "local", {
+            message: imageStorage
+              ? "Cloud upload failed. Stored on this device."
+              : "Stored on this device",
+            retryable: false,
+            autoDismissMs: 5_000,
+          });
+        } else {
+          retryFilesRef.current.delete(id);
+          finishUpload(id, "done", { autoDismissMs: 3_000 });
+        }
+      } catch (error) {
+        if (taskIdRef.current !== requestTaskId) return;
+        retryFilesRef.current.set(id, file);
+        finishUpload(id, "failed", {
+          message: errorMessage(error),
+          retryable: true,
+        });
+        toast.error("Could not attach image", {
+          description: errorMessage(error),
+        });
       }
-      const id = `task-${Date.now()}-${++uploadSequenceRef.current}`;
-      retryFilesRef.current.set(id, validation.file);
-      startUpload({ id, name: file.name || "Image", retryable: true });
-      updateUpload(id, { phase: "uploading", progress: null });
-      jobs.push({ id, file: validation.file });
-    }
+    },
+    [taskId, boardId, imageStorage, onImagesChange, updateProgress, finishUpload],
+  );
 
-    for (const job of jobs) {
-      await runUpload(job.id, job.file);
-    }
-    if (inputRef.current) inputRef.current.value = "";
-  }
+  const addFiles = React.useCallback(
+    async (files: File[]) => {
+      if (!files.length || readOnly) return;
+      const available = MAX_TASK_IMAGES - imagesRef.current.length - activeUploads.length;
+      const accepted = files.slice(0, Math.max(0, available));
+      if (accepted.length < files.length) {
+        toast.error(`A task can have at most ${MAX_TASK_IMAGES} images.`);
+      }
 
-  function retryFailedUpload(id: string): void {
-    if (id.startsWith("task-embedded-")) {
-      void retryEmbeddedImages();
-      return;
-    }
-    const file = retryFilesRef.current.get(id);
-    if (!file || readOnly) return;
-    updateUpload(id, {
-      phase: "uploading",
-      progress: null,
-      message: null,
-      retryable: true,
-    });
-    void runUpload(id, file);
-  }
+      const jobs: Array<{ id: string; file: File }> = [];
+      for (const file of accepted) {
+        const validation = await validateImageFile(file);
+        if (!validation.ok) {
+          toast.error("Only image files can be attached", {
+            description: `${file.name}: ${validation.message}`,
+          });
+          continue;
+        }
+        const id = `task-${Date.now()}-${++uploadSequenceRef.current}`;
+        retryFilesRef.current.set(id, validation.file);
+        startUpload({ id, name: file.name || "Image", retryable: true });
+        updateUpload(id, { phase: "uploading", progress: null });
+        jobs.push({ id, file: validation.file });
+      }
+
+      for (const job of jobs) {
+        await runUpload(job.id, job.file);
+      }
+      if (inputRef.current) inputRef.current.value = "";
+    },
+    [readOnly, activeUploads, startUpload, updateUpload, runUpload],
+  );
 
   /**
    * Promote embedded attachments to R2 without changing their order. The
    * server updates every attachment row sharing the old data URL, which also
    * keeps duplicated tasks in sync.
    */
-  async function retryEmbeddedImages(): Promise<void> {
+  const retryEmbeddedImages = React.useCallback(async (): Promise<void> => {
     if (!canRetryEmbedded) return;
     const requestTaskId = taskId;
 
@@ -494,28 +488,60 @@ export function TaskImagesSection({
         });
       }
     }
-  }
+  }, [
+    canRetryEmbedded,
+    taskId,
+    boardId,
+    uploads.items,
+    startUpload,
+    updateUpload,
+    updateProgress,
+    onImagesChange,
+    finishUpload,
+  ]);
 
-  async function removeImage(image: TaskImage) {
-    if (readOnly || removingId) return;
-    setRemovingId(image.id);
-    try {
-      await api(`/api/tasks/${taskId}/images/${image.id}`, {
-        method: "DELETE",
+  const retryFailedUpload = React.useCallback(
+    (id: string): void => {
+      if (id.startsWith("task-embedded-")) {
+        void retryEmbeddedImages();
+        return;
+      }
+      const file = retryFilesRef.current.get(id);
+      if (!file || readOnly) return;
+      updateUpload(id, {
+        phase: "uploading",
+        progress: null,
+        message: null,
+        retryable: true,
       });
-      const next = imagesRef.current.filter((item) => item.id !== image.id);
-      imagesRef.current = next;
-      onImagesChange(next);
-      if (preview?.id === image.id) setPreview(null);
-      toast.success("Image removed");
-    } catch (error) {
-      toast.error("Could not remove image", {
-        description: errorMessage(error),
-      });
-    } finally {
-      setRemovingId(null);
-    }
-  }
+      void runUpload(id, file);
+    },
+    [readOnly, updateUpload, runUpload, retryEmbeddedImages],
+  );
+
+  const removeImage = React.useCallback(
+    async (image: TaskImage) => {
+      if (readOnly || removingId) return;
+      setRemovingId(image.id);
+      try {
+        await api(`/api/tasks/${taskId}/images/${image.id}`, {
+          method: "DELETE",
+        });
+        const next = imagesRef.current.filter((item) => item.id !== image.id);
+        imagesRef.current = next;
+        onImagesChange(next);
+        if (preview?.id === image.id) setPreview(null);
+        toast.success("Image removed");
+      } catch (error) {
+        toast.error("Could not remove image", {
+          description: errorMessage(error),
+        });
+      } finally {
+        setRemovingId(null);
+      }
+    },
+    [readOnly, removingId, taskId, onImagesChange, preview],
+  );
 
   const previewId = preview ? taskImageUrlId(preview.url) : null;
 

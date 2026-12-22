@@ -73,20 +73,22 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
   const [desktopPanelCollapsed, setDesktopPanelCollapsed] = React.useState(false);
   const [mobilePanelOpen, setMobilePanelOpen] = React.useState(false);
   const dueDateVersionRef = React.useRef(new Map<string, number>());
-  const lastAppliedInitialDataRef = React.useRef<CalendarData | null>(null);
 
   // A completed sync can replace tasks, labels, boards or columns. Reconcile
-  // the local calendar state without remounting the page.
-  React.useEffect(() => {
-    if (lastAppliedInitialDataRef.current === initialData) return;
-    lastAppliedInitialDataRef.current = initialData;
-    if (activeTaskId) return;
-    setTasks(initialData.tasks);
-    setLabels(initialData.labels);
-    setSelectedTaskId((current) =>
-      current && !initialData.tasks.some((task) => task.id === current) ? null : current,
-    );
-  }, [initialData, activeTaskId]);
+  // the local calendar state without remounting the page. The refresh is
+  // consumed even while a task panel is open, so the snapshot can never be
+  // applied after the panel closes and clobber an edit in progress.
+  const [appliedInitialData, setAppliedInitialData] = React.useState(initialData);
+  if (appliedInitialData !== initialData) {
+    setAppliedInitialData(initialData);
+    if (!activeTaskId) {
+      setTasks(initialData.tasks);
+      setLabels(initialData.labels);
+      setSelectedTaskId((current) =>
+        current && !initialData.tasks.some((task) => task.id === current) ? null : current,
+      );
+    }
+  }
 
   const boardMap = React.useMemo(
     () => new Map(initialData.boards.map((board) => [board.id, board])),

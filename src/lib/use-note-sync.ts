@@ -40,9 +40,6 @@ export function useNoteSync({
     };
   }, []);
 
-  const boardIdRef = React.useRef(boardId);
-  boardIdRef.current = boardId;
-
   /** Discards responses from sync refreshes superseded by a newer one. */
   const generationRef = React.useRef(0);
 
@@ -53,11 +50,7 @@ export function useNoteSync({
     const generation = ++generationRef.current;
     try {
       const result = await api<{ document: NoteDocument }>(`/api/boards/${boardId}/document`);
-      if (
-        generation !== generationRef.current ||
-        !mountedRef.current ||
-        boardIdRef.current !== boardId
-      ) {
+      if (generation !== generationRef.current || !mountedRef.current) {
         return;
       }
 
@@ -69,7 +62,6 @@ export function useNoteSync({
       const stale = () =>
         generation !== generationRef.current ||
         !mountedRef.current ||
-        boardIdRef.current !== boardId ||
         loop.pendingDocument !== null ||
         loop.saving;
 
@@ -134,12 +126,10 @@ export function useNoteSync({
       }
 
       const hydrated = await hydrateNoteImages(boardId, remoteDocument, apiNoteImageCacheReader);
-      // A local edit may have started while the content was loading, or the
-      // board changed underneath the refresh.
+      // A local edit may have started while the content was loading.
       if (
         generation !== generationRef.current ||
         !mountedRef.current ||
-        boardIdRef.current !== boardId ||
         loop.pendingDocument !== null ||
         loop.saving
       ) {

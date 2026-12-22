@@ -106,10 +106,7 @@ export function useNoteImages(
   editorRef: React.RefObject<BlockNoteEditor | null>,
   options: { imageStorageAvailable?: boolean } = {},
 ): NoteImageUploader {
-  const boardIdRef = React.useRef(boardId);
-  boardIdRef.current = boardId;
-  const imageStorageRef = React.useRef(options.imageStorageAvailable ?? true);
-  imageStorageRef.current = options.imageStorageAvailable ?? true;
+  const imageStorageAvailable = options.imageStorageAvailable ?? true;
   const uploads = useImageUploads();
   const { start: startUpload, update: updateUpload, finish: finishUpload } = uploads;
   const sequenceRef = React.useRef(0);
@@ -121,8 +118,8 @@ export function useNoteImages(
       updateUpload(id, { phase: "uploading", progress: null });
       let storedInCloud = false;
       try {
-        const url = await uploadNoteImage(boardIdRef.current, file, {
-          imageStorageAvailable: imageStorageRef.current,
+        const url = await uploadNoteImage(boardId, file, {
+          imageStorageAvailable,
           onStoredInCloud: (stored) => {
             storedInCloud = stored;
           },
@@ -144,11 +141,11 @@ export function useNoteImages(
           finishUpload(id, "done", { autoDismissMs: 3_000 });
         } else {
           finishUpload(id, "local", {
-            message: imageStorageRef.current
+            message: imageStorageAvailable
               ? "Cloud upload failed. Stored on this device."
               : "Stored on this device",
-            retryable: imageStorageRef.current,
-            autoDismissMs: imageStorageRef.current ? undefined : 4_000,
+            retryable: imageStorageAvailable,
+            autoDismissMs: imageStorageAvailable ? undefined : 4_000,
           });
         }
         return url;
@@ -168,7 +165,7 @@ export function useNoteImages(
         throw error;
       }
     },
-    [editorRef, startUpload, updateUpload, finishUpload],
+    [boardId, imageStorageAvailable, editorRef, startUpload, updateUpload, finishUpload],
   );
 
   return { uploadFile, uploads };

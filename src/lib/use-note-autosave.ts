@@ -56,9 +56,16 @@ export function useNoteAutosave({
   const ownedRef = React.useRef<OwnedLoop | null>(null);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const markerRef = React.useRef<RemoteEchoMarker | null>(null);
-  const boardIdRef = React.useRef(boardId);
-  boardIdRef.current = boardId;
   const formatRef = React.useRef<NoteFormat>("rich");
+
+  // Reset the indicator synchronously during render when the board changes,
+  // so no render can observe a save status from the previous board.
+  const [statusBoardId, setStatusBoardId] = React.useState(boardId);
+  if (statusBoardId !== boardId) {
+    setStatusBoardId(boardId);
+    setStatus({ phase: "idle" });
+    setLastSavedAt(null);
+  }
 
   const persistNow = React.useCallback((targetBoardId: string, serialized: string) => {
     const format = formatRef.current;
@@ -79,8 +86,6 @@ export function useNoteAutosave({
   // save for the previous board and disposes the old loop.
   React.useEffect(() => {
     const targetBoardId = boardId;
-    setStatus({ phase: "idle" });
-    setLastSavedAt(null);
     formatRef.current = "rich";
     ownedRef.current = {
       boardId,

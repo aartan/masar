@@ -1,8 +1,8 @@
 import * as React from "react";
 
-import type { ThemePreference } from "@/lib/desktop-bridge";
+import { resolveTheme, type Theme } from "@/lib/theme";
 
-export type Theme = ThemePreference;
+export type { Theme } from "@/lib/theme";
 
 interface ThemeContextValue {
   theme: Theme;
@@ -13,10 +13,6 @@ interface ThemeContextValue {
 const ThemeContext = React.createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = "masar:theme";
 
-function systemTheme(): "light" | "dark" {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
 function readTheme(): Theme {
   const bridgeTheme = window.masarDesktop?.initialTheme;
   if (bridgeTheme === "light" || bridgeTheme === "dark" || bridgeTheme === "system") {
@@ -26,31 +22,36 @@ function readTheme(): Theme {
   return stored === "light" || stored === "dark" || stored === "system" ? stored : "light";
 }
 
-function applyTheme(theme: Theme): "light" | "dark" {
-  const resolved = theme === "system" ? systemTheme() : theme;
+function subscribeToSystemTheme(callback: () => void): () => void {
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  media.addEventListener("change", callback);
+  return () => media.removeEventListener("change", callback);
+}
+
+function systemPrefersDark(): boolean {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function applyResolvedTheme(resolved: "light" | "dark"): void {
   const root = document.documentElement;
   root.classList.toggle("dark", resolved === "dark");
   root.style.colorScheme = resolved;
-  return resolved;
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = React.useState<Theme>(() => readTheme());
-  const [resolvedTheme, setResolvedTheme] = React.useState<"light" | "dark">(() =>
-    theme === "system" ? "light" : theme,
+  const systemDark = React.useSyncExternalStore(
+    subscribeToSystemTheme,
+    systemPrefersDark,
+    () => false,
   );
+  const resolvedTheme = resolveTheme(theme, systemDark);
 
+  // The class toggle is a DOM side effect; the resolution itself is derived
+  // during render, so this effect never writes React state.
   React.useLayoutEffect(() => {
-    setResolvedTheme(applyTheme(theme));
-  }, [theme]);
-
-  React.useEffect(() => {
-    if (theme !== "system") return;
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => setResolvedTheme(applyTheme("system"));
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, [theme]);
+    applyResolvedTheme(resolvedTheme);
+  }, [resolvedTheme]);
 
   const setTheme = React.useCallback((next: Theme) => {
     window.localStorage.setItem(STORAGE_KEY, next);

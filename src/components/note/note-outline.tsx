@@ -17,14 +17,13 @@ export function NoteOutline({
   open: boolean;
   onClose: () => void;
 }) {
-  const [headings, setHeadings] = React.useState<NoteHeading[]>([]);
+  const [headings, setHeadings] = React.useState<NoteHeading[]>(() =>
+    collectNoteHeadings(JSON.stringify(editor.document)),
+  );
 
-  const refresh = React.useCallback(() => {
+  useEditorChange(() => {
     setHeadings(collectNoteHeadings(JSON.stringify(editor.document)));
-  }, [editor]);
-
-  React.useEffect(refresh, [refresh]);
-  useEditorChange(refresh, editor);
+  }, editor);
 
   const jumpToHeading = React.useCallback(
     (id: string) => {

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-desktop/
+coverage/
+
+desktop/dist/
+desktop/runtime/
+
+playwright-report/
+test-results/
+
+drizzle/meta/
+
+package-lock.json
+*.tsbuildinfo

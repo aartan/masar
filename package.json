@@ -8,11 +8,21 @@
     "name": "Masar",
     "email": "abdifatah.artan@outlook.com"
   },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,css,scss,md,yml,yaml,html}": [
+      "prettier --write"
+    ]
+  },
   "scripts": {
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "prepare": "husky",
     "dev": "tsx scripts/dev.ts",
     "dev:web": "vite",
     "dev:api": "tsx src/server/entry.ts",
@@ -96,6 +106,8 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
     "tailwindcss": "4.3.3",
     "tsx": "4.23.15",

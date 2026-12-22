@@ -39,6 +39,7 @@ export interface BoardSummary {
   type: BoardType;
   name: string;
   description: string | null;
+  noteFormat?: NoteFormat | null;
   position: number;
   createdAt: string;
   updatedAt: string;

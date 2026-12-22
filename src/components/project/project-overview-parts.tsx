@@ -127,6 +127,8 @@ export function BoardCard({
   onOpen: () => void;
 }) {
   const meta = spaceMeta(board.type);
+  const isMarkdownNote =
+    board.type === "note" && board.noteFormat === "markdown";
   const pct =
     board.taskCount > 0
       ? Math.round((board.doneCount / board.taskCount) * 100)
@@ -145,7 +147,9 @@ export function BoardCard({
             {board.name}
           </span>
           <span className="block truncate text-[11px] text-muted-foreground">
-            {meta.label} · Updated {formatRelative(board.updatedAt)}
+            {meta.label}
+            {isMarkdownNote ? " · Markdown" : ""} · Updated{" "}
+            {formatRelative(board.updatedAt)}
           </span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-[opacity,transform] group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100" />
@@ -172,7 +176,11 @@ export function BoardCard({
       ) : (
         <p className="mt-auto line-clamp-1 pt-3 text-[11.5px] text-muted-foreground">
           {board.description?.trim() ||
-            (board.type === "note" ? "Rich-text document" : "Freeform canvas")}
+            (board.type === "note"
+              ? isMarkdownNote
+                ? "Markdown document"
+                : "Rich-text document"
+              : "Freeform canvas")}
         </p>
       )}
     </button>

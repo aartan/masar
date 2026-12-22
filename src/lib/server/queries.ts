@@ -7,6 +7,7 @@ import {
   comments,
   folders,
   labels,
+  notes,
   projects,
   subtasks,
   taskImages,
@@ -23,6 +24,7 @@ import type {
   BoardSummary,
   FolderSummary,
   Label,
+  NoteFormat,
   ProjectSummary,
   Task,
 } from "@/lib/types";
@@ -40,9 +42,18 @@ function ownedBoardIds(database: AppDatabase, ownerId: string) {
     .where(eq(boards.ownerId, ownerId));
 }
 
+function normalizeNoteFormat(format: string | null | undefined): NoteFormat {
+  return format === "markdown" ? "markdown" : "rich";
+}
+
 export function serializeBoard(
   row: BoardRow,
-  counts: { taskCount: number; doneCount: number; columnCount: number },
+  counts: {
+    taskCount: number;
+    doneCount: number;
+    columnCount: number;
+    noteFormat?: NoteFormat | null;
+  },
 ): BoardSummary {
   return {
     id: row.id,
@@ -51,6 +62,8 @@ export function serializeBoard(
     type: row.type as BoardType,
     name: row.name,
     description: row.description,
+    noteFormat:
+      row.type === "note" ? normalizeNoteFormat(counts.noteFormat) : null,
     position: row.position,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -185,8 +198,11 @@ export async function fetchBoardSummaries(
 
   if (boardRows.length === 0) return [];
   const boardIds = boardRows.map((row) => row.id);
+  const noteBoardIds = boardRows
+    .filter((row) => row.type === "note")
+    .map((row) => row.id);
 
-  const [taskCounts, doneCounts, columnCounts] = await Promise.all([
+  const [taskCounts, doneCounts, columnCounts, noteFormats] = await Promise.all([
     database
       .select({ boardId: tasks.boardId, value: count() })
       .from(tasks)
@@ -205,17 +221,28 @@ export async function fetchBoardSummaries(
       .from(columns)
       .where(inArray(columns.boardId, boardIds))
       .groupBy(columns.boardId),
+    noteBoardIds.length > 0
+      ? database
+          .select({ boardId: notes.boardId, format: notes.format })
+          .from(notes)
+          .where(inArray(notes.boardId, noteBoardIds))
+      : Promise.resolve([] as Array<{ boardId: string; format: string }>),
   ]);
 
   const taskMap = new Map(taskCounts.map((row) => [row.boardId, row.value]));
   const doneMap = new Map(doneCounts.map((row) => [row.boardId, row.value]));
   const columnMap = new Map(columnCounts.map((row) => [row.boardId, row.value]));
+  const noteFormatMap = new Map(
+    noteFormats.map((row) => [row.boardId, normalizeNoteFormat(row.format)]),
+  );
 
   return boardRows.map((row) =>
     serializeBoard(row, {
       taskCount: taskMap.get(row.id) ?? 0,
       doneCount: doneMap.get(row.id) ?? 0,
       columnCount: columnMap.get(row.id) ?? 0,
+      noteFormat:
+        row.type === "note" ? noteFormatMap.get(row.id) ?? "rich" : null,
     }),
   );
 }
@@ -253,7 +280,7 @@ export async function fetchBoardSummary(
     .limit(1);
   if (!row) return null;
 
-  const [[taskRow], [doneRow], [columnRow]] = await Promise.all([
+  const [[taskRow], [doneRow], [columnRow], [noteRow]] = await Promise.all([
     database
       .select({ value: count() })
       .from(tasks)
@@ -267,12 +294,21 @@ export async function fetchBoardSummary(
       .select({ value: count() })
       .from(columns)
       .where(eq(columns.boardId, boardId)),
+    row.type === "note"
+      ? database
+          .select({ format: notes.format })
+          .from(notes)
+          .where(eq(notes.boardId, boardId))
+          .limit(1)
+      : Promise.resolve([] as Array<{ format: string }>),
   ]);
 
   return serializeBoard(row, {
     taskCount: taskRow?.value ?? 0,
     doneCount: doneRow?.value ?? 0,
     columnCount: columnRow?.value ?? 0,
+    noteFormat:
+      row.type === "note" ? normalizeNoteFormat(noteRow?.format) : null,
   });
 }
 

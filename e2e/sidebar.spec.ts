@@ -158,6 +158,66 @@ test("project overview shows description, board mix, tasks, and activity", async
   }
 });
 
+test("project overview shows note format for markdown and rich notes", async ({
+  page,
+}) => {
+  const errors = collectPageErrors(page);
+  const project = await createProject(page.request, uniqueName("Note format project"));
+  const markdownName = uniqueName("Overview Markdown Note");
+  const describedMarkdownName = uniqueName("Overview Described Markdown");
+  const richName = uniqueName("Overview Rich Note");
+
+  try {
+    const markdownBoard = await createBoard(page.request, markdownName, {
+      projectId: project.id,
+      type: "note",
+    });
+    const describedMarkdownBoard = await createBoard(
+      page.request,
+      describedMarkdownName,
+      {
+        projectId: project.id,
+        type: "note",
+        description: "Described markdown note",
+      },
+    );
+    await createBoard(page.request, richName, {
+      projectId: project.id,
+      type: "note",
+    });
+
+    for (const board of [markdownBoard, describedMarkdownBoard]) {
+      const saved = await page.request.put(`/api/boards/${board.id}/document`, {
+        data: { format: "markdown", markdown: "# Overview markdown" },
+      });
+      expect(saved.ok()).toBeTruthy();
+    }
+
+    await page.goto(`/projects/${project.id}`);
+    const main = page.getByRole("main");
+
+    const markdownCard = main.locator("button").filter({ hasText: markdownName });
+    await expect(markdownCard).toContainText("Note · Markdown · Updated");
+    await expect(markdownCard).toContainText("Markdown document");
+    await expect(markdownCard).not.toContainText("Rich-text document");
+
+    const describedCard = main
+      .locator("button")
+      .filter({ hasText: describedMarkdownName });
+    await expect(describedCard).toContainText("Note · Markdown · Updated");
+    await expect(describedCard).toContainText("Described markdown note");
+
+    const richCard = main.locator("button").filter({ hasText: richName });
+    await expect(richCard).toContainText("Note · Updated");
+    await expect(richCard).toContainText("Rich-text document");
+    await expect(richCard).not.toContainText("Markdown");
+
+    expect(errors).toEqual([]);
+  } finally {
+    await deleteProject(page.request, project.id);
+  }
+});
+
 test("opens archived projects read-only until restored", async ({ page }) => {
   const errors = collectPageErrors(page);
   const project = await createProject(page.request, uniqueName("Archived project"));

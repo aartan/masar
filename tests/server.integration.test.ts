@@ -524,6 +524,55 @@ describe("notes", () => {
     expect(summary?.whiteboardCount).toBe(0);
   });
 
+  it("exposes note format on project detail boards", async () => {
+    const { project, board } = await makeNote("Note format project");
+    expect(board.noteFormat).toBe("rich");
+
+    let detail = await getProjectDetail(project.id, owner.id, test.db);
+    expect(detail.boards.find((item) => item.id === board.id)?.noteFormat).toBe(
+      "rich",
+    );
+
+    await saveNoteContent(
+      board.id,
+      { format: "markdown", markdown: "# Meeting notes" },
+      owner.id,
+      test.db,
+    );
+    detail = await getProjectDetail(project.id, owner.id, test.db);
+    expect(detail.boards.find((item) => item.id === board.id)?.noteFormat).toBe(
+      "markdown",
+    );
+
+    await saveNoteContent(
+      board.id,
+      { format: "rich", document: "[]" },
+      owner.id,
+      test.db,
+    );
+    detail = await getProjectDetail(project.id, owner.id, test.db);
+    expect(detail.boards.find((item) => item.id === board.id)?.noteFormat).toBe(
+      "rich",
+    );
+  });
+
+  it("leaves note format unset for non-note spaces", async () => {
+    const project = await createProject(
+      { name: "Mixed project" },
+      owner.id,
+      test.db,
+    );
+    const board = await createBoard(
+      { name: "Kanban", projectId: project.id },
+      owner.id,
+      test.db,
+    );
+    const detail = await getProjectDetail(project.id, owner.id, test.db);
+    expect(
+      detail.boards.find((item) => item.id === board.id)?.noteFormat,
+    ).toBeNull();
+  });
+
   it("saves and reloads a document", async () => {
     const { board } = await makeNote();
     const payload = JSON.stringify([

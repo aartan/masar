@@ -45,15 +45,17 @@ export function MoveSpaceDialog({
   const [loading, setLoading] = React.useState(false);
   const activeProjects = projects.filter((project) => !project.archived);
 
-  React.useEffect(() => {
-    if (!open || !board) return;
-    const fallbackProject = projects.find((project) => !project.archived);
-    setProjectId(board.projectId ?? fallbackProject?.id ?? "");
-    setFolderId(board.folderId);
-    setLoading(false);
-    // Reset only when the dialog opens for a board. Workspace refreshes while
-    // the dialog is open must not clobber the user's destination selection.
-  }, [open, board]);
+  // Reset only when the dialog opens for a board. Workspace refreshes while
+  // the dialog is open must not clobber the user's destination selection.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open && board) {
+      setProjectId(board.projectId ?? activeProjects[0]?.id ?? "");
+      setFolderId(board.folderId);
+      setLoading(false);
+    }
+  }
 
   const projectFolders = React.useMemo(
     () =>

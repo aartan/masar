@@ -47,9 +47,11 @@ export function CreateFolderDialog({
   const [name, setName] = React.useState("");
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) setName("");
-  }, [open]);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -138,12 +140,14 @@ export function FolderSettingsDialog({
   const [destination, setDestination] = React.useState(ROOT_VALUE);
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open && folder) {
       setName(folder.name);
       setDestination(folder.parentId ?? ROOT_VALUE);
     }
-  }, [open, folder]);
+  }
 
   const destinations = React.useMemo(() => {
     if (!folder) return [];
@@ -259,12 +263,14 @@ export function MoveFolderDialog({
   const [destination, setDestination] = React.useState(ROOT_VALUE);
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open && folder) {
       setDestination(folder.parentId ?? ROOT_VALUE);
       setLoading(false);
     }
-  }, [open, folder]);
+  }
 
   const destinations = React.useMemo(() => {
     if (!folder) return [];

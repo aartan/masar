@@ -34,12 +34,14 @@ export function RenameProjectDialog({
   const [description, setDescription] = React.useState("");
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open && project) {
       setName(project.name);
       setDescription(project.description ?? "");
     }
-  }, [open, project]);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -131,12 +133,14 @@ export function CreateProjectDialog({
   const [description, setDescription] = React.useState("");
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) {
       setName("");
       setDescription("");
     }
-  }, [open]);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -230,9 +234,11 @@ export function DeleteProjectDialog({
   const [confirmation, setConfirmation] = React.useState("");
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) setConfirmation("");
-  }, [open]);
+  }
 
   const boardCount = project?.boardCount ?? 0;
   const taskCount = project?.taskCount ?? 0;

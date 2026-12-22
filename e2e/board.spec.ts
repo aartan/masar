@@ -614,6 +614,316 @@ test.describe("board workflows", () => {
     }
   });
 
+  test("edits and clears a task due date with persistence", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Due Date");
+    const taskTitle = "Due date task";
+    const dueDate = "2030-06-15";
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+      const task = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: taskTitle,
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      await page
+        .getByRole("button", { name: `Open task: ${taskTitle}`, exact: true })
+        .click();
+      const sheet = page.getByRole("dialog", { name: "Task details" });
+      await expect(sheet).toBeVisible();
+      const dueInput = sheet.getByLabel("Due date", { exact: true });
+      await expect(dueInput).toHaveValue("");
+
+      const setDuePatch = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === `/api/tasks/${task.id}` &&
+          response.request().method() === "PATCH",
+      );
+      await dueInput.fill(dueDate);
+      const setDueResponse = await setDuePatch;
+      expect(setDueResponse.ok()).toBe(true);
+      expect(setDueResponse.request().postDataJSON()).toMatchObject({ dueDate });
+      expect(
+        ((await setDueResponse.json()) as { task: { dueDate: string | null } })
+          .task.dueDate,
+      ).toBe(dueDate);
+      await expect(dueInput).toHaveValue(dueDate);
+      await expect(
+        sheet.getByRole("button", { name: "Clear due date" }),
+      ).toBeVisible();
+      await expect
+        .poll(async () => {
+          const response = await page.request.get(`/api/tasks/${task.id}`);
+          const body = (await response.json()) as {
+            task: { dueDate: string | null };
+          };
+          return body.task.dueDate;
+        })
+        .toBe(dueDate);
+
+      await sheet
+        .getByRole("button", { name: "Close task details" })
+        .click();
+      await expect(sheet).toHaveCount(0);
+      const card = page.getByRole("button", {
+        name: `Open task: ${taskTitle}`,
+        exact: true,
+      });
+      await expect(card.locator(`[title="Due ${dueDate}"]`)).toBeVisible();
+
+      await page.reload();
+      await expect(card.locator(`[title="Due ${dueDate}"]`)).toBeVisible();
+      await card.click();
+      await expect(sheet).toBeVisible();
+      await expect(dueInput).toHaveValue(dueDate);
+      await expect(
+        sheet.getByRole("button", { name: "Clear due date" }),
+      ).toBeVisible();
+
+      const clearDuePatch = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === `/api/tasks/${task.id}` &&
+          response.request().method() === "PATCH",
+      );
+      await sheet.getByRole("button", { name: "Clear due date" }).click();
+      const clearDueResponse = await clearDuePatch;
+      expect(clearDueResponse.ok()).toBe(true);
+      expect(clearDueResponse.request().postDataJSON()).toMatchObject({
+        dueDate: null,
+      });
+      expect(
+        ((await clearDueResponse.json()) as {
+          task: { dueDate: string | null };
+        }).task.dueDate,
+      ).toBeNull();
+      await expect(dueInput).toHaveValue("");
+      await expect(
+        sheet.getByRole("button", { name: "Clear due date" }),
+      ).toHaveCount(0);
+      await expect
+        .poll(async () => {
+          const response = await page.request.get(`/api/tasks/${task.id}`);
+          const body = (await response.json()) as {
+            task: { dueDate: string | null };
+          };
+          return body.task.dueDate;
+        })
+        .toBeNull();
+
+      await sheet
+        .getByRole("button", { name: "Close task details" })
+        .click();
+      await expect(card.locator(`[title="Due ${dueDate}"]`)).toHaveCount(0);
+      await page.reload();
+      await expect(card).toBeVisible();
+      await expect(card.locator(`[title="Due ${dueDate}"]`)).toHaveCount(0);
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("duplicates a task from the task actions menu", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Duplicate");
+    const taskTitle = "Duplicate source";
+    const dueDate = "2030-07-04";
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+      const task = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: taskTitle,
+        priority: "high",
+        dueDate,
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      await page
+        .getByRole("button", { name: `Open task: ${taskTitle}`, exact: true })
+        .click();
+      const sheet = page.getByRole("dialog", { name: "Task details" });
+      await expect(sheet).toBeVisible();
+
+      const duplicateResponsePromise = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname ===
+            `/api/tasks/${task.id}/duplicate` &&
+          response.request().method() === "POST",
+      );
+      await sheet.getByRole("button", { name: "Task actions" }).click();
+      await page
+        .getByRole("menuitem", { name: "Duplicate task", exact: true })
+        .click();
+      const duplicateResponse = await duplicateResponsePromise;
+      expect(duplicateResponse.status()).toBe(201);
+      const copyTitle = `${taskTitle} (copy)`;
+      const duplicated = (await duplicateResponse.json()) as {
+        task: {
+          id: string;
+          title: string;
+          columnId: string;
+          priority: string;
+          dueDate: string | null;
+        };
+      };
+      expect(duplicated.task.id).not.toBe(task.id);
+      expect(duplicated.task.title).toBe(copyTitle);
+      expect(duplicated.task.columnId).toBe(todo.id);
+      expect(duplicated.task.priority).toBe("high");
+      expect(duplicated.task.dueDate).toBe(dueDate);
+      await expect(
+        page.getByText("Task duplicated", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page
+          .locator("[data-sonner-toast]")
+          .filter({ hasText: "Task duplicated" }),
+      ).toContainText(copyTitle);
+
+      await sheet
+        .getByRole("button", { name: "Close task details" })
+        .click();
+      await expect(sheet).toHaveCount(0);
+      const copyCard = page.getByRole("button", {
+        name: `Open task: ${copyTitle}`,
+        exact: true,
+      });
+      await expect(copyCard).toBeVisible();
+      await expect(
+        page.getByRole("button", {
+          name: `Open task: ${taskTitle}`,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect
+        .poll(async () =>
+          (await getBoardDetail(page.request, boardId)).tasks.some(
+            (item) => item.title === copyTitle,
+          ),
+        )
+        .toBe(true);
+
+      await page.reload();
+      await expect(copyCard).toBeVisible();
+      const copiedDetail = await page.request.get(
+        `/api/tasks/${duplicated.task.id}`,
+      );
+      expect(copiedDetail.ok()).toBeTruthy();
+      expect(
+        ((await copiedDetail.json()) as {
+          task: { dueDate: string | null; priority: string };
+        }).task,
+      ).toMatchObject({ dueDate, priority: "high" });
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("moves a task between columns from the task detail sheet", async ({
+    page,
+  }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Status Move");
+    const taskTitle = "Status move task";
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+      const inProgress = columnByName(detail.columns, "In Progress");
+      const task = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: taskTitle,
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      await page
+        .getByRole("button", { name: `Open task: ${taskTitle}`, exact: true })
+        .click();
+      const sheet = page.getByRole("dialog", { name: "Task details" });
+      await expect(sheet).toBeVisible();
+      const statusSelect = sheet
+        .getByRole("combobox")
+        .filter({ hasText: "To Do" });
+      await expect(statusSelect).toBeVisible();
+
+      const movePatch = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === `/api/tasks/${task.id}` &&
+          response.request().method() === "PATCH",
+      );
+      await statusSelect.click();
+      await page
+        .getByRole("option", { name: "In Progress", exact: true })
+        .click();
+      const moveResponse = await movePatch;
+      expect(moveResponse.ok()).toBe(true);
+      expect(moveResponse.request().postDataJSON()).toMatchObject({
+        columnId: inProgress.id,
+      });
+      expect(
+        ((await moveResponse.json()) as { task: { columnId: string } }).task
+          .columnId,
+      ).toBe(inProgress.id);
+      await expect(
+        page.getByText("Moved to In Progress", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        sheet.getByRole("combobox").filter({ hasText: "In Progress" }),
+      ).toBeVisible();
+
+      await sheet
+        .getByRole("button", { name: "Close task details" })
+        .click();
+      await expect(sheet).toHaveCount(0);
+      const inProgressRegion = page.getByRole("region", {
+        name: "In Progress column",
+      });
+      const movedCard = inProgressRegion.getByRole("button", {
+        name: `Open task: ${taskTitle}`,
+        exact: true,
+      });
+      await expect(movedCard).toBeVisible();
+      await expect(
+        page
+          .getByRole("region", { name: "To Do column" })
+          .getByRole("button", {
+            name: `Open task: ${taskTitle}`,
+            exact: true,
+          }),
+      ).toHaveCount(0);
+      await expect
+        .poll(async () => {
+          const current = await getBoardDetail(page.request, boardId);
+          return current.tasks.find((item) => item.id === task.id)?.columnId;
+        })
+        .toBe(inProgress.id);
+
+      await page.reload();
+      await expect(movedCard).toBeVisible();
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
   test("mobile navigation and dark theme work at a phone viewport", async ({
     page,
   }) => {

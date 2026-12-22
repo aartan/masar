@@ -47,7 +47,41 @@ export default tseslint.config(
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
 
-      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+      // Apostrophes and double quotes are safe in JSX text; only `>` and `}`
+      // can break parsing. Keeping them allowed avoids `&apos;` noise in
+      // user-facing copy.
+      "react/no-unescaped-entities": ["error", { forbid: [">", "}"] }],
+
+      // Intentionally underscore-prefixed unused variables (e.g. Hono
+      // handlers that ignore the context, omitted rest siblings, unused
+      // mock arguments) are a deliberate convention.
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+          destructuredArrayIgnorePattern: "^_",
+        },
+      ],
+
+      // Co-located cva variants and context hooks are idiomatic; keeping them
+      // in the component file preserves the shadcn/context convention.
+      "react-refresh/only-export-components": [
+        "warn",
+        {
+          allowConstantExport: true,
+          allowExportNames: ["badgeVariants", "buttonVariants", "useTheme", "useWorkspace"],
+        },
+      ],
+    },
+  },
+  {
+    // CommonJS electron-builder hooks, loaded via require() by
+    // electron-builder itself. Converting them to ESM would risk packaging.
+    files: ["desktop/scripts/**/*.js"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
     },
   },
   prettier,

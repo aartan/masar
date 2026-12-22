@@ -40,6 +40,8 @@ export interface ApiTask {
   id: string;
   title: string;
   columnId: string;
+  dueDate?: string | null;
+  priority?: string | null;
 }
 
 export async function createProject(
@@ -75,6 +77,7 @@ export async function createBoard(
   name: string,
   options: {
     projectId?: string;
+    folderId?: string | null;
     type?: "kanban" | "whiteboard" | "note";
     description?: string;
   } = {},
@@ -334,7 +337,9 @@ export async function mockPremiumImageStorage(
   page: Page,
   imageId: string,
   uploadGate: Promise<void>,
+  options: { failedUploads?: number } = {},
 ): Promise<void> {
+  let uploadAttempts = 0;
   await page.route("**/api/me", (route) =>
     route.fulfill({
       status: 200,
@@ -353,6 +358,15 @@ export async function mockPremiumImageStorage(
   await page.route("**/api/images", async (route) => {
     if (route.request().method() !== "POST") {
       await route.continue();
+      return;
+    }
+    uploadAttempts += 1;
+    if (uploadAttempts <= (options.failedUploads ?? 0)) {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Image storage is temporarily unavailable" }),
+      });
       return;
     }
     await uploadGate;

@@ -749,6 +749,10 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
       );
       const loop = loopRef.current;
       if (!loop) return;
+      // Excalidraw re-emits onChange after any parent re-render (including a
+      // save status update). Ignore identical snapshots so failed saves keep
+      // their error/retry state instead of scheduling another attempt.
+      if (loop.pendingScene === serialized) return;
 
       // Drop dock entries for images that were added and removed again before
       // a save could include them.

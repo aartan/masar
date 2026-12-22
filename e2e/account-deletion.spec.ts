@@ -25,6 +25,7 @@ const connectedStatus = {
 type TestWindow = Window & {
   masarDesktop?: Record<string, unknown>;
   __deleteConfirmation?: string;
+  __releaseDelete?: () => void;
 };
 
 async function installAccountBridge(page: Page, failDeletion = false) {
@@ -91,7 +92,10 @@ test("deletion requires the exact DELETE phrase and reports success", async ({
   await expect(confirmButton).toBeEnabled();
   await confirmButton.click();
 
-  await expect(page.getByText("Account deleted", { exact: true })).toBeVisible();
+  const deletedTitle = page
+    .getByRole("main")
+    .locator('[data-slot="card-title"]', { hasText: /^Account deleted$/ });
+  await expect(deletedTitle).toBeVisible();
   await expect(
     page.getByText(/Your offline local workspace is still available/),
   ).toBeVisible();
@@ -113,4 +117,83 @@ test("deletion errors stay visible on the dedicated view", async ({ page }) => {
     "The account could not be deleted",
   );
   await expect(page.getByText("This action is permanent")).toBeVisible();
+});
+
+test("deletion view explains browser-only and disconnected account states", async ({
+  page,
+}) => {
+  await page.goto("/account/delete");
+
+  await expect(
+    page.getByText("Account deletion is available in the Masar desktop application."),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel(/type DELETE to confirm/i),
+  ).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Back to account settings" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+
+  await installDesktopBridge(page);
+  await page.goto("/account/delete");
+
+  await expect(
+    page.getByText(/No premium account is connected/),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel(/type DELETE to confirm/i),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Back to account settings" }),
+  ).toBeVisible();
+});
+
+test("deletion shows progress and a cleanup warning after succeeding", async ({
+  page,
+}) => {
+  const warning = "Local cached files could not be removed. Delete them manually.";
+  await installDesktopBridge(page, {
+    premiumStatus: connectedStatus,
+    syncPhase: "disconnected",
+  });
+  await page.addInitScript(
+    ({ status, cleanupWarning }) => {
+      const testWindow = window as TestWindow;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      testWindow.__releaseDelete = release;
+      testWindow.masarDesktop!.deleteAccount = async (confirmation: string) => {
+        testWindow.__deleteConfirmation = confirmation;
+        await gate;
+        return { status, cleanupWarning };
+      };
+    },
+    { status: DISCONNECTED_PREMIUM_STATUS, cleanupWarning: warning },
+  );
+  await page.goto("/account/delete");
+
+  const input = page.getByLabel(/type DELETE to confirm/i);
+  await input.fill("DELETE");
+  await page.getByRole("button", { name: "Delete account permanently" }).click();
+
+  await expect(
+    page.getByRole("button", { name: /Deleting account/ }),
+  ).toBeDisabled();
+  await expect(input).toBeDisabled();
+
+  await page.evaluate(() => (window as TestWindow).__releaseDelete?.());
+
+  await expect(
+    page
+      .getByRole("main")
+      .locator('[data-slot="card-title"]', { hasText: /^Account deleted$/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    warning,
+  );
+  await expect(
+    page.getByRole("link", { name: "Back to account settings" }),
+  ).toBeVisible();
 });

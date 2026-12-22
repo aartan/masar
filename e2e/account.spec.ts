@@ -1,0 +1,339 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  DISCONNECTED_PREMIUM_STATUS,
+  installDesktopBridge,
+} from "./helpers";
+
+const ACTIVE_STATUS = {
+  connected: true,
+  user: {
+    id: "user-ada",
+    name: "Ada Lovelace",
+    email: "ada@example.test",
+  },
+  entitlement: {
+    entitled: true,
+    reason: "active",
+    status: "active",
+    currentPeriodEnd: null,
+    trialEnd: null,
+    cancelAtPeriodEnd: false,
+  },
+  subscription: null,
+  billingConfigured: true,
+  error: null,
+};
+
+const REGISTERED_STATUS = {
+  ...ACTIVE_STATUS,
+  user: {
+    id: "user-new",
+    name: "New Person",
+    email: "new@example.test",
+  },
+};
+
+const EXPIRED_STATUS = {
+  connected: true,
+  user: {
+    id: "user-grace",
+    name: "Grace Hopper",
+    email: "grace@example.test",
+  },
+  entitlement: {
+    entitled: false,
+    reason: "expired",
+    status: "canceled",
+    currentPeriodEnd: "2026-10-01T00:00:00.000Z",
+    trialEnd: null,
+    cancelAtPeriodEnd: false,
+  },
+  subscription: {
+    planName: "Masar Pro",
+    amount: 1200,
+    currency: "usd",
+    interval: "month",
+    status: "canceled",
+    currentPeriodEnd: "2026-10-01T00:00:00.000Z",
+    trialStart: null,
+    trialEnd: null,
+    cancelAtPeriodEnd: false,
+    canceledAt: "2026-09-30T00:00:00.000Z",
+  },
+  billingConfigured: true,
+  error: null,
+};
+
+type TestWindow = Window & {
+  masarDesktop?: Record<string, unknown>;
+  __accountCalls?: {
+    login: Array<{ email: string; password: string }>;
+    register: Array<{ name: string; email: string; password: string }>;
+    logout: number;
+    sync: number;
+    importCount: number;
+    refreshCount: number;
+    checkoutCount: number;
+    portalCount: number;
+  };
+};
+
+function cardTitle(page: Page, name: string | RegExp) {
+  return page.locator('[data-slot="card-title"]', { hasText: name });
+}
+
+test("validates sign in, signs in through the bridge and signs out", async ({
+  page,
+}) => {
+  await installDesktopBridge(page);
+  await page.addInitScript(
+    ({ connected, disconnected }) => {
+      const testWindow = window as TestWindow;
+      const calls = {
+        login: [] as Array<{ email: string; password: string }>,
+        register: [] as Array<{ name: string; email: string; password: string }>,
+        logout: 0,
+        sync: 0,
+        importCount: 0,
+        refreshCount: 0,
+        checkoutCount: 0,
+        portalCount: 0,
+      };
+      testWindow.__accountCalls = calls;
+      testWindow.masarDesktop!.login = async (credentials: {
+        email: string;
+        password: string;
+      }) => {
+        calls.login.push(credentials);
+        return connected;
+      };
+      testWindow.masarDesktop!.logout = async () => {
+        calls.logout += 1;
+        return disconnected;
+      };
+      testWindow.masarDesktop!.syncNow = async () => {
+        calls.sync += 1;
+        return { phase: "idle" };
+      };
+    },
+    { connected: ACTIVE_STATUS, disconnected: DISCONNECTED_PREMIUM_STATUS },
+  );
+
+  await page.goto("/account");
+  await expect(cardTitle(page, "Sign in")).toBeVisible();
+
+  const form = page.locator("form").filter({ has: page.locator("#account-email") });
+  const submit = form.getByRole("button", { name: "Sign in", exact: true });
+
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Enter a valid email and a password of at least 8 characters.",
+  );
+  expect(
+    (await page.evaluate(() => (window as TestWindow).__accountCalls?.login))
+      ?.length,
+  ).toBe(0);
+
+  await page.getByLabel("Email").fill("ada@example.test");
+  await page.getByLabel("Password").fill("short");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Enter a valid email and a password of at least 8 characters.",
+  );
+
+  await page.getByLabel("Password").fill("correct-horse");
+  await submit.click();
+
+  await expect(cardTitle(page, "Ada Lovelace")).toBeVisible();
+  await expect(page.getByText("ada@example.test", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Delete account" })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as TestWindow).__accountCalls?.sync ?? 0),
+    )
+    .toBe(1);
+
+  const calls = await page.evaluate(() => (window as TestWindow).__accountCalls);
+  expect(calls?.login).toEqual([
+    { email: "ada@example.test", password: "correct-horse" },
+  ]);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(cardTitle(page, "Cloud Sync")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Delete account" })).toHaveCount(0);
+  expect(
+    await page.evaluate(() => (window as TestWindow).__accountCalls?.logout),
+  ).toBe(1);
+});
+
+test("registers a new account after validating name and password", async ({
+  page,
+}) => {
+  await installDesktopBridge(page);
+  await page.addInitScript(
+    (registered) => {
+      const testWindow = window as TestWindow;
+      const calls = {
+        login: [] as Array<{ email: string; password: string }>,
+        register: [] as Array<{ name: string; email: string; password: string }>,
+        logout: 0,
+        sync: 0,
+        importCount: 0,
+        refreshCount: 0,
+        checkoutCount: 0,
+        portalCount: 0,
+      };
+      testWindow.__accountCalls = calls;
+      testWindow.masarDesktop!.register = async (credentials: {
+        name: string;
+        email: string;
+        password: string;
+      }) => {
+        calls.register.push(credentials);
+        return registered;
+      };
+      testWindow.masarDesktop!.syncNow = async () => {
+        calls.sync += 1;
+        return { phase: "idle" };
+      };
+    },
+    REGISTERED_STATUS,
+  );
+
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Register", exact: true }).click();
+  await expect(cardTitle(page, "Create an account")).toBeVisible();
+
+  const form = page.locator("form").filter({ has: page.locator("#account-email") });
+  const submit = form.getByRole("button", {
+    name: "Create account",
+    exact: true,
+  });
+
+  await page.getByLabel("Email").fill("new@example.test");
+  await page.getByLabel("Password").fill("long-enough");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("Enter your name.");
+
+  await page.getByLabel("Name").fill("New Person");
+  await page.getByLabel("Password").fill("short");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Enter a valid email and a password of at least 8 characters.",
+  );
+  expect(
+    (await page.evaluate(() => (window as TestWindow).__accountCalls?.register))
+      ?.length,
+  ).toBe(0);
+
+  await page.getByLabel("Password").fill("long-enough");
+  await submit.click();
+
+  await expect(cardTitle(page, "New Person")).toBeVisible();
+  await expect(page.getByText("new@example.test", { exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as TestWindow).__accountCalls?.sync ?? 0),
+    )
+    .toBe(1);
+  expect(
+    await page.evaluate(
+      () => (window as TestWindow).__accountCalls?.register,
+    ),
+  ).toEqual([
+    {
+      name: "New Person",
+      email: "new@example.test",
+      password: "long-enough",
+    },
+  ]);
+});
+
+test("imports local work, refreshes status and opens billing actions", async ({
+  page,
+}) => {
+  await installDesktopBridge(page, { premiumStatus: EXPIRED_STATUS });
+  await page.addInitScript((expired) => {
+    const testWindow = window as TestWindow;
+    const calls = {
+      login: [] as Array<{ email: string; password: string }>,
+      register: [] as Array<{ name: string; email: string; password: string }>,
+      logout: 0,
+      sync: 0,
+      importCount: 0,
+      refreshCount: 0,
+      checkoutCount: 0,
+      portalCount: 0,
+    };
+    testWindow.__accountCalls = calls;
+    testWindow.masarDesktop!.importLocalWorkspace = async () => {
+      calls.importCount += 1;
+      return calls.importCount === 1
+        ? { boards: 0, tasks: 0 }
+        : { boards: 2, tasks: 5 };
+    };
+    testWindow.masarDesktop!.refreshBilling = async () => {
+      calls.refreshCount += 1;
+      return expired;
+    };
+    testWindow.masarDesktop!.startCheckout = async () => {
+      calls.checkoutCount += 1;
+      return { url: "https://example.test/checkout" };
+    };
+    testWindow.masarDesktop!.openPortal = async () => {
+      calls.portalCount += 1;
+      return { url: "https://example.test/portal" };
+    };
+  }, EXPIRED_STATUS);
+
+  await page.goto("/account");
+  await expect(cardTitle(page, "Grace Hopper")).toBeVisible();
+  await expect(
+    page.getByText("Your subscription ended on October 1, 2026."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Manage billing" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Import local workspace" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "There is no local workspace to import",
+  );
+
+  await page.getByRole("button", { name: "Import local workspace" }).click();
+  await expect(page.getByText("Local workspace imported")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Refresh status" }).click();
+  await expect(page.getByText("Account status refreshed")).toBeVisible();
+
+  await page.getByRole("button", { name: "Manage billing" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "Complete the secure Stripe step",
+  );
+
+  await page.getByRole("button", { name: "Subscribe" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as TestWindow).__accountCalls),
+    )
+    .toMatchObject({
+      importCount: 2,
+      refreshCount: 1,
+      checkoutCount: 1,
+      portalCount: 1,
+    });
+  await expect(cardTitle(page, "Grace Hopper")).toBeVisible();
+});
+
+test("shows the deleted notice and removes the query string", async ({
+  page,
+}) => {
+  await installDesktopBridge(page);
+  await page.goto("/account?deleted=1");
+
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole("status")).toContainText(
+    "Your Masar account and all synced data were permanently deleted.",
+  );
+  await expect(cardTitle(page, "Sign in")).toBeVisible();
+});

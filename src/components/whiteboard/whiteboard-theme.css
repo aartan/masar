@@ -1,28 +1,15 @@
 /*
- * Masar's semantic theme for Excalidraw chrome.
+ * Only Excalidraw's chrome is rethemed; the drawing canvas is left untouched.
  *
- * Excalidraw ships a neutral-slate/indigo palette. The canvas itself should
- * stay content-first, so we keep the drawing surface untouched and retheme
- * only its surrounding UI: toolbars, properties, menus, dialogs and inputs.
- *
- * The in-canvas UI lives under .masar-whiteboard, but Excalidraw renders
- * modals (Help, command palette, dialogs), context menus and the eye-dropper
- * into body-level portals (.excalidraw-modal-container /
- * .excalidraw-eye-dropper-container) that also carry the .excalidraw class.
- * Those portals are NOT inside .masar-whiteboard, so the same token mapping is
- * applied to them directly. Imported after Excalidraw's own stylesheet so
- * these overrides win.
- *
- * Values come from globals.css: sage --primary/--ring/--accent chrome,
- * --foreground/--secondary-foreground text, --card/--popover/--secondary/
- * --canvas surfaces and --border/--input controls. The canvas background and
- * the hidden menu/library chrome are deliberately left alone.
+ * Excalidraw renders modals, context menus and the eye-dropper into body-level
+ * portals (.excalidraw-modal-container / .excalidraw-eye-dropper-container)
+ * outside .masar-whiteboard, so the token mapping is applied to them directly.
+ * Must be imported after Excalidraw's own stylesheet so these overrides win.
  */
 
 .masar-whiteboard .excalidraw,
 .excalidraw.excalidraw-modal-container,
 .excalidraw.excalidraw-eye-dropper-container {
-  /* Accent: sage chrome, with theme-aware hover/active variants. */
   --color-primary: var(--primary);
   --color-primary-darker: color-mix(
     in oklab,
@@ -56,12 +43,10 @@
   --color-logo-text: var(--foreground);
   --link-color: var(--primary);
 
-  /* Selection and focus stay neutral/shared with the rest of Masar. */
   --color-selection: var(--foreground);
   --focus-highlight-color: var(--ring);
   --select-highlight-color: var(--ring);
 
-  /* Selected tools and menu rows use the quiet app accent. */
   --color-surface-primary-container: var(--accent);
   --color-on-primary-container: var(--accent-foreground);
   --button-color: var(--foreground);
@@ -69,8 +54,6 @@
   --button-color-darkest: var(--foreground);
   --button-active-border: var(--ring);
 
-  /* Surfaces: islands are cards, menus/popovers are popovers, panels sit on
-     secondary/canvas, and interactive hovers use accent. */
   --island-bg-color: var(--card);
   --popup-bg-color: var(--popover);
   --popup-secondary-bg-color: var(--popover);
@@ -90,13 +73,11 @@
     transparent
   );
 
-  /* Elevation mirrors the app's runtime shadow tokens. */
   --shadow-island: var(--shadow-soft);
   --modal-shadow: var(--shadow-float);
   --sidebar-shadow: var(--shadow-float);
   --library-dropdown-shadow: var(--shadow-float);
 
-  /* Text: primary UI text is foreground; secondary labels still pass AA. */
   --text-primary-color: var(--foreground);
   --color-on-surface: var(--foreground);
   --icon-fill-color: var(--foreground);
@@ -105,7 +86,6 @@
   --input-label-color: var(--secondary-foreground);
   --color-icon-white: var(--primary-foreground);
 
-  /* Borders and controls. */
   --default-border-color: var(--border);
   --dialog-border-color: var(--border);
   --input-bg-color: var(--card);
@@ -118,13 +98,11 @@
   --color-border-outline: var(--border);
   --color-border-outline-variant: var(--input);
 
-  /* Slider and scrollbars stay neutral, using the app's control tokens. */
   --color-slider-track: var(--border);
   --color-slider-thumb: var(--foreground);
   --scrollbar-thumb: var(--input);
   --scrollbar-thumb-hover: var(--muted-foreground);
 
-  /* Align chrome radii with the app's menu/item geometry. */
   --border-radius-md: calc(var(--radius) - 2px);
   --border-radius-lg: var(--radius);
 
@@ -183,7 +161,6 @@
   --button-destructive-bg-color: var(--wb-danger-surface-strong);
   --button-destructive-color: var(--wb-danger);
 
-  /* Excalidraw text fields. */
   --ExcTextField--color: var(--foreground);
   --ExcTextField--label-color: var(--secondary-foreground);
   --ExcTextField--background: var(--card);
@@ -199,7 +176,6 @@
   --ExcTextField--border-active: var(--ring);
   --ExcTextField--placeholder: var(--muted-foreground);
 
-  /* Radio/switch controls. */
   --RadioGroup-background: var(--card);
   --RadioGroup-border: var(--border);
   --RadioGroup-choice-color-off: var(--primary);
@@ -223,7 +199,6 @@
   --Switch-disabled-toggled-background: var(--input);
   --Switch-disabled-border: var(--border);
 
-  /* Small remaining surfaces. */
   --list-border-color: var(--border);
   --userlist-hint-bg-color: var(--secondary);
   --userlist-hint-heading-color: var(--foreground);
@@ -441,9 +416,6 @@
   pointer-events: none;
 }
 
-/*
- * Excalidraw's own dropdowns, pickers and colour popovers.
- */
 :is(
     .masar-whiteboard .excalidraw,
     .excalidraw.excalidraw-modal-container,
@@ -569,7 +541,6 @@
   --button-selected-border: var(--accent);
 }
 
-/* Selected tools use the same accent as selected menu items. */
 :is(
     .masar-whiteboard .excalidraw,
     .excalidraw.excalidraw-modal-container,
@@ -605,7 +576,6 @@
   color: var(--accent-foreground);
 }
 
-/* Focus treatment follows the app: ring outline, 2px offset. */
 :is(
     .masar-whiteboard .excalidraw,
     .excalidraw.excalidraw-modal-container,
@@ -666,7 +636,6 @@
   color: var(--secondary-foreground);
 }
 
-/* Inputs: card background, neutral border, secondary hover. */
 :is(
     .masar-whiteboard .excalidraw,
     .excalidraw.excalidraw-modal-container,
@@ -726,7 +695,6 @@
   opacity: 1;
 }
 
-/* Swatch and divider borders. */
 :is(
     .masar-whiteboard .excalidraw,
     .excalidraw.excalidraw-modal-container,
@@ -777,7 +745,6 @@
   background-color: var(--border);
 }
 
-/* Links and destructive icon actions. */
 :is(
     .masar-whiteboard .excalidraw,
     .excalidraw.excalidraw-modal-container,
@@ -858,11 +825,8 @@
 }
 
 /*
- * Hide chrome Masar doesn't want: the main menu (hamburger, top-left), the
- * help button (?, bottom-right) and the Library button (sidebar trigger,
- * top-right). Excalidraw offers no prop to disable these, so hide them by
- * their stable class names. Scoped to the whiteboard so the canvas stays
- * clean and keyboard-first.
+ * Excalidraw has no prop to disable the main menu, help button or Library
+ * button, so hide them by their stable class names.
  */
 .masar-whiteboard .excalidraw .dropdown-menu-button,
 .masar-whiteboard .excalidraw .help-icon,

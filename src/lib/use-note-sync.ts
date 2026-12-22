@@ -18,18 +18,9 @@ import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { NoteDocument, NoteFormat } from "@/lib/types";
 
 /**
- * Applies remote note content after a desktop sync cycle finishes, for both
- * authoring formats.
- *
- * A remote update is only applied while the editor has no pending or
- * in-flight local edits, so local work is never replaced (see
- * {@link shouldApplyRemoteDocument}). Stale responses are discarded through
- * a generation counter, and the applied content is marked as a remote echo
- * so the autosave never mistakes it for a user edit.
- *
- * A remote format switch (another device enabled or disabled Markdown mode)
- * is adopted only when nothing is pending locally; the callbacks hand the
- * remote content to the note surface.
+ * Remote content is applied only while nothing is pending locally (see
+ * {@link shouldApplyRemoteDocument}), and is marked as a remote echo so the
+ * autosave never mistakes it for a user edit.
  */
 
 export function useNoteSync({
@@ -44,9 +35,7 @@ export function useNoteSync({
   format: NoteFormat;
   editor: BlockNoteEditor | null;
   autosave: NoteAutosave;
-  /** Replace the markdown surface source with the remote source. */
   onApplyMarkdown: (source: string) => void;
-  /** Replace the rich surface with the remote BlockNote document. */
   onApplyRemoteRich: (document: string) => void;
 }) {
   const mountedRef = React.useRef(true);
@@ -57,7 +46,6 @@ export function useNoteSync({
     };
   }, []);
 
-  /** Latest board id, so stale responses never apply to a newer board. */
   const boardIdRef = React.useRef(boardId);
   boardIdRef.current = boardId;
 
@@ -128,7 +116,6 @@ export function useNoteSync({
         return;
       }
 
-      // Rich mode.
       if (remoteFormat === "markdown") {
         // Another device enabled Markdown mode on this note.
         if (stale()) return;
@@ -179,9 +166,6 @@ export function useNoteSync({
           parseNoteDocument(hydrated.document) ?? [],
         ) as unknown as PartialBlock[],
       );
-      // Mark the applied content as a remote echo so the change event it
-      // produces is never treated as a user edit, and confirm the fresh
-      // state to the save indicator.
       autosave.beginRemoteApplication("rich", JSON.stringify(editor.document));
       autosave.markSaved();
     } catch {

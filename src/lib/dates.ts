@@ -8,7 +8,7 @@ import {
   parseISO,
 } from "date-fns";
 
-/** Local calendar date as YYYY-MM-DD. */
+/** Local (not UTC) calendar date. */
 export function todayIso(date = new Date()): string {
   return format(date, "yyyy-MM-dd");
 }
@@ -47,13 +47,4 @@ export function dueDayDelta(dueDate: string, referenceIso = todayIso()): number 
     parseISO(`${dueDate}T00:00:00`),
     parseISO(`${referenceIso}T00:00:00`),
   );
-}
-
-export function isOverdue(dueDate: string | null, done: boolean): boolean {
-  if (!dueDate || done) return false;
-  return dueDate < todayIso();
-}
-
-export function formatDateInputValue(iso: string | null): string {
-  return iso ?? "";
 }

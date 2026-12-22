@@ -9,8 +9,6 @@ import {
 } from "@/lib/note-markdown";
 
 /**
- * Rendered preview of a raw markdown source.
- *
  * The source is parsed into blocks and rendered as React elements — never
  * `innerHTML` — with the same typography the rich editor uses. Links and
  * image sources are sanitized, and a parse/render failure falls back to the
@@ -272,7 +270,6 @@ function BlockView({ block }: { block: NoteBlockRecord }) {
   }
 }
 
-/** The raw source shown verbatim when parsing/rendering fails. */
 function FallbackSource({ source }: { source: string }) {
   return (
     <div>

@@ -145,6 +145,50 @@ describe("conflict diff", () => {
     expect(diff.summary).toBe("1 added · 1 removed · 1 modified");
   });
 
+  it("summarizes note block changes, including nested blocks", () => {
+    const paragraph = (id: string, text: string) => ({
+      id,
+      type: "paragraph",
+      content: [{ type: "text", text }],
+    });
+    const cloudDocument = JSON.stringify([
+      paragraph("kept", "Same"),
+      { id: "list", type: "bulletListItem", content: [], children: [paragraph("nested-removed", "Old")] },
+    ]);
+    const localDocument = JSON.stringify([
+      paragraph("kept", "Same"),
+      paragraph("added", "New"),
+      { id: "list", type: "bulletListItem", content: [], children: [] },
+    ]);
+    const diff = buildConflictDiff(
+      conflict({
+        entityType: "note",
+        incomingData: { id: "board-1", board_id: "board-1", document: localDocument },
+        winningData: { id: "board-1", board_id: "board-1", document: cloudDocument },
+      }),
+      lookup,
+    );
+    expect(diff.note).toEqual({
+      cloudBlocks: 3,
+      localBlocks: 3,
+      added: 1,
+      removed: 1,
+      modified: 1,
+    });
+    expect(diff.summary).toBe("1 added · 1 removed · 1 modified");
+    expect(diff.whiteboard).toBeNull();
+  });
+
+  it("reports only metadata changes when no field differs", () => {
+    const same = conflict().winningData;
+    const diff = buildConflictDiff(
+      conflict({ incomingData: { ...same, updated_at: 1 }, winningData: same }),
+      lookup,
+    );
+    expect(diff.changed).toEqual([]);
+    expect(diff.summary).toBe("Only metadata changed");
+  });
+
   it("compares task image metadata without rendering the URL", () => {
     const diff = buildConflictDiff(
       conflict({

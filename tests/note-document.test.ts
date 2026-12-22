@@ -25,8 +25,9 @@ const DOCUMENT = JSON.stringify([
   },
   {
     id: "block-3",
-    type: "columnList",
-    content: [
+    type: "bulletListItem",
+    content: [{ type: "text", text: "Item" }],
+    children: [
       {
         id: "block-4",
         type: "image",
@@ -64,11 +65,11 @@ describe("note document helpers", () => {
       content?: unknown;
     }>;
     expect(parsed[1]?.props?.url).toBe("/api/boards/board-1/images/image-1/cache");
-    const nested = parsed[2]?.content as Array<{ props?: { url?: string } }>;
+    const nested = (parsed[2] as { children?: Array<{ props?: { url?: string } }> })
+      .children ?? [];
     expect(nested[0]?.props?.url).toBe(
       "/api/boards/board-1/images/image-2/cache",
     );
-    // Paragraph blocks are untouched.
     expect(parsed[0]).toEqual(JSON.parse(DOCUMENT)[0]);
   });
 

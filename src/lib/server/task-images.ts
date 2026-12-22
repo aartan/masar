@@ -49,7 +49,6 @@ export function serializeTaskImage(row: TaskImageRow): TaskImage {
   };
 }
 
-/** Every attachment of a task in display order. */
 export async function fetchTaskImages(
   taskId: string,
   database: AppDatabase = getDb(),
@@ -62,7 +61,6 @@ export async function fetchTaskImages(
   return rows.map(serializeTaskImage);
 }
 
-/** Attach an uploaded premium image or an embedded data URL to a task. */
 export async function addTaskImage(
   taskId: string,
   input: AddTaskImageInput,
@@ -164,10 +162,8 @@ export async function addTaskImage(
 }
 
 /**
- * Replace an embedded attachment URL with the canonical URL of an image the
- * renderer has already uploaded. Every duplicated attachment sharing the old
- * data URL is updated in place, preserving gallery order and avoiding a
- * second upload for task copies.
+ * Every duplicated attachment sharing the old data URL is updated in place,
+ * so task copies do not need a second upload.
  */
 export async function reuploadTaskImage(
   taskId: string,
@@ -212,7 +208,6 @@ export async function reuploadTaskImage(
   }
 }
 
-/** Remove one attachment, its cache copy, and its R2 object when unreferenced. */
 export async function deleteTaskImage(
   taskId: string,
   attachmentId: string,
@@ -247,10 +242,7 @@ export async function deleteTaskImage(
   await removeSceneImages(images, [imageId]);
 }
 
-/**
- * Clean up images belonging to tasks that were just deleted. Rows that share
- * a URL with a surviving duplicate keep both the cache copy and the R2 object.
- */
+/** Rows sharing a URL with a surviving duplicate keep their cache copy and R2 object. */
 export async function cleanupDeletedTaskImages(
   boardId: string,
   urls: Iterable<string>,
@@ -270,7 +262,6 @@ export async function cleanupDeletedTaskImages(
   }
 }
 
-/** Remote image ids referenced by tasks on the given boards. */
 export async function taskImageIdsForBoards(
   database: AppDatabase,
   boardIds: string[],

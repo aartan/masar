@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PremiumApiClient } from "../desktop/src/premium/client";
+import { PremiumApiClient, rateLimitMessage } from "../desktop/src/premium/client";
 import type { PremiumApiError } from "../desktop/src/premium/client";
 
 afterEach(() => {
@@ -46,7 +46,7 @@ describe("PremiumApiClient.requestPasswordReset", () => {
     });
   });
 
-  it("surfaces the API error without revealing account existence", async () => {
+  it("surfaces the API error message and code", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -92,5 +92,63 @@ describe("PremiumApiClient.requestPasswordReset", () => {
       message:
         "Could not reach the sync server. Check your connection and API address.",
     } satisfies Partial<PremiumApiError>);
+  });
+});
+
+describe("rate-limited requests", () => {
+  function stub429(headers: Record<string, string>, body: string | null) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body, { status: 429, headers })),
+    );
+  }
+
+  it("reports the Retry-After wait even when the edge sends no body", async () => {
+    stub429({ "retry-after": "120" }, null);
+
+    await expect(
+      new PremiumApiClient("http://127.0.0.1:8787").login("a@example.test", "pw"),
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      message: "Too many attempts. Try again in about 2 minutes.",
+    } satisfies Partial<PremiumApiError>);
+  });
+
+  it("prefers the wait time over the API's generic message but keeps its code", async () => {
+    stub429(
+      { "retry-after": "30", "content-type": "application/json" },
+      JSON.stringify({
+        error: "Too many attempts. Please try again later.",
+        code: "rate_limited",
+      }),
+    );
+
+    await expect(
+      new PremiumApiClient("http://127.0.0.1:8787").login("a@example.test", "pw"),
+    ).rejects.toMatchObject({
+      code: "rate_limited",
+      message: "Too many attempts. Try again in about 1 minute.",
+    });
+  });
+
+  it("falls back to a generic wait without a usable Retry-After", async () => {
+    stub429({}, "<html>Too Many Requests</html>");
+
+    await expect(
+      new PremiumApiClient("http://127.0.0.1:8787").login("a@example.test", "pw"),
+    ).rejects.toMatchObject({
+      message: "Too many attempts. Please wait a few minutes and try again.",
+    });
+  });
+
+  it("reads HTTP-date Retry-After values", () => {
+    const now = Date.parse("2026-12-21T10:00:00Z");
+    expect(rateLimitMessage("Mon, 21 Dec 2026 10:10:00 GMT", now)).toBe(
+      "Too many attempts. Try again in about 10 minutes.",
+    );
+    expect(rateLimitMessage("Mon, 21 Dec 2026 09:00:00 GMT", now)).toBe(
+      "Too many attempts. Please wait a few minutes and try again.",
+    );
   });
 });

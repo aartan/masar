@@ -7,6 +7,7 @@ import { LEGACY_WORKSPACE_ID } from "@/lib/server/legacy-workspace";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
 let test: TestDatabase;
+const originalDatabaseUrl = process.env.DATABASE_URL;
 
 beforeAll(async () => {
   test = await createTestDatabase();
@@ -17,6 +18,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  getDatabaseBundle().client.close();
+  (globalThis as unknown as { __masarDatabase?: unknown }).__masarDatabase =
+    undefined;
+  if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+  else process.env.DATABASE_URL = originalDatabaseUrl;
   await test.close();
 });
 
@@ -63,8 +69,5 @@ describe("desktop local account reconciliation", () => {
         (board) => board.projectId === "default-project-legacy-workspace",
       ),
     ).toBe(true);
-
-    // Close the process-global database handle opened for this test file.
-    getDatabaseBundle().client.close();
   });
 });

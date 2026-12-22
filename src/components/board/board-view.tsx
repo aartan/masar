@@ -108,10 +108,6 @@ function readStoredView(): ViewMode {
     : "board";
 }
 
-function getServerView(): ViewMode {
-  return "board";
-}
-
 export function BoardView({
   initialData,
   initialTaskId,
@@ -134,11 +130,7 @@ export function BoardView({
   const [filters, setFilters] = React.useState<TaskFilters>({
     ...EMPTY_FILTERS,
   });
-  const view = React.useSyncExternalStore(
-    subscribeToView,
-    readStoredView,
-    getServerView,
-  );
+  const view = React.useSyncExternalStore(subscribeToView, readStoredView);
   const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(
     initialTaskId ?? null,
   );
@@ -334,12 +326,6 @@ export function BoardView({
   }
 
   function handleTaskCreated(task: Task) {
-    taskMutationVersionRef.current += 1;
-    setTasks((current) => [...current, task]);
-    void refreshBoards();
-  }
-
-  function handleTaskDuplicated(task: Task) {
     taskMutationVersionRef.current += 1;
     setTasks((current) => [...current, task]);
     void refreshBoards();
@@ -1089,7 +1075,7 @@ export function BoardView({
         onOpenChange={handleSheetOpenChange}
         onTaskUpdated={handleTaskUpdated}
         onTaskDeleted={handleTaskDeletedFromSheet}
-        onTaskDuplicated={handleTaskDuplicated}
+        onTaskDuplicated={handleTaskCreated}
         onLabelCreated={handleLabelCreated}
       />
 

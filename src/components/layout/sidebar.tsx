@@ -98,6 +98,7 @@ import {
 import { api, errorMessage } from "@/lib/client-api";
 import {
   buildProjectHierarchy,
+  comparePosition,
   folderAncestors,
   folderSubtreeIds,
   type FolderTreeNode,
@@ -174,11 +175,43 @@ interface MoveDestination {
   folderId: string | null;
 }
 
-function byPosition(
-  a: { position: number; createdAt: string },
-  b: { position: number; createdAt: string },
-): number {
-  return a.position - b.position || a.createdAt.localeCompare(b.createdAt);
+// When a menu closes to start a rename, focus must stay in the rename input
+// instead of returning to the menu trigger.
+function useRenameFocusGuard() {
+  const renameRequestedRef = React.useRef(false);
+  function handleCloseAutoFocus(event: Event) {
+    if (!renameRequestedRef.current) return;
+    renameRequestedRef.current = false;
+    event.preventDefault();
+  }
+  return { renameRequestedRef, handleCloseAutoFocus };
+}
+
+// Chromium only maps Shift+F10 to a contextmenu event on Windows and Linux,
+// and never for synthetic key events, so the shortcut is handled explicitly.
+// preventDefault stops the native event from opening the menu a second time.
+function handleItemKeyDown(
+  event: React.KeyboardEvent<HTMLElement>,
+  requestRename: () => void,
+) {
+  if (event.key === "F2") {
+    event.preventDefault();
+    requestRename();
+    return;
+  }
+  if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+    event.preventDefault();
+    const target = event.currentTarget;
+    const rect = target.getBoundingClientRect();
+    target.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + 8,
+        clientY: rect.bottom,
+      }),
+    );
+  }
 }
 
 export function SidebarContent({
@@ -471,7 +504,7 @@ export function SidebarContent({
             board.projectId === destProjectId &&
             (board.folderId ?? null) === destFolderId,
         )
-        .sort(byPosition)
+        .sort(comparePosition)
         .map((board) => board.id);
       const sourceContainer = data.folderId ?? null;
       const sameContainer =
@@ -551,7 +584,7 @@ export function SidebarContent({
             (folder.parentId ?? null) === parentId &&
             folder.id !== folderId,
         )
-        .sort(byPosition);
+        .sort(comparePosition);
       let index = siblings.length;
       if (overRowId) {
         const overIndex = siblings.findIndex(
@@ -566,7 +599,7 @@ export function SidebarContent({
             folder.projectId === projectId &&
             (folder.parentId ?? null) === parentId,
         )
-        .sort(byPosition)
+        .sort(comparePosition)
         .map((folder) => folder.id);
       const next = siblings.map((folder) => folder.id);
       next.splice(Math.max(0, Math.min(index, next.length)), 0, folderId);
@@ -1113,7 +1146,7 @@ function SortableProjectGroup({
 
   const labelRef = React.useRef<HTMLButtonElement>(null);
   const wasRenamingRef = React.useRef(false);
-  const renameRequestedRef = React.useRef(false);
+  const { renameRequestedRef, handleCloseAutoFocus } = useRenameFocusGuard();
   const renaming =
     renameControls.renaming?.type === "project" &&
     renameControls.renaming.id === project.id;
@@ -1126,12 +1159,6 @@ function SortableProjectGroup({
   function requestRename() {
     renameRequestedRef.current = true;
     renameControls.startRename("project", project.id);
-  }
-
-  function handleCloseAutoFocus(event: Event) {
-    if (!renameRequestedRef.current) return;
-    renameRequestedRef.current = false;
-    event.preventDefault();
   }
 
   const actions: SidebarMenuAction[] = [
@@ -1222,14 +1249,9 @@ function SortableProjectGroup({
                 ref={labelRef}
                 type="button"
                 onClick={onOpenProject}
-                onKeyDown={(event) => {
-                  if (event.key === "F2") {
-                    event.preventDefault();
-                    requestRename();
-                  }
-                }}
+                onKeyDown={(event) => handleItemKeyDown(event, requestRename)}
                 aria-current={projectActive ? "page" : undefined}
-                aria-keyshortcuts="F2"
+                aria-keyshortcuts="F2 Shift+F10"
                 className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-lg text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="truncate">{project.name}</span>
@@ -1419,7 +1441,7 @@ function SortableFolderNode({
 
   const labelRef = React.useRef<HTMLButtonElement>(null);
   const wasRenamingRef = React.useRef(false);
-  const renameRequestedRef = React.useRef(false);
+  const { renameRequestedRef, handleCloseAutoFocus } = useRenameFocusGuard();
   const renaming =
     renameControls.renaming?.type === "folder" &&
     renameControls.renaming.id === folder.id;
@@ -1432,12 +1454,6 @@ function SortableFolderNode({
   function requestRename() {
     renameRequestedRef.current = true;
     renameControls.startRename("folder", folder.id);
-  }
-
-  function handleCloseAutoFocus(event: Event) {
-    if (!renameRequestedRef.current) return;
-    renameRequestedRef.current = false;
-    event.preventDefault();
   }
 
   const actions: SidebarMenuAction[] = [
@@ -1530,13 +1546,8 @@ function SortableFolderNode({
                 ref={labelRef}
                 type="button"
                 onClick={() => onToggleFolder(folder.id)}
-                onKeyDown={(event) => {
-                  if (event.key === "F2") {
-                    event.preventDefault();
-                    requestRename();
-                  }
-                }}
-                aria-keyshortcuts="F2"
+                onKeyDown={(event) => handleItemKeyDown(event, requestRename)}
+                aria-keyshortcuts="F2 Shift+F10"
                 className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Icon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -1841,7 +1852,7 @@ function SortableBoardLink({
   });
   const labelRef = React.useRef<HTMLAnchorElement>(null);
   const wasRenamingRef = React.useRef(false);
-  const renameRequestedRef = React.useRef(false);
+  const { renameRequestedRef, handleCloseAutoFocus } = useRenameFocusGuard();
   const renaming =
     renameControls.renaming?.type === "space" &&
     renameControls.renaming.id === board.id;
@@ -1862,12 +1873,6 @@ function SortableBoardLink({
   function requestRename() {
     renameRequestedRef.current = true;
     renameControls.startRename("space", board.id);
-  }
-
-  function handleCloseAutoFocus(event: Event) {
-    if (!renameRequestedRef.current) return;
-    renameRequestedRef.current = false;
-    event.preventDefault();
   }
 
   const actions: SidebarMenuAction[] = [
@@ -1944,15 +1949,10 @@ function SortableBoardLink({
                 to={`/boards/${board.id}`}
                 onClick={onNavigate}
                 onPointerDown={handlePointerDown}
-                onKeyDown={(event) => {
-                  if (event.key === "F2") {
-                    event.preventDefault();
-                    requestRename();
-                  }
-                }}
+                onKeyDown={(event) => handleItemKeyDown(event, requestRename)}
                 draggable={false}
                 aria-current={active ? "page" : undefined}
-                aria-keyshortcuts="F2"
+                aria-keyshortcuts="F2 Shift+F10"
                 className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <TypeIcon

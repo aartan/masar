@@ -6,17 +6,12 @@ import {
   type SupportedImageMime,
 } from "@/lib/image-file";
 
-/**
- * Renderer-side image upload helpers. The backend repeats every check; these
- * only provide immediate feedback and normalize the declared MIME type to the
- * format detected from the bytes.
- */
+/** The backend repeats every check; these only give immediate feedback. */
 
 export type ImageFileValidation =
   | { ok: true; file: File; contentType: SupportedImageMime }
   | { ok: false; message: string; status: 413 | 415 | 422 };
 
-/** Read enough of the file to detect its real image format. */
 const INSPECTION_BYTES = 256 * 1024;
 
 export async function validateImageFile(
@@ -103,11 +98,7 @@ function parseUploadPayload(text: string): UploadResponse | null {
   }
 }
 
-/**
- * Send the multipart upload with progress when the platform supports XHR.
- * Fetch cannot report request-body progress, so the upload widget would have
- * nothing to animate otherwise.
- */
+/** XHR because fetch cannot report request-body progress. */
 function sendImageUpload(
   form: FormData,
   onProgress?: (progress: ImageUploadProgress) => void,
@@ -171,10 +162,6 @@ function sendImageUpload(
   });
 }
 
-/**
- * Upload one validated image to the local image proxy. Validation errors are
- * never converted into a storage-unavailable fallback by the caller.
- */
 export async function uploadImageFile(
   file: File,
   kind: "whiteboard" | "note" | "task" | "general",
@@ -209,12 +196,7 @@ export async function uploadImageFile(
   };
 }
 
-/**
- * Decode an embedded image data URL into a File so it can be retried through
- * the normal upload path. Embedded images are produced by the free/offline
- * fallback; keeping this conversion client-side avoids sending the data URL
- * through JSON endpoints.
- */
+/** Client-side so retries never send the data URL through JSON endpoints. */
 export async function dataUrlToFile(
   dataUrl: string,
   name = "embedded-image",
@@ -232,7 +214,6 @@ export async function dataUrlToFile(
   });
 }
 
-/** True when `value` is an embedded supported-image data URL. */
 export function isSupportedImageDataUrl(value: unknown): value is string {
   if (typeof value !== "string" || !value.startsWith("data:")) return false;
   const comma = value.indexOf(",");
@@ -253,9 +234,8 @@ export function embeddedImageFileName(contentType: string): string {
 }
 
 /**
- * True when premium image storage cannot be used right now, so callers may
- * keep working with an embedded image. Validation failures (415/422) and
- * oversized uploads are deliberately excluded.
+ * Validation failures (415/422) and oversized uploads are deliberately
+ * excluded, so they never fall back to embedding.
  */
 export function isImageStorageUnavailable(error: unknown): boolean {
   if (!(error instanceof ClientApiError)) return false;

@@ -110,41 +110,53 @@ function ProjectSkeleton({ boardCount }: { boardCount: number }) {
     <div className="mx-auto w-full max-w-[1220px] px-5 py-8">
       <header>
         <Skeleton className="h-3 w-20" />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <Skeleton className="h-8 w-56 max-w-full" />
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <Skeleton className="h-8 w-56 max-w-full" />
+            <Skeleton className="mt-3 h-3 w-80 max-w-full" />
+          </div>
           <div className="flex items-center gap-2">
-            <Skeleton className="h-8 w-32 rounded-lg" />
-            <Skeleton className="h-8 w-24 rounded-lg" />
-            <Skeleton className="h-8 w-24 rounded-lg" />
+            <Skeleton className="size-8 rounded-md" />
+            <Skeleton className="h-8 w-32 rounded-md" />
           </div>
         </div>
-        <Skeleton className="mt-3 h-3 w-80 max-w-full" />
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-          <Skeleton className="h-2.5 w-16" />
-          <Skeleton className="h-2.5 w-20" />
-          <Skeleton className="h-2.5 w-14" />
-          <Skeleton className="h-2.5 w-20" />
+        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div
+              key={index}
+              className="rounded-xl border border-border/70 bg-card px-3.5 py-3 shadow-soft"
+            >
+              <Skeleton className="h-2.5 w-14" />
+              <Skeleton className="mt-2 h-5 w-10" />
+              <Skeleton className="mt-2 h-2.5 w-20" />
+            </div>
+          ))}
         </div>
       </header>
 
-      <section className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: Math.max(1, boardCount) }).map((_, index) => (
-          <div
-            key={index}
-            className="rounded-xl border border-border/70 bg-card p-4 shadow-soft"
-          >
-            <div className="flex items-center gap-2">
-              <Skeleton className="size-2.5 rounded-full" />
-              <Skeleton className="size-4 rounded" />
-              <Skeleton className="h-3.5 w-2/5" />
+      <section className="mt-8">
+        <Skeleton className="h-3.5 w-20" />
+        <Skeleton className="mt-1.5 h-2.5 w-32" />
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: Math.max(1, boardCount) }).map((_, index) => (
+            <div
+              key={index}
+              className="min-h-[104px] rounded-xl border border-border/70 bg-card p-3.5 shadow-soft"
+            >
+              <div className="flex items-center gap-2.5">
+                <Skeleton className="size-8 rounded-lg" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3.5 w-2/5" />
+                  <Skeleton className="h-2.5 w-3/5" />
+                </div>
+              </div>
+              <Skeleton className="mt-5 h-1.5 w-full rounded-full" />
             </div>
-            <Skeleton className="mt-3 h-1.5 w-full rounded-full" />
-            <Skeleton className="mt-2.5 h-2.5 w-3/5" />
-          </div>
-        ))}
+          ))}
+        </div>
       </section>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+      <div className="mt-8 grid gap-5 lg:grid-cols-2">
         {Array.from({ length: 2 }).map((_, index) => (
           <div
             key={index}

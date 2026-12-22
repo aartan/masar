@@ -17,20 +17,9 @@ import {
 import { blobToDataUrl } from "@/lib/whiteboard-image-hydration";
 
 /**
- * Note image uploads for the editor session.
- *
- * `uploadNoteImage` uploads one image to Cloudflare R2 through the shared
- * image storage route (the same backend the whiteboard uses) and returns its
- * URL for the BlockNote image block. The bytes are retained in the local
- * image cache, keyed by the remote image id, so the image survives offline
- * periods.
- *
- * When image storage is unavailable (the free local workspace, or a premium
- * session that cannot reach the API), the upload falls back to an embedded
- * data URL — BlockNote's default behaviour and the same arrangement as the
- * whiteboard, where the free workspace keeps embedded images. The caller is
- * told which happened so it can show a local-only state instead of silently
- * claiming the image reached R2.
+ * When image storage is unavailable (free workspace, or premium offline) the
+ * upload falls back to an embedded data URL, and `onStoredInCloud` tells the
+ * caller so it never claims the image reached R2.
  */
 
 export type NoteImageProgressPhase =
@@ -45,9 +34,8 @@ export interface NoteImageProgress {
 }
 
 export interface NoteImageUploadOptions {
-  /** False in a free workspace, where an R2 upload is not available. */
   imageStorageAvailable?: boolean;
-  /** Suppress user-facing toasts for background retries. */
+  /** For background retries. */
   silent?: boolean;
   onProgress?: (progress: NoteImageProgress) => void;
   onStoredInCloud?: (stored: boolean) => void;
@@ -63,10 +51,6 @@ async function embedNoteImage(
   return dataURL;
 }
 
-/**
- * Upload one image for a note and resolve its URL. See the module docs for
- * the storage/offline fallback arrangement. Exported for tests.
- */
 export async function uploadNoteImage(
   boardId: string,
   file: File,
@@ -102,8 +86,6 @@ export async function uploadNoteImage(
 
     options.onProgress?.({ phase: "caching", fraction: null });
     try {
-      // Retain the bytes locally, keyed by the image id, so the note can
-      // still render this image when the remote copy is unreachable.
       const dataURL = await blobToDataUrl(validatedFile);
       await api(
         `/api/boards/${boardId}/images/${encodeURIComponent(imageId)}/cache`,
@@ -126,20 +108,13 @@ export async function uploadNoteImage(
       }
       throw error;
     }
-    // Free workspace (or unavailable storage): embed the bytes instead of
-    // losing the image. BlockNote renders data URLs natively.
     return embedNoteImage(validatedFile, options);
   }
 }
 
 export interface NoteImageUploader {
-  /**
-   * BlockNote's upload callback. Stable across renders; always uploads to
-   * the board the current session belongs to, and removes the placeholder
-   * block BlockNote inserted when validation or storage rejects the file.
-   */
+  /** Stable across renders. */
   uploadFile(file: File, blockId?: string): Promise<string>;
-  /** Shared progress state for the floating upload dock. */
   uploads: ImageUploads;
 }
 
@@ -161,8 +136,6 @@ export function useNoteImages(
     async (file: File, blockId?: string) => {
       const id = `note-${Date.now()}-${++sequenceRef.current}`;
       startUpload({ id, name: file.name || "Image" });
-      // The user has committed to an upload. Show the indeterminate phase
-      // immediately instead of waiting for the first network progress event.
       updateUpload(id, { phase: "uploading", progress: null });
       let storedInCloud = false;
       try {

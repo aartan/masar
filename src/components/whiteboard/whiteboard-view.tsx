@@ -65,7 +65,6 @@ const SAVE_DEBOUNCE_MS = 1_200;
 
 type SaveStatus = WhiteboardSaveStatus;
 
-/** Reads local image copies during hydration. */
 const cacheReader = {
   cached: async (boardId: string, fileId: string): Promise<Blob | null> => {
     try {
@@ -115,7 +114,6 @@ async function fillRemoteSceneImages(
           ]);
         }
         if (cachedFileIds.has(fileId)) {
-          // Remote confirmed available and displayed: drop the local copy.
           await api(
             `/api/boards/${boardId}/images/${encodeURIComponent(fileId)}/cache`,
             { method: "DELETE" },
@@ -182,11 +180,9 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const applyingRemoteRef = React.useRef(false);
-  /** True while the component is mounted (guards background image fills). */
   const mountedRef = React.useRef(true);
   /** fileId → stored image id for files loaded from (or saved to) R2. */
   const externalImagesRef = React.useRef<Map<string, string>>(new Map());
-  /** File ids already written to the local image cache this session. */
   const cachedFilesRef = React.useRef<Set<string>>(new Set());
   /** Remote fills queued until the Excalidraw instance is ready. */
   const remoteFillRef = React.useRef<{
@@ -300,10 +296,6 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     });
   }
 
-  /**
-   * Fetch the remote copies of the current scene's referenced files, adding
-   * any that were not already available locally to the canvas.
-   */
   const startRemoteFill = React.useCallback(
     (
       files: Record<string, unknown>,
@@ -335,7 +327,6 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     [],
   );
 
-  // Reset per-board upload and image tracking when the board changes.
   React.useEffect(() => {
     initialFileIdsRef.current = new Set();
     trackedFileIdsRef.current = new Set();
@@ -348,7 +339,6 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     setInitialData(null);
   }, [board.id, clearUploads]);
 
-  // Load the persisted scene once.
   React.useEffect(() => {
     let active = true;
     setLoadError(null);
@@ -368,12 +358,9 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
           cacheReader,
         );
         if (!active) return;
-        // Halt the first paint until every referenced image that is not in
-        // the local cache has been fetched from remote storage. Files served
-        // from the cache (or embedded in the scene) render immediately, so a
-        // board is never blocked by images that are already available
-        // locally. A fetch failure keeps the reference and is retried by the
-        // background fill instead of blocking forever.
+        // Block the first paint only on referenced images missing from the
+        // local cache. A fetch failure keeps the reference for the background
+        // fill to retry instead of blocking forever.
         const preloadedFileIds = new Set<string>();
         await Promise.all(
           [...hydrated.references.entries()].map(async ([fileId, imageId]) => {
@@ -550,7 +537,6 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     loop.flush();
   }, [startUpload, updateUpload]);
 
-  // Retry local-only images when connectivity returns.
   const previousOnlineRef = React.useRef(online);
   React.useEffect(() => {
     const wasOnline = previousOnlineRef.current;

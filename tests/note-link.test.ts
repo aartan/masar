@@ -25,6 +25,29 @@ describe("validateNoteLinkUrl", () => {
     });
   });
 
+  it("accepts hosts with a port", () => {
+    expect(validateNoteLinkUrl("https://example.com:8080/path")).toEqual({
+      ok: true,
+      url: "https://example.com:8080/path",
+    });
+    expect(validateNoteLinkUrl("http://localhost:3000")).toEqual({
+      ok: true,
+      url: "http://localhost:3000",
+    });
+    expect(validateNoteLinkUrl("localhost:3000/docs")).toEqual({
+      ok: true,
+      url: "https://localhost:3000/docs",
+    });
+    expect(validateNoteLinkUrl("192.168.1.10:8080")).toEqual({
+      ok: true,
+      url: "https://192.168.1.10:8080",
+    });
+  });
+
+  it("does not mistake a scheme followed by digits for a host and port", () => {
+    expect(validateNoteLinkUrl("javascript:1").ok).toBe(false);
+  });
+
   it("accepts mailto and tel links", () => {
     expect(validateNoteLinkUrl("mailto:user@example.com")).toEqual({
       ok: true,
@@ -41,8 +64,7 @@ describe("validateNoteLinkUrl", () => {
   });
 
   it("rejects disallowed protocols outright", () => {
-    const result = validateNoteLinkUrl("javascript:alert(1)");
-    expect(result.ok).toBe(false);
+    expect(validateNoteLinkUrl("javascript:alert(1)").ok).toBe(false);
     expect(validateNoteLinkUrl("data:text/html,x").ok).toBe(false);
     expect(validateNoteLinkUrl("file:///etc/passwd").ok).toBe(false);
   });
@@ -58,7 +80,9 @@ describe("validateNoteLinkUrl", () => {
 
   it("rejects incomplete web addresses", () => {
     expect(validateNoteLinkUrl("https://").ok).toBe(false);
-    expect(validateNoteLinkUrl("not a url").ok).toBe(false);
+    expect(validateNoteLinkUrl("foo").ok).toBe(false);
+    expect(validateNoteLinkUrl("foo.").ok).toBe(false);
+    expect(validateNoteLinkUrl("https://example.com:").ok).toBe(false);
   });
 
   it("rejects incomplete mailto and tel links", () => {

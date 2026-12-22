@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { addDays, format } from "date-fns";
 
 import {
@@ -7,38 +7,32 @@ import {
   createBoard,
   createTask,
   deleteBoard,
+  dragWithMouse,
   getBoardDetail,
   uniqueName,
 } from "./helpers";
 
+// A mid-month Wednesday, so every date the tests use is in the visible month
+// and the drilled-into week.
+const TODAY = new Date(2030, 5, 12, 12, 0, 0);
+
 function iso(offset: number): string {
-  return format(addDays(new Date(), offset), "yyyy-MM-dd");
+  return format(addDays(TODAY, offset), "yyyy-MM-dd");
 }
 
-async function dragTo(page: Page, source: Locator, target: Locator) {
-  const sourceBox = await source.boundingBox();
-  const targetBox = await target.boundingBox();
-  if (!sourceBox || !targetBox) throw new Error("Missing drag geometry");
-
-  await page.mouse.move(
-    sourceBox.x + sourceBox.width / 2,
-    sourceBox.y + sourceBox.height / 2,
-  );
-  await page.mouse.down();
-  await page.mouse.move(
-    sourceBox.x + sourceBox.width / 2 + 8,
-    sourceBox.y + sourceBox.height / 2 + 8,
-    { steps: 4 },
-  );
-  await page.mouse.move(
-    targetBox.x + targetBox.width - 12,
-    targetBox.y + targetBox.height - 12,
-    { steps: 24 },
-  );
-  await page.mouse.up();
-}
+// Drop away from the cell's existing task chips.
+const dropInCellCorner = (box: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}) => ({ x: box.x + box.width - 12, y: box.y + box.height - 12 });
 
 test.describe("calendar view", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(TODAY);
+  });
+
   test("shows scheduled and unscheduled work, switches views, opens tasks, and persists drag changes", async ({
     page,
   }) => {
@@ -88,7 +82,9 @@ test.describe("calendar view", () => {
       const unscheduledPanel = page.getByRole("region", {
         name: "Unscheduled tasks",
       });
-      await expect(unscheduledPanel.getByText("1", { exact: true })).toBeVisible();
+      await expect(
+        unscheduledPanel.getByLabel("1 unscheduled task", { exact: true }),
+      ).toBeVisible();
       await expect(
         unscheduledPanel.getByRole("button", {
           name: "Open task: Calendar unscheduled",
@@ -103,12 +99,11 @@ test.describe("calendar view", () => {
       ).toBeVisible();
       const moreTasks = page
         .getByRole("button", {
-          name: `Show 2 more tasks on ${format(addDays(new Date(), 1), "MMMM d")}`,
+          name: `Show 2 more tasks on ${format(addDays(TODAY, 1), "MMMM d")}`,
         })
         .filter({ visible: true });
       await expect(moreTasks).toHaveText("+2 more");
 
-      // Clicking "+N more" drills into the full day.
       await moreTasks.click();
       await expect(
         page.getByRole("button", { name: "Day", exact: true }),
@@ -119,21 +114,17 @@ test.describe("calendar view", () => {
         }),
       ).toBeVisible();
 
-      // Week and month toggles keep the same task data.
       await page.getByRole("button", { name: "Week", exact: true }).click();
       await expect(
         page.getByRole("button", { name: "Week", exact: true }),
       ).toHaveAttribute("aria-pressed", "true");
-      // The week view is anchored to tomorrow after drilling into "+2 more";
-      // assert a task on that day rather than one that may fall in the
-      // previous week depending on which weekday the suite runs.
+      // The week view is anchored to the drilled-into day.
       await expect(
         page.getByRole("button", { name: "Open task: Calendar upcoming A" }),
       ).toBeVisible();
 
       await page.getByRole("button", { name: "Month", exact: true }).click();
 
-      // Task chips open the existing detail sheet.
       await page
         .getByRole("button", { name: "Open task: Calendar overdue" })
         .click();
@@ -145,18 +136,18 @@ test.describe("calendar view", () => {
       await sheet.getByRole("button", { name: "Close task details" }).click();
       await expect(sheet).toHaveCount(0);
 
-      // Schedule an unscheduled task by dragging it onto a date.
       const firstPatch = page.waitForResponse(
         (response) =>
           /\/api\/tasks\/[^/]+$/.test(new URL(response.url()).pathname) &&
           response.request().method() === "PATCH",
       );
-      await dragTo(
+      await dragWithMouse(
         page,
         unscheduledPanel.getByRole("button", {
           name: "Open task: Calendar unscheduled",
         }),
         page.locator('[data-date="' + iso(1) + '"]'),
+        dropInCellCorner,
       );
       const firstResponse = await firstPatch;
       expect(firstResponse.ok()).toBe(true);
@@ -171,16 +162,16 @@ test.describe("calendar view", () => {
         unscheduledPanel.getByText("Everything is scheduled"),
       ).toBeVisible();
 
-      // Move a scheduled task to another date.
       const secondPatch = page.waitForResponse(
         (response) =>
           /\/api\/tasks\/[^/]+$/.test(new URL(response.url()).pathname) &&
           response.request().method() === "PATCH",
       );
-      await dragTo(
+      await dragWithMouse(
         page,
         page.getByRole("button", { name: "Open task: Calendar overdue" }),
         page.locator('[data-date="' + iso(3) + '"]'),
+        dropInCellCorner,
       );
       const secondResponse = await secondPatch;
       expect(secondResponse.ok()).toBe(true);
@@ -192,8 +183,7 @@ test.describe("calendar view", () => {
         ).task.dueDate,
       ).toBe(iso(3));
 
-      // Reload proves both drops went through the normal task data layer.
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload();
       const calendarResponse = await page.request.get("/api/calendar");
       expect(calendarResponse.ok()).toBe(true);
       const calendar = (await calendarResponse.json()) as {
@@ -209,7 +199,7 @@ test.describe("calendar view", () => {
       await expect(
         page
           .getByRole("region", { name: "Unscheduled tasks" })
-          .getByText("0", { exact: true }),
+          .getByLabel("0 unscheduled tasks", { exact: true }),
       ).toBeVisible();
 
       expect(errors).toEqual([]);
@@ -263,7 +253,9 @@ test.describe("calendar view", () => {
       const mobilePanel = page.getByRole("region", {
         name: "Unscheduled tasks",
       });
-      await expect(mobilePanel.getByText("1", { exact: true })).toBeVisible();
+      await expect(
+        mobilePanel.getByLabel("1 unscheduled task", { exact: true }),
+      ).toBeVisible();
       await mobilePanel
         .getByRole("button", { name: "Expand unscheduled tasks" })
         .click();
@@ -275,7 +267,7 @@ test.describe("calendar view", () => {
 
       // Month cells collapse to dots on phones; the day view exposes the
       // scheduled tasks and still opens the shared task sheet.
-      const todayLabel = format(new Date(), "EEEE, MMMM d, yyyy");
+      const todayLabel = format(TODAY, "EEEE, MMMM d, yyyy");
       await page
         .getByRole("button", { name: `Open ${todayLabel}` })
         .click();

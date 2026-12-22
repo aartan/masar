@@ -5,13 +5,12 @@ import { eq } from "drizzle-orm";
 import { boards, folders } from "@/db/schema";
 import { getClient, getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
-import { createBoard, getBoardDetail } from "@/lib/server/boards";
+import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
 import { createFolder } from "@/lib/server/folders";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
 import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
 import { addTaskImage } from "@/lib/server/task-images";
 import { createTask, reorderTasks } from "@/lib/server/tasks";
-import { updateBoard } from "@/lib/server/boards";
 import {
   acknowledgeChanges,
   applyCloudConflict,
@@ -523,7 +522,6 @@ describe("local sync outbox", () => {
     expect(Number(after.rows[0]?.revision)).toBe(9);
   });
 
-
   it("applies project and whiteboard entities and records their revisions", async () => {
     await prepareSync("remote-user-a");
     const now = Date.now();
@@ -580,7 +578,6 @@ describe("local sync outbox", () => {
     expect(result.applied).toBe(3);
     expect(result.skipped).toEqual([]);
 
-    // The board landed in the project with the whiteboard type.
     const [board] = await test.db
       .select()
       .from(boards)
@@ -588,7 +585,6 @@ describe("local sync outbox", () => {
     expect(board?.type).toBe("whiteboard");
     expect(board?.projectId).toBe("remote-project-1");
 
-    // The scene persisted and the base revision was recorded for the push path.
     const scene = await getClient().execute({
       sql: "select scene from whiteboards where board_id = ?",
       args: ["remote-wb-board"],
@@ -606,7 +602,6 @@ describe("local sync outbox", () => {
     expect(byType.get("whiteboard")).toBe(6);
   });
 
-
   it("compacts repeated offline edits to the newest state per entity", async () => {
     await prepareSync("remote-user-a");
     const { board } = await makeBoard("Compact me");
@@ -622,7 +617,6 @@ describe("local sync outbox", () => {
     expect(boardChanges).toHaveLength(1);
     expect(boardChanges[0]?.data.name).toBe("Compact 3");
   });
-
 
   it("coalesces repeated whiteboard snapshots in the outbox", async () => {
     await prepareSync("remote-user-a");
@@ -1104,7 +1098,9 @@ describe("local sync outbox", () => {
       },
     ]);
 
-    expect(result.skipped.some((item) => item.entityId === board.id)).toBe(true);
+    expect(result.skipped).toEqual([
+      expect.objectContaining({ entityId: board.id, reason: "Local change is newer" }),
+    ]);
     const rows = await test.db.select().from(boards).where(eq(boards.id, board.id));
     expect(rows).toHaveLength(0);
     const pending = await listPendingChanges(0, 500);
@@ -1136,7 +1132,9 @@ describe("local sync outbox", () => {
       },
     ]);
 
-    expect(result.skipped.some((item) => item.entityId === board.id)).toBe(true);
+    expect(result.skipped).toEqual([
+      expect.objectContaining({ entityId: board.id, reason: "Local change is newer" }),
+    ]);
     const revisions = await getClient().execute(
       "select revision from sync_entity_revisions where entity_type = 'board' and entity_id = ?",
       [board.id],
@@ -1287,16 +1285,14 @@ describe("local sync outbox", () => {
     const first = await getSyncState();
     expect(first.remoteUserId).toBe("remote-user-a");
 
-    // A workspace database is bound to one premium account. Switching accounts
-    // on the same file used to re-queue every row (including the previous
-    // account's cloud data) for the new account; it must be refused instead.
+    // A workspace database is bound to one premium account; re-queueing every
+    // row for a different account would leak the previous account's data.
     await expect(prepareSync("remote-user-b")).rejects.toThrow(
       /bound to premium account/,
     );
 
     const state = await getSyncState();
     expect(state.remoteUserId).toBe("remote-user-a");
-    // Nothing was queued for the other account.
     expect(await listPendingChanges(0, 500)).toHaveLength(0);
   });
 });

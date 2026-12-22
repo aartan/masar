@@ -6,34 +6,19 @@ import {
 } from "@/lib/note-document";
 
 /**
- * Hydration helpers for note document images.
- *
- * A persisted note document references premium images with
- * `/api/images/<imageId>` URLs in each image block's `url` prop. When the
- * remote copy is unreachable (offline premium session), the image must still
- * render: the local image cache keeps a copy of every uploaded image keyed by
- * its image id. `hydrateNoteImages` rewrites each image URL to the local
- * cache endpoint when a cached copy exists, so the editor renders immediately
- * from SQLite and never depends on R2 being reachable.
- *
- * The save path canonicalizes those cache URLs back to `/api/images/<id>`
- * before persisting (see `canonicalizeNoteDocument`), so the database and
- * every synced device only ever see the canonical URL.
+ * Points image URLs at the local cache when a copy exists, so notes render
+ * without R2. `canonicalizeNoteDocument` reverses this before saving.
  */
 
 export interface HydratedNoteDocument {
-  /** The document with served-image URLs resolved to the local cache. */
   document: string;
-  /** Image ids whose bytes were served from the local cache. */
   cachedImageIds: Set<string>;
 }
 
 export interface NoteImageCacheReader {
-  /** Resolve the local copy for an image id, or null when it is not cached. */
   cached(boardId: string, imageId: string): Promise<Blob | null>;
 }
 
-/** Default reader backed by the local API's image-cache endpoint. */
 export const apiNoteImageCacheReader: NoteImageCacheReader = {
   async cached(boardId, imageId) {
     try {
@@ -48,11 +33,6 @@ export const apiNoteImageCacheReader: NoteImageCacheReader = {
   },
 };
 
-/**
- * Resolve every referenced image that has a local cached copy. Image blocks
- * without a cached copy keep their canonical `/api/images/<id>` URL and load
- * from remote storage normally.
- */
 export async function hydrateNoteImages(
   boardId: string,
   document: string,

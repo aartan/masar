@@ -4,16 +4,14 @@ import {
   collectPageErrors,
   columnByName,
   createBoard,
+  createGate,
   createTask,
   deleteBoard,
   getBoardDetail,
+  mockPremiumImageStorage,
+  PNG,
   uniqueName,
 } from "./helpers";
-
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl9sAAAAASUVORK5CYII=",
-  "base64",
-);
 
 test("rejects non-image task attachments with a clear error", async ({
   page,
@@ -77,40 +75,8 @@ test("shows upload progress while a task image is stored in cloud storage", asyn
       title: taskTitle,
     });
 
-    await page.route("**/api/me", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          user: {
-            id: "local-user",
-            name: "Premium Person",
-            email: "premium@example.test",
-            premium: true,
-            imageStorage: true,
-          },
-        }),
-      }),
-    );
-    await page.route("**/api/images", async (route) => {
-      if (route.request().method() !== "POST") {
-        await route.continue();
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 1_200));
-      await route.fulfill({
-        status: 201,
-        contentType: "application/json",
-        body: JSON.stringify({ image: { id: imageId } }),
-      });
-    });
-    await page.route(`**/api/images/${imageId}*`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "image/png",
-        body: PNG,
-      });
-    });
+    const uploadGate = createGate();
+    await mockPremiumImageStorage(page, imageId, uploadGate.wait);
 
     await page.goto(`/boards/${boardId}`);
     await page
@@ -125,6 +91,7 @@ test("shows upload progress while a task image is stored in cloud storage", asyn
     });
 
     await expect(sheet.getByLabel("Uploading reference.png")).toBeVisible();
+    uploadGate.release();
     const thumbnail = sheet.getByRole("button", {
       name: "Preview reference.png",
     });
@@ -202,7 +169,7 @@ test("attaches, previews, persists and removes a task image offline", async ({
     await expect(lightbox).toBeHidden();
 
     // The board remembers the open task, so the sheet returns with the page.
-    await page.reload({ waitUntil: "networkidle" });
+    await page.reload();
     const reloadedSheet = page.getByRole("dialog", { name: "Task details" });
     await expect(reloadedSheet).toBeVisible();
     const reloadedThumbnail = reloadedSheet.getByRole("button", {

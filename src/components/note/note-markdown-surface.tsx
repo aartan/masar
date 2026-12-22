@@ -12,10 +12,6 @@ import { NOTE_WIDTH_CLASSES, type NoteWidth } from "@/lib/use-note-width";
 import { cn } from "@/lib/utils";
 
 /**
- * The markdown authoring surface: a toolbar with the Edit/Preview toggle,
- * the image picker and the shared note-width controls, plus either the raw
- * source textarea (Edit) or the rendered preview (Preview).
- *
  * The textarea always holds the exact stored source; switching between Edit
  * and Preview is pure view state and never fires a change event, so no save
  * ever happens just from looking at the preview. The rich document stays
@@ -24,10 +20,8 @@ import { cn } from "@/lib/utils";
 
 export interface NoteMarkdownSurfaceHandle {
   /**
-   * Insert text into the raw source at the current caret position (replacing
-   * any selection), switching to the Edit view first. Falls back to appending
-   * when the textarea is not mounted. Routes the result through `onChange`,
-   * so the insertion flows through the normal autosave path.
+   * Replaces any selection and switches to the Edit view first. Routes the
+   * result through `onChange`, so the insertion is autosaved like an edit.
    */
   insertTextAtCaret(text: string): void;
 }
@@ -39,9 +33,7 @@ export interface NoteMarkdownSurfaceProps {
   onNoteWidthChange: (width: NoteWidth) => void;
   onChange: (source: string) => void;
   onSwitchToRich: () => void;
-  /** Upload a picked image file; the caller inserts the reference on success. */
   onInsertImage?: (file: File) => void;
-  /** Focus the source for a brand-new empty note, like the rich editor. */
   autoFocusEmpty: boolean;
 }
 

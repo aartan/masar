@@ -1,7 +1,6 @@
 export const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
-/** T-shirt sizes used to estimate task size and relative effort. */
 export const TASK_COMPLEXITIES = ["XS", "S", "M", "L", "XL"] as const;
 export type TaskComplexity = (typeof TASK_COMPLEXITIES)[number];
 
@@ -30,7 +29,6 @@ export const PRIORITY_META: Record<
 export const BOARD_TYPES = ["kanban", "whiteboard", "note"] as const;
 export type BoardType = (typeof BOARD_TYPES)[number];
 
-/** Image use cases accepted by the shared image storage API. */
 export const IMAGE_KINDS = ["whiteboard", "note", "task", "general"] as const;
 export type ImageKind = (typeof IMAGE_KINDS)[number];
 

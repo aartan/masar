@@ -13,7 +13,7 @@ describe("pending note documents", () => {
     resetPendingDocuments();
   });
 
-  it("hands the unsaved content to the next mount of the same board only", () => {
+  it("hands each board's unsaved content to its next mount", () => {
     rememberPendingDocument("board-a", "rich", "doc-a");
     rememberPendingDocument("board-b", "markdown", "# heading");
 
@@ -33,19 +33,11 @@ describe("pending note documents", () => {
     expect(pendingDocumentCount()).toBe(0);
   });
 
-  it("clears entries explicitly through forget", () => {
-    rememberPendingDocument("board-a", "rich", "doc-a");
-    forgetPendingDocument("board-a");
-    expect(takePendingDocument("board-a", "persisted")).toBeNull();
-    expect(pendingDocumentCount()).toBe(0);
-  });
-
   it("keeps entries until a save confirms or the content matches", () => {
     rememberPendingDocument("board-a", "rich", "doc-a");
     rememberPendingDocument("board-b", "markdown", "doc-b");
 
-    // Taking returns the content; the entry stays registered until the
-    // resumed save confirms it (the caller forgets it on "saved").
+    // The caller forgets the entry once the resumed save reports "saved".
     expect(takePendingDocument("board-a", "persisted-a")).toEqual({
       format: "rich",
       content: "doc-a",
@@ -57,5 +49,6 @@ describe("pending note documents", () => {
 
     forgetPendingDocument("board-b");
     expect(pendingDocumentCount()).toBe(0);
+    expect(takePendingDocument("board-a", "persisted-a")).toBeNull();
   });
 });

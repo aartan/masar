@@ -20,6 +20,7 @@ import {
   parseCredentials,
   parseEmail,
   parseRegistration,
+  requireTrimmedString,
 } from "../../src/lib/premium-credentials";
 import type { DesktopState, ThemePreference } from "../../src/lib/desktop-bridge";
 import { installAppMenu } from "./menu";
@@ -62,7 +63,6 @@ let activeApiUrl = "";
 let session: StoredPremiumSession | null = null;
 let premiumClient: PremiumApiClient | null = null;
 let shuttingDown = false;
-/** Remote user id of the workspace the local API is currently serving. */
 let activeSyncUserId: string | null = null;
 /** Prevents the sync interval from starting a new cycle during deletion. */
 let deletingPremiumAccount = false;
@@ -361,12 +361,6 @@ function watchServerExit(handle: ServerHandle): void {
 }
 
 /**
- * Point the local API at a different workspace database and reload the
- * renderer so it re-reads its data from that workspace.
- *
- *   - signed out: the local workspace (`masar.db`).
- *   - signed in:  the premium account's own sync mirror (`sync/<user>.db`).
- *
  * The previous server process is stopped first so no request can land on the
  * old database after the switch. A sync cycle that is still in flight either
  * completes against the old process or fails cleanly; the scope guard in the
@@ -405,9 +399,8 @@ async function performWorkspaceSwitch(
 
   const nextUserId = syncUser?.id ?? null;
   if (server && activeSyncUserId === nextUserId) {
-    // Already serving the requested workspace (for example a duplicate
-    // logout). Avoid an unnecessary restart and reload. An explicit post-switch
-    // path still needs to be honoured (account deletion navigates to a notice).
+    // An explicit post-switch path must still be honoured even without a
+    // restart (account deletion navigates to a notice).
     if (reloadPath !== "/" && mainWindow && !mainWindow.isDestroyed()) {
       startUrl = rendererUrl(reloadPath);
       void mainWindow.loadURL(startUrl).catch(() => {
@@ -527,8 +520,6 @@ function expireSession(): void {
 }
 
 /**
- * Adopt a freshly issued premium session and switch the local API to that
- * account's sync mirror. The renderer reloads and shows the premium workspace.
  * No local workspace data is touched: the mirror starts empty (or resumes the
  * account's previous mirror) and is filled from the API by the sync engine.
  */
@@ -556,11 +547,8 @@ async function adoptSession(
   }
 }
 
-/**
- * Sign out: revoke the API session, drop the token, drain any in-flight sync
- * cycle and switch the local API back to the local workspace. The account's
- * mirror file stays on disk so signing in again resumes where it left off.
- */
+// The account's mirror file stays on disk so signing in again resumes where it
+// left off.
 async function disconnectSession(): Promise<void> {
   if (premiumClient) {
     try {
@@ -575,8 +563,6 @@ async function disconnectSession(): Promise<void> {
 }
 
 /**
- * Permanently delete the connected premium account.
- *
  * Ordering matters:
  * 1. Stop new sync cycles and let the current one drain.
  * 2. Delete the remote account, which cascades sessions and all cloud data.
@@ -651,7 +637,6 @@ async function deletePremiumAccount(
   return { status: await getPremiumStatus(), cleanupWarning };
 }
 
-/** Read the local workspace and copy it into the connected premium workspace. */
 async function importLocalWorkspace(): Promise<{ boards: number; tasks: number }> {
   if (!session) throw new Error("Sign in to premium sync first.");
   const apiOrigin = localApiOrigin;
@@ -737,18 +722,6 @@ function requireDeletionConfirmation(value: unknown): string {
     throw new Error(`Type "${DELETE_ACCOUNT_PHRASE}" exactly to confirm.`);
   }
   return value;
-}
-
-function requireString(
-  value: unknown,
-  field: string,
-  max = 200,
-): string {
-  if (typeof value !== "string") throw new Error(`${field} is required.`);
-  const trimmed = value.trim();
-  if (!trimmed) throw new Error(`${field} is required.`);
-  if (trimmed.length > max) throw new Error(`${field} is too long.`);
-  return trimmed;
 }
 
 function registerIpc(): void {
@@ -857,7 +830,7 @@ function registerIpc(): void {
         throw new Error("Invalid conflict resolution.");
       }
       const record = input as Record<string, unknown>;
-      const conflictId = requireString(record.conflictId, "Conflict", 120);
+      const conflictId = requireTrimmedString(record.conflictId, "Conflict", 120);
       if (record.choice !== "cloud" && record.choice !== "local") {
         throw new Error("Choose which version to keep.");
       }

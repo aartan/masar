@@ -10,10 +10,6 @@ import {
   serializeLabel,
 } from "./queries";
 
-/**
- * Read-only aggregate used by the calendar view. It intentionally reuses the
- * existing board/task queries instead of introducing a second task store.
- */
 export async function getCalendarData(
   ownerId: string,
   database: AppDatabase = getDb(),

@@ -1,6 +1,14 @@
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
-export const E2E_ORIGIN = "http://127.0.0.1:3100";
+export const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl9sAAAAASUVORK5CYII=",
+  "base64",
+);
 
 export interface ApiBoard {
   id: string;
@@ -127,58 +135,132 @@ export async function deleteBoard(
   request: APIRequestContext,
   boardId: string,
 ): Promise<void> {
-  await request.delete(`/api/boards/${boardId}`);
+  const response = await request.delete(`/api/boards/${boardId}`);
+  expect(response.ok(), `Board deletion failed with ${response.status()}`).toBeTruthy();
+}
+
+export async function saveNoteDocument(
+  request: APIRequestContext,
+  boardId: string,
+  document: string,
+): Promise<void> {
+  const response = await request.put(`/api/boards/${boardId}/document`, {
+    data: { document },
+  });
+  expect(response.ok(), `Document save failed with ${response.status()}`).toBeTruthy();
+}
+
+export interface StoredNote {
+  document: string;
+  format: "rich" | "markdown";
+  markdown: string | null;
+}
+
+export async function readStoredNote(
+  request: APIRequestContext,
+  boardId: string,
+): Promise<StoredNote> {
+  const response = await request.get(`/api/boards/${boardId}/document`);
+  expect(response.ok(), `Note fetch failed with ${response.status()}`).toBeTruthy();
+  const body = (await response.json()) as { document: StoredNote };
+  return body.document;
+}
+
+/**
+ * Waits until autosave has persisted the expected content. The "Saved"
+ * indicator stays visible between saves, so it cannot prove that the latest
+ * edit reached the server.
+ */
+export async function expectStoredNote(
+  request: APIRequestContext,
+  boardId: string,
+  expected: Partial<Record<keyof StoredNote, unknown>>,
+): Promise<void> {
+  await expect
+    .poll(() => readStoredNote(request, boardId))
+    .toMatchObject(expected);
 }
 
 export function uniqueName(prefix: string): string {
   return `${prefix} ${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+export const DISCONNECTED_PREMIUM_STATUS = {
+  connected: false,
+  user: null,
+  entitlement: null,
+  subscription: null,
+  billingConfigured: false,
+  error: null,
+};
+
 /**
- * Browser-only E2E shim for the Electron bridge. It lets tests emit the same
- * sync status transitions that the desktop sync engine sends.
+ * Browser-only stand-in for the Electron preload bridge. Specs that need
+ * different behaviour patch `window.masarDesktop` in a later init script;
+ * init scripts run in registration order.
  */
-export async function installSyncBridgeMock(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const listeners = new Set<(status: unknown) => void>();
-    (window as unknown as { __masarEmitSync?: (phase: string) => void }).__masarEmitSync =
-      (phase: string) => {
-        for (const listener of listeners) {
-          listener({
-            phase,
-            lastSyncedAt: null,
-            pendingChanges: 0,
-            lastError: null,
-            lastConflictCount: 0,
-            skippedChanges: 0,
-          });
-        }
-      };
-    (window as unknown as { masarDesktop?: unknown }).masarDesktop = {
-      initialTheme: "system",
-      setTheme: async (theme: string) => theme,
-      getState: async () => ({
-        isDesktop: true,
-        mode: "local",
-        version: "e2e",
-      }),
-      getSyncStatus: async () => ({
-        phase: "idle",
+export async function installDesktopBridge(
+  page: Page,
+  options: {
+    premiumStatus?: unknown;
+    syncPhase?: "idle" | "disconnected";
+  } = {},
+): Promise<void> {
+  await page.addInitScript(
+    ({ premiumStatus, disconnected, syncPhase }) => {
+      const syncStatus = (phase: string) => ({
+        phase,
         lastSyncedAt: null,
         pendingChanges: 0,
         lastError: null,
         lastConflictCount: 0,
         skippedChanges: 0,
-      }),
-      onSyncStatus: (listener: (status: unknown) => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      onNavigate: () => () => undefined,
-      syncNow: async () => undefined,
-      notifyDataChanged: async () => undefined,
-    };
-  });
+      });
+      const listeners = new Set<(status: unknown) => void>();
+      const testWindow = window as unknown as {
+        masarDesktop?: unknown;
+        __masarEmitSync?: (phase: string) => void;
+      };
+      testWindow.__masarEmitSync = (phase: string) => {
+        for (const listener of listeners) listener(syncStatus(phase));
+      };
+      testWindow.masarDesktop = {
+        initialTheme: "system",
+        setTheme: async (theme: string) => theme,
+        getState: async () => ({
+          isDesktop: true,
+          mode: "local",
+          version: "e2e",
+        }),
+        getPremiumStatus: async () => premiumStatus,
+        login: async () => premiumStatus,
+        register: async () => premiumStatus,
+        requestPasswordReset: async () => ({ message: "" }),
+        logout: async () => disconnected,
+        deleteAccount: async () => ({
+          status: disconnected,
+          cleanupWarning: null,
+        }),
+        startCheckout: async () => ({ url: "https://example.test" }),
+        openPortal: async () => ({ url: "https://example.test" }),
+        refreshBilling: async () => premiumStatus,
+        syncNow: async () => syncStatus(syncPhase),
+        getSyncStatus: async () => syncStatus(syncPhase),
+        resolveSyncConflict: async () => undefined,
+        importLocalWorkspace: async () => ({ boards: 0, tasks: 0 }),
+        notifyDataChanged: async () => undefined,
+        onSyncStatus: (listener: (status: unknown) => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      };
+    },
+    {
+      premiumStatus: options.premiumStatus ?? DISCONNECTED_PREMIUM_STATUS,
+      disconnected: DISCONNECTED_PREMIUM_STATUS,
+      syncPhase: options.syncPhase ?? "idle",
+    },
+  );
 }
 
 export async function emitSyncStatus(
@@ -208,4 +290,106 @@ export function columnByName(columns: ApiColumn[], name: string): ApiColumn {
   const column = columns.find((item) => item.name === name);
   if (!column) throw new Error(`Column ${name} not found`);
   return column;
+}
+
+export async function dropFiles(
+  page: Page,
+  target: Locator,
+  files: Array<{ name: string; buffer: Buffer; mimeType?: string }>,
+  point: { clientX: number; clientY: number },
+): Promise<void> {
+  const dataTransfer = await page.evaluateHandle(
+    (entries) => {
+      const transfer = new DataTransfer();
+      for (const entry of entries) {
+        const bytes = Uint8Array.from(atob(entry.base64), (char) =>
+          char.charCodeAt(0),
+        );
+        transfer.items.add(new File([bytes], entry.name, { type: entry.type }));
+      }
+      return transfer;
+    },
+    files.map((file) => ({
+      name: file.name,
+      base64: file.buffer.toString("base64"),
+      type: file.mimeType ?? "image/png",
+    })),
+  );
+  await target.dispatchEvent("dragenter", { dataTransfer, ...point });
+  await target.dispatchEvent("dragover", { dataTransfer, ...point });
+  await target.dispatchEvent("drop", { dataTransfer, ...point });
+  await dataTransfer.dispose();
+}
+
+/** A promise the test resolves itself, for holding a routed request open. */
+export function createGate(): { wait: Promise<void>; release: () => void } {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { wait, release };
+}
+
+export async function mockPremiumImageStorage(
+  page: Page,
+  imageId: string,
+  uploadGate: Promise<void>,
+): Promise<void> {
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        user: {
+          id: "local-user",
+          name: "Premium Person",
+          email: "premium@example.test",
+          premium: true,
+          imageStorage: true,
+        },
+      }),
+    }),
+  );
+  await page.route("**/api/images", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    await uploadGate;
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ image: { id: imageId } }),
+    });
+  });
+  await page.route(`**/api/images/${imageId}*`, (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: PNG }),
+  );
+}
+
+// dnd-kit only starts a drag after the pointer has moved a few pixels, and it
+// tracks intermediate moves, so a single-jump dragTo is unreliable.
+export async function dragWithMouse(
+  page: Page,
+  source: Locator,
+  target: Locator,
+  dropAt: (box: { x: number; y: number; width: number; height: number }) => {
+    x: number;
+    y: number;
+  } = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }),
+): Promise<void> {
+  const sourceBox = await source.boundingBox();
+  const targetBox = await target.boundingBox();
+  if (!sourceBox || !targetBox) throw new Error("Missing drag geometry");
+
+  const start = {
+    x: sourceBox.x + sourceBox.width / 2,
+    y: sourceBox.y + sourceBox.height / 2,
+  };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 8, start.y + 8, { steps: 4 });
+  const end = dropAt(targetBox);
+  await page.mouse.move(end.x, end.y, { steps: 24 });
+  await page.mouse.up();
 }

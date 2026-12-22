@@ -124,16 +124,10 @@ async function copyTable(
 }
 
 /**
- * Copy the local workspace (read from `localDatabaseUrl`) into the database
- * currently served by the local API, which is always the premium sync mirror
- * while this route is available. Every board is re-owned to the mirror's
- * implicit account row; child rows keep their ids so the operation is
- * idempotent. The SQLite sync triggers queue the imported rows as changes, so
- * the next sync push uploads them to the premium account.
- *
- * This is the only sanctioned path for local data to enter a cloud workspace,
- * and it always requires an explicit user action; background sync never reads
- * the local database.
+ * The only sanctioned path for local data to enter a cloud workspace, and
+ * always an explicit user action; background sync never reads the local
+ * database. Rows keep their ids so a repeated import is a no-op, and the sync
+ * triggers queue them for the next push.
  */
 export async function importLocalWorkspace(
   localDatabaseUrl: string,

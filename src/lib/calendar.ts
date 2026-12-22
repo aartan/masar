@@ -1,7 +1,5 @@
 import {
   addDays,
-  endOfMonth,
-  endOfWeek,
   format,
   startOfMonth,
   startOfWeek,
@@ -34,7 +32,6 @@ export function monthGridDates(cursor: Date): Date[] {
   return Array.from({ length: 42 }, (_, index) => addDays(start, index));
 }
 
-/** The seven days of the Monday-start week containing the cursor. */
 export function weekDates(cursor: Date): Date[] {
   const start = startOfWeek(cursor, WEEK_OPTIONS);
   return Array.from({ length: 7 }, (_, index) => addDays(start, index));
@@ -71,7 +68,6 @@ export function groupTasksByDueDate<T extends Pick<Task, "dueDate">>(
   return grouped;
 }
 
-/** Open work first, then priority, then title for a stable calendar order. */
 export function sortCalendarTasks<T extends CalendarTask>(tasks: T[]): T[] {
   return [...tasks].sort((a, b) => {
     if (a.columnDone !== b.columnDone) return a.columnDone ? 1 : -1;
@@ -93,18 +89,4 @@ export function formatCalendarPeriod(
     return `${format(start, "MMM d")} – ${format(end, "MMM d, yyyy")}`;
   }
   return format(cursor, "EEEE, MMMM d, yyyy");
-}
-
-export function monthBounds(cursor: Date): { from: string; to: string } {
-  return {
-    from: todayIso(startOfMonth(cursor)),
-    to: todayIso(endOfMonth(cursor)),
-  };
-}
-
-export function weekBounds(cursor: Date): { from: string; to: string } {
-  return {
-    from: todayIso(startOfWeek(cursor, WEEK_OPTIONS)),
-    to: todayIso(endOfWeek(cursor, WEEK_OPTIONS)),
-  };
 }

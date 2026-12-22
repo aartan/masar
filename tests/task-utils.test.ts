@@ -121,7 +121,6 @@ describe("moveTaskToIndex", () => {
 
     expect(result.map((item) => item.id)).toEqual(["c", "a", "b"]);
     expect(result.map((item) => item.position)).toEqual([0, 1, 2]);
-    // Source array is untouched.
     expect(tasks.map((item) => item.id)).toEqual(["a", "b", "c"]);
   });
 
@@ -147,9 +146,23 @@ describe("moveTaskToIndex", () => {
   });
 
   it("clamps out-of-range target indexes", () => {
-    const tasks = [task({ id: "a", position: 0 })];
-    const result = moveTaskToIndex(tasks, "a", "todo", 99);
-    expect(result[0]?.position).toBe(0);
+    const tasks = [
+      task({ id: "a", position: 0 }),
+      task({ id: "b", position: 1 }),
+      task({ id: "c", position: 2 }),
+    ];
+    expect(
+      getOrderedTasks(moveTaskToIndex(tasks, "c", "todo", -1), "todo").map((item) => item.id),
+    ).toEqual(["c", "a", "b"]);
+    expect(
+      getOrderedTasks(moveTaskToIndex(tasks, "a", "todo", 99), "todo").map((item) => item.id),
+    ).toEqual(["b", "c", "a"]);
+  });
+
+  it("moves a task into a column that has no tasks yet", () => {
+    const tasks = [task({ id: "a", columnId: "todo", position: 0 })];
+    const result = moveTaskToIndex(tasks, "a", "empty", 0);
+    expect(result).toEqual([expect.objectContaining({ id: "a", columnId: "empty", position: 0 })]);
   });
 
   it("returns the same array when the task does not exist", () => {
@@ -355,26 +368,30 @@ describe("matchesFilters", () => {
 });
 
 describe("sortTasks", () => {
+  // Every sort mode yields a different order, and "a"/"e" tie on due date
+  // while "c"/"d" tie on priority.
   const tasks = [
-    task({ id: "a", priority: "low", dueDate: "2026-06-20", createdAt: "2026-01-01T00:00:00.000Z", position: 2 }),
-    task({ id: "b", priority: "urgent", dueDate: null, createdAt: "2026-03-01T00:00:00.000Z", position: 0 }),
-    task({ id: "c", priority: "high", dueDate: "2026-06-15", createdAt: "2026-02-01T00:00:00.000Z", position: 1 }),
+    task({ id: "a", priority: "low", dueDate: "2026-06-20", createdAt: "2026-01-01T00:00:00.000Z", position: 3 }),
+    task({ id: "b", priority: "urgent", dueDate: null, createdAt: "2026-02-01T00:00:00.000Z", position: 0 }),
+    task({ id: "c", priority: "high", dueDate: "2026-06-15", createdAt: "2026-04-01T00:00:00.000Z", position: 2 }),
+    task({ id: "d", priority: "high", dueDate: "2026-06-10", createdAt: "2026-03-01T00:00:00.000Z", position: 1 }),
+    task({ id: "e", priority: "medium", dueDate: "2026-06-20", createdAt: "2026-05-01T00:00:00.000Z", position: 4 }),
   ];
 
-  it("sorts by due date with undated tasks last", () => {
-    expect(sortTasks(tasks, "due").map((item) => item.id)).toEqual(["c", "a", "b"]);
+  it("sorts by due date, undated last, with priority as a tiebreak", () => {
+    expect(sortTasks(tasks, "due").map((item) => item.id)).toEqual(["d", "c", "e", "a", "b"]);
   });
 
-  it("sorts by priority rank and uses due date as a tiebreak", () => {
-    expect(sortTasks(tasks, "priority").map((item) => item.id)).toEqual(["b", "c", "a"]);
+  it("sorts by priority rank with due date as a tiebreak", () => {
+    expect(sortTasks(tasks, "priority").map((item) => item.id)).toEqual(["b", "d", "c", "e", "a"]);
   });
 
   it("sorts newest first", () => {
-    expect(sortTasks(tasks, "newest").map((item) => item.id)).toEqual(["b", "c", "a"]);
+    expect(sortTasks(tasks, "newest").map((item) => item.id)).toEqual(["e", "c", "d", "b", "a"]);
   });
 
   it("sorts manually by position", () => {
-    expect(sortTasks(tasks, "manual").map((item) => item.id)).toEqual(["b", "c", "a"]);
+    expect(sortTasks(tasks, "manual").map((item) => item.id)).toEqual(["b", "d", "c", "a", "e"]);
   });
 });
 

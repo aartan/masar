@@ -13,7 +13,7 @@ export async function searchTasks(
 ): Promise<SearchResult[]> {
   const normalized = query.trim();
   if (!normalized) return [];
-  const pattern = `%${normalized}%`;
+  const pattern = `%${normalized.replace(/[\\%_]/g, "\\$&")}%`;
 
   const rows = await database
     .select({
@@ -32,8 +32,8 @@ export async function searchTasks(
       and(
         eq(boards.ownerId, ownerId),
         or(
-          sql`lower(${tasks.title}) like lower(${pattern})`,
-          sql`lower(coalesce(${tasks.description}, '')) like lower(${pattern})`,
+          sql`lower(${tasks.title}) like lower(${pattern}) escape '\\'`,
+          sql`lower(coalesce(${tasks.description}, '')) like lower(${pattern}) escape '\\'`,
         ),
       ),
     )
@@ -52,28 +52,4 @@ export async function searchTasks(
     priority: row.priority as Priority,
     dueDate: row.dueDate,
   }));
-}
-
-export async function countSearchMatches(
-  ownerId: string,
-  query: string,
-  database: AppDatabase = getDb(),
-): Promise<number> {
-  const normalized = query.trim();
-  if (!normalized) return 0;
-  const pattern = `%${normalized}%`;
-  const [row] = await database
-    .select({ value: sql<number>`count(*)`.mapWith(Number) })
-    .from(tasks)
-    .innerJoin(boards, eq(tasks.boardId, boards.id))
-    .where(
-      and(
-        eq(boards.ownerId, ownerId),
-        or(
-          sql`lower(${tasks.title}) like lower(${pattern})`,
-          sql`lower(coalesce(${tasks.description}, '')) like lower(${pattern})`,
-        ),
-      ),
-    );
-  return row?.value ?? 0;
 }

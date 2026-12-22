@@ -1,22 +1,13 @@
 /**
- * Helpers for task attachment image URLs, shared by the renderer, the local
- * API and tests.
- *
- * Premium task images use the same canonical URL as note images
- * (`/api/images/<imageId>`). The free local workspace keeps the image embedded
- * as a data URL. The local image cache is keyed by the remote image id and
- * served from `/api/boards/<boardId>/images/<imageId>/cache`.
+ * Premium task images share the note image URL (`/api/images/<imageId>`); the
+ * free local workspace keeps them embedded as data URLs.
  */
 
-import {
-  IMAGE_ACCEPT,
-  isSupportedImageMime,
-} from "@/lib/image-file";
+import { isSupportedImageMime } from "@/lib/image-file";
 
-/** The local API path a premium task image is served from. */
 export const TASK_IMAGE_URL_PREFIX = "/api/images/";
 
-/** Largest embedded (free/offline) task image accepted, in decoded bytes. */
+/** Decoded bytes, for the free/offline embedded fallback. */
 export const MAX_EMBEDDED_TASK_IMAGE_BYTES = 2 * 1024 * 1024;
 
 /**
@@ -26,28 +17,18 @@ export const MAX_EMBEDDED_TASK_IMAGE_BYTES = 2 * 1024 * 1024;
  */
 export const MAX_EMBEDDED_TASK_TOTAL_BYTES = 8 * 1024 * 1024;
 
-/** Maximum number of images attached to one task. */
 export const MAX_TASK_IMAGES = 20;
-
-/** MIME types accepted by the shared image storage API. */
-export const TASK_IMAGE_ACCEPT = IMAGE_ACCEPT;
 
 const CACHE_URL_PATTERN = /^\/api\/boards\/[^/]+\/images\/([^/]+)\/cache$/;
 
-/** The canonical serving URL for a premium image id. */
 export function taskImageUrl(imageId: string): string {
   return `${TASK_IMAGE_URL_PREFIX}${encodeURIComponent(imageId)}`;
 }
 
-/** The local-cache serving URL for a task image of a board. */
 export function taskImageCacheUrl(boardId: string, imageId: string): string {
   return `/api/boards/${boardId}/images/${encodeURIComponent(imageId)}/cache`;
 }
 
-/**
- * The image id embedded in a canonical or cache-served image URL, or null for
- * another value (including embedded data URLs).
- */
 export function taskImageUrlId(value: unknown): string | null {
   if (typeof value !== "string") return null;
   if (value.startsWith(TASK_IMAGE_URL_PREFIX)) {
@@ -60,7 +41,6 @@ export function taskImageUrlId(value: unknown): string | null {
   return id.length > 0 ? id : null;
 }
 
-/** True when the value is an embedded supported-image data URL. */
 export function isImageDataUrl(value: unknown): value is string {
   if (typeof value !== "string" || !value.startsWith("data:")) return false;
   const comma = value.indexOf(",");
@@ -87,7 +67,6 @@ export function dataUrlByteSize(value: string): number {
   }
 }
 
-/** The remote thumbnail URL for a premium image id. */
 export function taskImageThumbUrl(imageId: string): string {
   return `${taskImageUrl(imageId)}?variant=thumb`;
 }

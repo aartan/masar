@@ -32,6 +32,13 @@ describe("whiteboard image hydration", () => {
     expect(dataURL).toBe("data:image/png;base64,AQIDBA==");
   });
 
+  it("encodes blobs larger than one chunk and untyped blobs", async () => {
+    const bytes = new Uint8Array(0x8000 * 2 + 3).map((_, index) => index % 251);
+    const dataURL = await blobToDataUrl(new Blob([bytes]));
+    expect(dataURL.startsWith("data:application/octet-stream;base64,")).toBe(true);
+    expect(Buffer.from(dataURL.split(",", 2)[1]!, "base64")).toEqual(Buffer.from(bytes));
+  });
+
   it("serves cached copies and records every reference", async () => {
     const result = await hydrateSceneFiles(
       "board-a",
@@ -47,7 +54,6 @@ describe("whiteboard image hydration", () => {
     expect(
       (result.files["file-a"] as { dataURL: string }).dataURL,
     ).toBe("data:image/png;base64,AQIDBA==");
-    // The uncached file keeps its reference for the remote fill phase.
     expect(
       (result.files["file-b"] as { dataURL: string }).dataURL,
     ).toBe("masar://img-2");
@@ -65,6 +71,9 @@ describe("whiteboard image hydration", () => {
     );
     expect([...result.references.entries()]).toEqual([["file-a", "img-1"]]);
     expect(result.cachedFileIds.size).toBe(0);
+    expect((result.files["file-a"] as { dataURL: string }).dataURL).toBe(
+      "masar://img-1",
+    );
   });
 
   it("leaves embedded files and malformed entries untouched", async () => {

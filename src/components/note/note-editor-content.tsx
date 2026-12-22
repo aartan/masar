@@ -8,14 +8,8 @@ import { pickNoteCaretTarget, type NoteCaretBlock } from "@/lib/note-caret";
 import { NOTE_WIDTH_CLASSES, type NoteWidth } from "@/lib/use-note-width";
 
 /**
- * The editor's reading surface: the scrollable column with the chosen note
- * width plus the floating outline panel. Width changes only affect the
- * column's maximum width — never the document content.
- *
- * The whole canvas behaves like a native note surface: the editor grows to
- * fill the available height, so blank space below the document remains
- * editable, and clicks on the surrounding margins place the caret at the
- * nearest block edge instead of doing nothing.
+ * Clicks on the margins around the document place the caret at the nearest
+ * block edge instead of doing nothing.
  */
 export function NoteEditorContent({
   editor,
@@ -108,7 +102,6 @@ export function NoteEditorContent({
 }
 
 /**
- * The viewport bounds of every block with editable text, in document order.
  * Non-text blocks (images, dividers, tables) are skipped so a margin click
  * always lands in real content.
  */

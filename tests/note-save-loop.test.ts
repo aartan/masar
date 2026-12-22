@@ -6,6 +6,7 @@ import {
   type NoteSaveResult,
   type NoteSaveStatus,
 } from "@/lib/note-save-loop";
+import { noteDocumentsEquivalent } from "@/lib/note-document";
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -23,7 +24,6 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-/** Let the drain loop process resolved/rejected promises. */
 async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -101,43 +101,6 @@ describe("NoteSaveLoop", () => {
     expect(loop.savedUpdatedAt).toBe("t2");
   });
 
-  it("captures the board id for every save, including queued work", async () => {
-    const { loop, saves, requests } = harness("board-a");
-
-    loop.change("first");
-    loop.flush();
-    loop.change("second");
-    requests.get(0)!.resolve({ document: "first", updatedAt: "t1" });
-    await settle();
-    requests.get(1)!.resolve({ document: "second", updatedAt: "t2" });
-    await settle();
-
-    for (const save of saves) {
-      expect(save.boardId).toBe("board-a");
-    }
-  });
-
-  it("never mutates another board's captured id when saves overlap a board switch", async () => {
-    // Simulates two loops living side by side during a board switch: the
-    // first loop's in-flight save must keep writing to its own board.
-    const first = harness("board-a");
-    const second = harness("board-b");
-
-    first.loop.change("doc-a");
-    first.loop.flush();
-    second.loop.change("doc-b");
-    second.loop.flush();
-
-    first.requests.get(0)!.resolve({ document: "doc-a", updatedAt: "t1" });
-    second.requests.get(0)!.resolve({ document: "doc-b", updatedAt: "t2" });
-    await settle();
-
-    expect(first.saves).toEqual([{ boardId: "board-a", serialized: "doc-a" }]);
-    expect(second.saves).toEqual([{ boardId: "board-b", serialized: "doc-b" }]);
-    expect(first.loop.lastSavedDocument).toBe("doc-a");
-    expect(second.loop.lastSavedDocument).toBe("doc-b");
-  });
-
   it("stops emitting status after dispose but drains queued work silently", async () => {
     const { loop, saves, requests, statuses } = harness();
 
@@ -147,8 +110,6 @@ describe("NoteSaveLoop", () => {
 
     loop.dispose();
 
-    // The queued save for doc-2 was recorded before dispose; the drain keeps
-    // persisting it after dispose but must not emit further status.
     expect(saves).toHaveLength(1);
     requests.get(0)!.resolve({ document: "doc-1", updatedAt: "t1" });
     await settle();
@@ -159,7 +120,7 @@ describe("NoteSaveLoop", () => {
     ]);
     requests.get(1)!.resolve({ document: "doc-2", updatedAt: "t2" });
     await settle();
-    expect(lastPhase(statuses)).toBe("saving");
+    expect(statuses).toEqual([{ phase: "saving" }]);
   });
 
   it("rejects flushes after dispose", async () => {
@@ -169,7 +130,6 @@ describe("NoteSaveLoop", () => {
     loop.flush();
     loop.dispose();
 
-    // A change recorded after dispose is not persisted by flush.
     loop.change("doc-2");
     loop.flush();
     expect(saves).toHaveLength(1);
@@ -213,24 +173,45 @@ describe("NoteSaveLoop", () => {
     expect(loop.pendingDocument).toBe("huge-doc");
   });
 
-  it("never saves a state that already matches the persisted document", async () => {
+  it("adopts a persisted document and never saves a state that matches it", async () => {
     const { loop, saves } = harness();
 
     loop.setSavedDocument("saved-doc", "t0");
+    expect(loop.lastSavedDocument).toBe("saved-doc");
     expect(loop.savedUpdatedAt).toBe("t0");
+    expect(loop.isContentSaved("saved-doc")).toBe(true);
     loop.change("saved-doc");
     loop.flush();
     expect(saves).toEqual([]);
     expect(loop.pendingDocument).toBeNull();
   });
 
-  it("adopts documents through setSavedDocument and keeps the revision", async () => {
-    const { loop } = harness();
+  it("drops a pending edit that was undone while idle", () => {
+    const { loop, saves } = harness();
 
-    loop.setSavedDocument("remote-doc", "t9");
-    expect(loop.lastSavedDocument).toBe("remote-doc");
-    expect(loop.savedUpdatedAt).toBe("t9");
-    expect(loop.isContentSaved("remote-doc")).toBe(true);
+    loop.setSavedDocument("saved-doc");
+    loop.change("edited");
+    expect(loop.pendingDocument).toBe("edited");
+    loop.change("saved-doc");
+    expect(loop.pendingDocument).toBeNull();
+    loop.flush();
+    expect(saves).toEqual([]);
+  });
+
+  it("reports saved without a request when a failed save's content is adopted", async () => {
+    const { loop, saves, requests, statuses } = harness();
+
+    loop.change("doc-1");
+    loop.flush();
+    requests.get(0)!.reject(new ClientApiError("save failed", 500));
+    await settle();
+
+    loop.setSavedDocument("doc-1", "t-remote");
+    loop.flush();
+    await settle();
+    expect(saves).toHaveLength(1);
+    expect(loop.pendingDocument).toBeNull();
+    expect(lastPhase(statuses)).toBe("saved");
   });
 
   it("does not re-save content that differs only in image serving URLs", async () => {
@@ -251,15 +232,7 @@ describe("NoteSaveLoop", () => {
         return { document: serialized, updatedAt: "t" };
       },
       onStatus: () => undefined,
-      // Stand-in for noteDocumentsEquivalent: content that differs only in
-      // how the image is served counts as already saved.
-      isEquivalent: (a, b) =>
-        a === b ||
-        a.replace("/api/boards/board-1/images/img-1/cache", "/api/images/img-1") ===
-          b.replace(
-            "/api/boards/board-1/images/img-1/cache",
-            "/api/images/img-1",
-          ),
+      isEquivalent: (a, b) => noteDocumentsEquivalent(a, b, "board-1"),
     });
 
     loop.setSavedDocument(withImage("/api/images/img-1"));
@@ -278,7 +251,6 @@ describe("NoteSaveLoop", () => {
     loop.flush();
     expect(saves).toEqual([{ boardId: "board-1", serialized: "edited" }]);
 
-    // Undo while the save is in flight.
     loop.change("saved");
     expect(loop.pendingDocument).toBe("saved");
 

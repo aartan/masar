@@ -4,10 +4,6 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-/**
- * Compact input used to rename a sidebar row in place. Enter and blur commit,
- * Escape cancels, and errors keep the input open so the user can retry.
- */
 export function InlineRenameInput({
   initialValue,
   ariaLabel,

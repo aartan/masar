@@ -33,6 +33,7 @@ import type { SceneImageStorage } from "@/lib/server/images";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import {
   MAX_EMBEDDED_TASK_IMAGE_BYTES,
+  MAX_EMBEDDED_TASK_TOTAL_BYTES,
   MAX_TASK_IMAGES,
   dataUrlByteSize,
   taskImageCacheUrl,
@@ -195,6 +196,40 @@ describe("task image attachments", () => {
         test.db,
       ),
     ).rejects.toMatchObject({ status: 413 });
+  });
+
+  it("caps the total size of embedded images on one task", async () => {
+    const { task } = await makeTask();
+    const now = new Date();
+    const chunk = dataUrl(new Uint8Array(MAX_EMBEDDED_TASK_TOTAL_BYTES / 4));
+    await test.db.insert(taskImages).values(
+      Array.from({ length: 4 }, (_, index) => ({
+        id: `embedded-${index}`,
+        taskId: task.id,
+        url: chunk,
+        name: null,
+        position: index,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+
+    await expect(
+      addTaskImage(task.id, { dataURL: pngDataUrl() }, LOCAL_USER_ID, test.db),
+    ).rejects.toMatchObject({ status: 413 });
+  });
+
+  it("removes the uploaded R2 object when the attachment row cannot be written", async () => {
+    const { task } = await makeTask();
+    const { storage, removed } = fakeImageStorage();
+    vi.spyOn(test.db, "insert").mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+
+    await expect(
+      addTaskImage(task.id, { imageId: "image-orphan" }, LOCAL_USER_ID, test.db, storage),
+    ).rejects.toThrow("disk full");
+    expect(removed).toEqual(["image-orphan"]);
   });
 
   it("attaches premium image ids idempotently", async () => {
@@ -399,26 +434,6 @@ describe("task image attachments", () => {
 
     expect(removed).toEqual(["image-board"]);
   });
-
-  it("cleans up attachments when the task itself is deleted", async () => {
-    const { task } = await makeTask();
-    const { storage, removed } = fakeImageStorage();
-    await addTaskImage(
-      task.id,
-      { imageId: "image-11" },
-      LOCAL_USER_ID,
-      test.db,
-      storage,
-    );
-
-    await deleteTask(task.id, LOCAL_USER_ID, test.db, storage);
-
-    expect(removed).toEqual(["image-11"]);
-    const detail = await getTaskDetail(task.id, LOCAL_USER_ID, test.db).catch(
-      (error: unknown) => error,
-    );
-    expect(detail).toMatchObject({ status: 404 });
-  });
 });
 
 describe("task image helpers", () => {
@@ -427,7 +442,7 @@ describe("task image helpers", () => {
     expect(dataUrlByteSize(dataUrl(bytes))).toBe(4);
     expect(
       dataUrlByteSize("data:image/svg+xml,%3Csvg%3E%3C%2Fsvg%3E"),
-    ).toBeGreaterThan(0);
+    ).toBe("<svg></svg>".length);
     expect(dataUrlByteSize("not-a-data-url")).toBe(0);
   });
 

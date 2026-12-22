@@ -15,12 +15,6 @@ import { createLocalApp } from "@/server/app";
 import { PNG_BYTES, PNG_DATA_URL, pngDataUrl } from "./helpers/image-fixtures";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
-/**
- * The local API is a thin, authenticated proxy to the Premium API. These tests
- * replace global fetch with a fake Premium API so the route contract (multipart
- * upload, image variants, deletion, missing configuration) stays stable without
- * network access or R2 credentials.
- */
 
 const API_URL = "https://sync.example.test";
 const TOKEN = "premium-session-token";
@@ -551,41 +545,20 @@ describe("task attachment routes", () => {
     expect(attached.image).toMatchObject({ url: dataURL, name: "free.png" });
   });
 
-  it("rejects conflicting or invalid image sources", async () => {
+  it("rejects invalid attachment bodies, including spoofed image bytes", async () => {
     const { taskId } = await makeTask();
 
-    const both = await request(`/api/tasks/${taskId}/images`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        imageId: "image-1",
-        dataURL: pngDataUrl(),
-      }),
-    });
-    expect(both.status).toBe(422);
-
-    const none = await request(`/api/tasks/${taskId}/images`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    expect(none.status).toBe(422);
-  });
-
-  it("rejects non-image task attachment data URLs", async () => {
-    const { taskId } = await makeTask();
-
-    for (const [dataURL, status] of [
-      ["data:text/plain;base64,aGVsbG8=", 422],
-      ["data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", 422],
-      [pngDataUrl(Buffer.from("not an image")), 422],
-    ] as const) {
+    for (const body of [
+      { imageId: "image-1", dataURL: pngDataUrl() },
+      { dataURL: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" },
+      { dataURL: pngDataUrl(Buffer.from("not an image")) },
+    ]) {
       const response = await request(`/api/tasks/${taskId}/images`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ dataURL }),
+        body: JSON.stringify(body),
       });
-      expect(response.status).toBe(status);
+      expect(response.status).toBe(422);
     }
   });
 });

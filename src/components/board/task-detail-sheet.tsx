@@ -131,7 +131,7 @@ export function TaskDetailSheet({
     if (busyCountRef.current === 0) setBusy(false);
   }
 
-  // Serialize mutations so a slow response can never overwrite a newer edit.
+  // Serialized so a slow response can never overwrite a newer edit.
   function enqueueMutation<T>(operation: () => Promise<T>): Promise<T> {
     const run = mutationQueueRef.current.then(operation, operation);
     mutationQueueRef.current = run.then(

@@ -18,14 +18,9 @@ import { addDaysIso, todayIso } from "@/lib/dates";
 import { noteMarkdownToBlocks } from "@/lib/note-markdown";
 
 /**
- * Content for the sample project seeded into a fresh local workspace. The
- * structure and tasks mirror the workspace shown in the README screenshots
- * (the same dataset as `scripts/seed.ts`), extended with a folder, a
- * whiteboard, a rich note and T-shirt-size estimates.
- *
- * All timestamps are relative to "now" so the sample always looks alive: the
- * overview shows work due this week and an overdue task, the calendar has
- * entries in every view, and the activity feed reads like a busy week.
+ * Mirrors the README screenshot dataset (`scripts/seed.ts`). Timestamps are
+ * relative to "now" so the overview, calendar and activity feed always look
+ * current.
  */
 
 function daysAgo(days: number): Date {
@@ -36,7 +31,6 @@ function hoursAgo(hours: number): Date {
   return new Date(Date.now() - hours * 60 * 60 * 1000);
 }
 
-/** A date-only due date `days` from today (negative = in the past). */
 function isoDateFromNow(days: number): string {
   return addDaysIso(todayIso(), days);
 }
@@ -58,12 +52,10 @@ interface SampleTask {
   column: string;
   priority: Priority;
   complexity: TaskComplexity;
-  /** Due-date offset in days; omit for no due date. */
   dueInDays?: number;
   labels?: string[];
   subtasks?: SampleSubtask[];
   comments?: SampleComment[];
-  /** Creation offset in days. */
   createdDaysAgo: number;
   /** Last-update offset in hours (open tasks) or days (completed tasks). */
   updatedAgo: { unit: "hours" | "days"; value: number };
@@ -371,8 +363,6 @@ Ship a calm, local-first workspace where tasks, whiteboards, and notes feel like
 
 Draft the announcement here once the checklist is green.`;
 
-// -- Whiteboard scene ------------------------------------------------------
-
 function sceneCommon(id: string, seed: number): Record<string, unknown> {
   return {
     id,
@@ -494,11 +484,7 @@ function sceneArrow(
   };
 }
 
-/**
- * A small launch-plan diagram: four phase boxes joined by arrows, a review
- * diamond between Beta and Launch, and a sticky note for the go/no-go call.
- * All coordinates are absolute so no bindings are needed.
- */
+/** Coordinates are absolute so no arrow bindings are needed. */
 export function buildLaunchRoadmapScene(): string {
   const elements: Record<string, unknown>[] = [
     sceneText("wb-title", 60, 40, "Launch roadmap", 28, 420, 40, 101),
@@ -595,8 +581,6 @@ export function buildLaunchRoadmapScene(): string {
   });
 }
 
-// -- Row building -----------------------------------------------------------
-
 export interface SampleWorkspaceRows {
   projectRows: Array<typeof projects.$inferInsert>;
   folderRows: Array<typeof folders.$inferInsert>;
@@ -611,11 +595,6 @@ export interface SampleWorkspaceRows {
   noteRows: Array<typeof notes.$inferInsert>;
 }
 
-/**
- * Build every row of the sample workspace for one explicit owner. Row ids are
- * fresh UUIDs, so the same workspace can be seeded again in another database
- * without collisions.
- */
 export function buildSampleWorkspace(ownerId: string): SampleWorkspaceRows {
   const projectId = randomUUID();
   const folderId = randomUUID();

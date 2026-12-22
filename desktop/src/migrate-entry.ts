@@ -1,14 +1,6 @@
-/**
- * Standalone database migrator for the desktop app. Compiled to
- * `desktop-migrate.js` and copied into the Next standalone directory, so its
- * `@libsql/client` / `drizzle-orm` imports resolve from the server's own
- * node_modules (including the native addon). Runs as a short-lived utility
- * process; exit code 0 means migrations applied cleanly.
- *
- * Unlike scripts/migrate.ts (web/CLI), this reads the migrations folder from
- * MASAR_MIGRATIONS_DIR instead of assuming process.cwd(), because a packaged
- * app's working directory is not the repo root.
- */
+// Unlike scripts/migrate.ts, this reads the migrations folder from
+// MASAR_MIGRATIONS_DIR because a packaged app's working directory is not the
+// repo root. Exit code 0 means migrations applied cleanly.
 import { createClient } from "@libsql/client";
 
 import { migrateDatabase } from "../../src/db/migrate";

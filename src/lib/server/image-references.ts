@@ -10,11 +10,7 @@ import { taskImageUrlId } from "@/lib/task-image";
 import { sceneImageIds } from "./images";
 
 /**
- * Find which candidate image ids are still referenced outside the excluded
- * boards.
- *
- * Note images (and task attachments) can be duplicated between boards while
- * sharing the same R2 object. Cleanup must never delete an object that a
+ * Duplicated boards share R2 objects, so cleanup must keep any object a
  * surviving document, scene or task still points at. Callers pass the boards
  * whose content is being replaced or deleted.
  */
@@ -72,8 +68,7 @@ export async function imageIdsReferencedElsewhere(
 
     return referenced;
   } catch (error) {
-    // Cleanup must never delete an object we could not prove unreferenced.
-    // Treat every candidate as shared when the reference check fails.
+    // Never delete an object we could not prove unreferenced.
     console.warn(
       "[masar] could not check shared image references; keeping images",
       error,

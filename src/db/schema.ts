@@ -182,42 +182,28 @@ export const boards = sqliteTable(
   {
     id: text("id").primaryKey(),
     /**
-     * Nullable for migration-first deployments: the currently deployed app
-     * does not know about this column and may insert rows while the new code
-     * rolls out. The application never reads or writes unscoped boards; the
-     * legacy claim command assigns them to their explicit owner.
+     * Nullable for migration-first deployments: the deployed app may insert
+     * rows while new code rolls out. The app never reads unscoped boards; the
+     * legacy claim command assigns them an owner.
      *
-     * Naming note: the UI calls a board a "space" (Kanban spaces, whiteboard
-     * spaces and notes are all spaces). The table, routes, code identifiers
-     * and the sync entity keep the legacy "board" name so existing databases
-     * and the cloud sync protocol stay untouched.
+     * The UI calls a board a "space"; code, routes and the sync entity keep
+     * "board" so existing databases and the sync protocol stay untouched.
      */
     ownerId: text("owner_id").references(() => users.id, {
       onDelete: "cascade",
     }),
-    /**
-     * The project this board belongs to. Nullable for migration safety (the
-     * migration assigns every existing board to the owner's default project,
-     * and the legacy claim backfills unscoped boards).
-     */
+    /** Nullable for migration safety; the legacy claim backfills it. */
     projectId: text("project_id").references(() => projects.id, {
       onDelete: "set null",
     }),
     /**
-     * Optional folder inside the project. Null places the space directly in
-     * the project root. Deleting a folder promotes its spaces rather than
-     * deleting them, so the FK uses SET NULL as a safety net; the folder
-     * service performs the promotion explicitly so sync tombstones are queued.
+     * Null is the project root. SET NULL is only a safety net: the folder
+     * service promotes spaces explicitly so sync changes are queued.
      */
     folderId: text("folder_id").references(() => folders.id, {
       onDelete: "set null",
     }),
-    /**
-     * Board type, immutable after creation. 'kanban' is the default so every
-     * existing board keeps its behaviour; 'whiteboard' renders an Excalidraw
-     * canvas and has no columns; 'note' renders a BlockNote rich-text
-     * document and has no columns. The UI calls all three "spaces".
-     */
+    /** Immutable after creation. Whiteboards and notes have no columns. */
     type: text("type").notNull().default("kanban"),
     name: text("name").notNull(),
     description: text("description"),
@@ -265,10 +251,6 @@ export const tasks = sqliteTable(
     title: text("title").notNull(),
     description: text("description"),
     priority: text("priority").notNull().default("none"),
-    /**
-     * Optional T-shirt-size estimate. Null means the task has not been
-     * estimated, which keeps existing rows untouched when the field is added.
-     */
     complexity: text("complexity"),
     dueDate: text("due_date"),
     // Legacy free-text field kept for database compatibility. The app no
@@ -358,12 +340,9 @@ export const comments = sqliteTable(
 );
 
 /**
- * Image attached to a task. Premium workspaces store a canonical
- * `/api/images/<imageId>` URL and keep the bytes in R2 plus the local image
- * cache; the free local workspace stores the image as a data URL, the same
- * fallback Notes and whiteboard scenes use. One `task_image` sync entity
- * carries each row, so attachments can be added or removed independently of
- * the parent task.
+ * Premium stores an `/api/images/<imageId>` URL (bytes in R2); the free
+ * workspace stores a data URL. Each row is its own `task_image` sync entity,
+ * independent of the parent task.
  */
 export const taskImages = sqliteTable(
   "task_images",
@@ -383,12 +362,7 @@ export const taskImages = sqliteTable(
   ],
 );
 
-/**
- * Excalidraw scene for a whiteboard board, keyed one-to-one by board id. The
- * scene JSON (elements, appState, embedded files) is kept out of the boards
- * table so board-list reads stay small and the size budget is isolated. A
- * single `whiteboard` sync entity carries this row.
- */
+/** Kept out of `boards` so board-list reads stay small. */
 export const whiteboards = sqliteTable("whiteboards", {
   boardId: text("board_id")
     .primaryKey()
@@ -399,29 +373,17 @@ export const whiteboards = sqliteTable("whiteboards", {
     .default(sql`(unixepoch() * 1000)`),
 });
 
-/**
- * BlockNote document for a note board, keyed one-to-one by board id. The
- * document JSON (an array of BlockNote blocks) is kept out of the boards table
- * so board-list reads stay small and the size budget is isolated — the same
- * arrangement as the whiteboard scene. A single `note` sync entity carries
- * this row. Images inside the document are referenced by `/api/images/<id>`
- * URLs in premium workspaces and embedded as data URLs in the free local
- * workspace (identical to whiteboard scenes).
- */
+/** Kept out of `boards` so board-list reads stay small. */
 export const notes = sqliteTable("notes", {
   boardId: text("board_id")
     .primaryKey()
     .references(() => boards.id, { onDelete: "cascade" }),
   document: text("document").notNull().default("[]"),
   /**
-   * The note's authoring format. 'rich' is the BlockNote editor (the default,
-   * so every existing note keeps its behaviour); 'markdown' edits the raw
-   * markdown source stored in `markdown` instead. The `document` column
-   * always holds the last rich-text document and is never rewritten while
-   * the note is in markdown mode.
+   * In 'markdown' mode the source lives in `markdown`; `document` keeps the
+   * last rich-text document and is never rewritten while in markdown mode.
    */
   format: text("format").notNull().default("rich"),
-  /** Raw markdown source for notes in markdown mode; null for rich notes. */
   markdown: text("markdown"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
@@ -429,10 +391,8 @@ export const notes = sqliteTable("notes", {
 });
 
 /**
- * Metadata for images stored in Cloudflare R2 through the Premium API. Only
- * ids and processed dimensions/sizes live here; image bytes never enter
- * SQLite. Scenes reference these rows with `masar://<id>` markers. This table
- * is local bookkeeping for cleanup, so it has no sync triggers of its own.
+ * Metadata for R2 images; bytes never enter SQLite. Local cleanup
+ * bookkeeping only, so it has no sync triggers.
  */
 export const images = sqliteTable(
   "images",
@@ -455,17 +415,11 @@ export const images = sqliteTable(
 );
 
 /**
- * Local copy of whiteboard image bytes, keyed by the Excalidraw file id.
- *
- * Bytes are retained here the moment an image enters a canvas so the image
- * survives navigation (and restarts) before its R2 upload has completed, and
- * so it can still be displayed when the remote copy is temporarily
- * unreachable. `remote_image_id` is filled in after a successful upload and
- * doubles as an upload ledger: saves remap an already-uploaded file to its
- * reference instead of uploading the bytes again. Rows are removed only once
- * the renderer has confirmed the remote image is available and displayed, or
- * when the file leaves the scene. This table is local-only and has no sync
- * triggers of its own.
+ * Local image bytes, kept from the moment an image enters a canvas so it
+ * survives navigation and restarts before its R2 upload completes.
+ * `remote_image_id` doubles as an upload ledger so saves never re-upload.
+ * Rows are removed only once the remote copy has been displayed or the file
+ * leaves the scene. Local-only, no sync triggers.
  */
 export const imageCache = sqliteTable(
   "image_cache",
@@ -582,11 +536,7 @@ export const syncConflicts = sqliteTable(
   ],
 );
 
-/**
- * Local-only workspace bookkeeping as key/value pairs. This table is never
- * read or written by sync (it has no sync triggers), and it holds small
- * per-installation facts such as whether the sample project has been seeded.
- */
+/** Per-installation facts (e.g. sample seeded). Never synced. */
 export const workspaceMeta = sqliteTable("workspace_meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
@@ -594,9 +544,8 @@ export const workspaceMeta = sqliteTable("workspace_meta", {
 });
 
 /**
- * Billing tables from the retired hosted application. They are retained in the
- * schema so existing SQLite files are untouched, but desktop code no longer
- * reads or writes them. Premium subscription state now lives only in the API.
+ * Billing tables from the retired hosted app, kept so existing SQLite files
+ * are untouched. Nothing reads or writes them.
  */
 export const billingCustomers = sqliteTable(
 
@@ -685,27 +634,7 @@ export const stripeWebhookEvents = sqliteTable("stripe_webhook_events", {
   createdAt: createdAt(),
 });
 
-export type UserRow = typeof users.$inferSelect;
-export type SessionRow = typeof sessions.$inferSelect;
-export type AccountRow = typeof accounts.$inferSelect;
 export type ProjectRow = typeof projects.$inferSelect;
 export type FolderRow = typeof folders.$inferSelect;
 export type BoardRow = typeof boards.$inferSelect;
-export type ColumnRow = typeof columns.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
-export type LabelRow = typeof labels.$inferSelect;
-export type SubtaskRow = typeof subtasks.$inferSelect;
-export type CommentRow = typeof comments.$inferSelect;
-export type WhiteboardRow = typeof whiteboards.$inferSelect;
-export type NoteRow = typeof notes.$inferSelect;
-export type ImageRow = typeof images.$inferSelect;
-export type ImageCacheRow = typeof imageCache.$inferSelect;
-export type BillingCustomerRow = typeof billingCustomers.$inferSelect;
-export type SubscriptionRow = typeof subscriptions.$inferSelect;
-export type PendingSignupRow = typeof pendingSignups.$inferSelect;
-export type StripeWebhookEventRow = typeof stripeWebhookEvents.$inferSelect;
-export type SyncStateRow = typeof syncState.$inferSelect;
-export type SyncChangeRow = typeof syncChanges.$inferSelect;
-export type SyncEntityRevisionRow = typeof syncEntityRevisions.$inferSelect;
-export type SyncConflictRow = typeof syncConflicts.$inferSelect;
-export type WorkspaceMetaRow = typeof workspaceMeta.$inferSelect;

@@ -32,9 +32,8 @@ describe("desktop account storage cleanup", () => {
       writeFileSync(file, "data");
     }
 
-    const removed = removeSyncMirrorFiles(dir, "user-a");
+    removeSyncMirrorFiles(dir, "user-a");
 
-    expect(removed).toHaveLength(4);
     expect(existsSync(target)).toBe(false);
     expect(existsSync(`${target}-wal`)).toBe(false);
     expect(existsSync(`${target}-shm`)).toBe(false);

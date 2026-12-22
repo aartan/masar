@@ -80,21 +80,6 @@ export function parseImageDataUrl(value: unknown): ParsedImageDataUrl {
   }
 }
 
-/**
- * Decode a supported-image data URL without validating its bytes. Production
- * persistence paths use `decodeVerifiedImageDataUrl`; this compatibility
- * helper remains for callers that only need the declared envelope.
- */
-export function decodeDataUrl(value: unknown): DecodedImage | null {
-  const parsed = parseImageDataUrl(value);
-  if (!parsed.ok) return null;
-  return { bytes: parsed.bytes, contentType: parsed.declaredContentType };
-}
-
-/**
- * Decode and verify an image data URL. The returned content type comes from
- * the file bytes, never from the declared MIME type.
- */
 export function decodeVerifiedImageDataUrl(value: unknown): DecodedImage {
   const parsed = parseImageDataUrl(value);
   if (!parsed.ok) {
@@ -108,7 +93,6 @@ export function decodeVerifiedImageDataUrl(value: unknown): DecodedImage {
   return { bytes: parsed.bytes, contentType: check.contentType };
 }
 
-/** Validate uploaded bytes and return the sniffed content type. */
 export function verifyImageBytes(
   bytes: Uint8Array,
   declaredContentType: string | null | undefined,
@@ -124,7 +108,6 @@ function labelled(message: string, label: string): string {
   return `${label}: ${message}`;
 }
 
-/** Reject unsupported embedded files before a whiteboard scene is saved. */
 export function validateSceneEmbeddedImages(scene: string): void {
   const document = parseSceneDocument(scene);
   if (!document) return;
@@ -165,7 +148,6 @@ function walkNoteBlock(
   }
 }
 
-/** Reject unsupported embedded files before a note document is saved. */
 export function validateNoteEmbeddedImages(document: string): void {
   const blocks = parseNoteDocument(document);
   if (!blocks) return;

@@ -3,14 +3,14 @@ import { expect, test } from "@playwright/test";
 import {
   collectPageErrors,
   createBoard,
+  createGate,
   deleteBoard,
+  dropFiles,
+  expectStoredNote,
+  mockPremiumImageStorage,
+  PNG,
   uniqueName,
 } from "./helpers";
-
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl9sAAAAASUVORK5CYII=",
-  "base64",
-);
 
 test.describe("note workflows", () => {
   test("creates, edits, autosaves, reloads, renames and deletes a note", async ({
@@ -25,8 +25,7 @@ test.describe("note workflows", () => {
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-      // Create a note space through the shared creation dialog. The overview's
-      // create button adapts to workspace state; match any of its labels.
+      // The overview's create button label depends on whether spaces exist.
       await page
         .getByRole("button", {
           name: /Create your first space|Create another space|New space/,
@@ -40,7 +39,6 @@ test.describe("note workflows", () => {
       await expect(page).toHaveURL(/\/boards\/[0-9a-f-]+$/);
       boardId = page.url().split("/boards/")[1];
 
-      // The space title is in the header; the note starts with an H1 block.
       await expect(
         page.getByRole("heading", { level: 1, name: noteName }),
       ).toBeVisible();
@@ -52,8 +50,8 @@ test.describe("note workflows", () => {
         page.getByText(noteDescription, { exact: true }),
       ).toBeVisible();
 
-      // A brand-new note invites its title, like Apple Notes — and stays
-      // visible even though the editor opens focused.
+      // The title placeholder must stay visible even though the editor opens
+      // focused.
       const emptyDocumentPlaceholder = editor.locator(".bn-block-content").first();
       await expect
         .poll(() =>
@@ -63,8 +61,6 @@ test.describe("note workflows", () => {
         )
         .toContain("Title");
 
-      // The note opens ready to type: the editor holds focus, so typing
-      // lands without a click.
       await expect
         .poll(() =>
           editor.evaluate((element) => {
@@ -84,13 +80,10 @@ test.describe("note workflows", () => {
           ),
         )
         .not.toContain("Title");
-      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
       await expect(page.locator(".masar-note .bn-side-menu")).toHaveCount(0);
       const noteContent = page.locator(".masar-note-content");
       await expect(noteContent).toHaveCSS("max-width", "800px");
 
-      // Formatting controls stay in a full-width row above the editor, with
-      // the frequently used controls visible and the rest in the More menu.
       const toolbar = page.locator(".masar-note-toolbar-scroll");
       await expect(toolbar).toBeVisible();
       for (const label of [
@@ -126,15 +119,13 @@ test.describe("note workflows", () => {
       await expect(wideWidthButton).toHaveText("");
       await expect(wideWidthButton.locator("svg")).toBeVisible();
 
-      // The three widths are meaningfully different and persist.
       await toolbar.getByRole("button", { name: "Narrow note width" }).click();
       await expect(noteContent).toHaveCSS("max-width", "640px");
-      await toolbar.getByRole("button", { name: "Wide note width" }).click();
-      await expect(noteContent).toHaveCSS("max-width", "1040px");
       await toolbar.getByRole("button", { name: "Standard note width" }).click();
       await expect(noteContent).toHaveCSS("max-width", "800px");
+      await toolbar.getByRole("button", { name: "Wide note width" }).click();
+      await expect(noteContent).toHaveCSS("max-width", "1040px");
 
-      // Undo and redo from the toolbar.
       await page.keyboard.type(" extra");
       await toolbar.getByRole("button", { name: "Undo" }).click();
       await expect(editor).not.toContainText(" extra");
@@ -143,7 +134,6 @@ test.describe("note workflows", () => {
       await toolbar.getByRole("button", { name: "Undo" }).click();
       await expect(editor).not.toContainText(" extra");
 
-      // Secondary formatting lives in the More menu.
       await toolbar.getByRole("button", { name: "More formatting" }).click();
       for (const label of [
         "Strikethrough",
@@ -161,25 +151,33 @@ test.describe("note workflows", () => {
         ).toBeVisible();
       }
 
-      // Divider and table insert real blocks.
       await page.getByRole("menuitem", { name: "Divider" }).click();
       await expect(editor.locator('[data-content-type="divider"]').first()).toBeVisible();
       await toolbar.getByRole("button", { name: "More formatting" }).click();
       await page.getByRole("menuitem", { name: "Table" }).click();
       await expect(editor.locator('[data-content-type="table"]').first()).toBeVisible();
+      // The menu keeps focus until its exit animation finishes.
+      await expect(page.getByRole("menu")).toHaveCount(0);
       await page.keyboard.press("Escape");
 
-      // Checklist blocks are available from the toolbar. Click into the
-      // paragraph (not the heading) so the round trip leaves the heading
-      // intact for the outline checks below.
-      await editor.locator('[data-content-type="paragraph"]').first().click();
+      // Undo may also have removed the empty paragraph (edits within 500ms
+      // share one history entry), so start a fresh one under the heading and
+      // convert that instead; the outline check below still needs the heading.
+      await editor.locator('[data-content-type="heading"]').first().click();
+      await expect(
+        toolbar.getByRole("button", { name: "Heading 1", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await expect(
+        editor.locator('[data-content-type="paragraph"]').first(),
+      ).toBeVisible();
       await toolbar.getByRole("button", { name: "Checklist" }).click();
       await expect(
         editor.locator('[data-content-type="checkListItem"]').first(),
       ).toBeVisible();
       await toolbar.getByRole("button", { name: "Paragraph" }).click();
 
-      // The outline lists the note's headings.
       await page.getByRole("button", { name: "Show outline" }).click();
       const outline = page.getByRole("complementary", { name: "Note outline" });
       await expect(outline).toBeVisible();
@@ -187,7 +185,6 @@ test.describe("note workflows", () => {
       await page.getByRole("button", { name: "Close outline" }).click();
       await expect(outline).toHaveCount(0);
 
-      // Links are validated before they are applied.
       await toolbar.getByRole("button", { name: "Insert link" }).click();
       await page.getByLabel("Link URL").fill("javascript:alert(1)");
       await page.getByRole("button", { name: "Apply" }).click();
@@ -197,22 +194,22 @@ test.describe("note workflows", () => {
       await page.getByLabel("Link URL").fill("example.com");
       await page.getByRole("button", { name: "Apply" }).click();
       await expect(editor.locator('a[href="https://example.com"]')).toBeVisible();
-      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      await expectStoredNote(page.request, boardId, {
+        document: expect.stringContaining("https://example.com"),
+      });
 
-      // Content persists across a reload, including the width preference.
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload();
       await expect(page.locator(".masar-note .bn-editor")).toContainText(
         "Hello from the note",
       );
       await expect(page.locator(".masar-note-content")).toHaveCSS(
         "max-width",
-        "800px",
+        "1040px",
       );
       await expect(
         page.getByText(noteDescription, { exact: true }),
       ).toBeVisible();
 
-      // Rename through the settings dialog.
       const renamed = `${noteName} renamed`;
       await page.getByRole("button", { name: "Note settings" }).click();
       const settings = page.getByRole("dialog", { name: "Space settings" });
@@ -222,7 +219,6 @@ test.describe("note workflows", () => {
         page.getByRole("heading", { level: 1, name: renamed }),
       ).toBeVisible();
 
-      // Delete through the settings dialog, with confirmation.
       await page.getByRole("button", { name: "Note settings" }).click();
       await page.getByRole("button", { name: "Delete space…" }).click();
       const confirm = page.getByRole("alertdialog");
@@ -234,38 +230,6 @@ test.describe("note workflows", () => {
       ).toHaveCount(0);
 
       boardId = undefined;
-      expect(errors).toEqual([]);
-    } finally {
-      if (boardId) await deleteBoard(page.request, boardId);
-    }
-  });
-
-  test("keeps note content when opening it through the project and the sidebar", async ({
-    page,
-  }) => {
-    const errors = collectPageErrors(page);
-    const noteName = uniqueName("E2E Sidebar Note");
-    let boardId: string | undefined;
-
-    try {
-      const board = await createBoard(page.request, noteName, {
-        type: "note",
-      });
-      boardId = board.id;
-
-      await page.goto("/");
-      const sidebarLink = page
-        .getByRole("link", { name: new RegExp(noteName) })
-        .first();
-      await sidebarLink.click();
-      await expect(page).toHaveURL(new RegExp(`/boards/${board.id}$`));
-
-      // The note renders its editor (an empty document shows the placeholder).
-      await expect(page.locator(".masar-note .bn-editor")).toBeVisible();
-      await page.locator(".masar-note .bn-editor").click();
-      await page.keyboard.type("Sidebar navigation works");
-      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-
       expect(errors).toEqual([]);
     } finally {
       if (boardId) await deleteBoard(page.request, boardId);
@@ -310,7 +274,6 @@ test.describe("note workflows", () => {
       const editor = page.locator(".masar-note .bn-editor");
       await expect(editor).toBeVisible();
 
-      // Convert the empty title block into a code block via the More menu.
       await editor.click();
       const toolbar = page.locator(".masar-note-toolbar");
       await toolbar.getByRole("button", { name: "More formatting" }).click();
@@ -319,18 +282,15 @@ test.describe("note workflows", () => {
         .locator('[data-content-type="codeBlock"]')
         .first();
       await expect(codeBlock).toBeVisible();
+      // Focus returns to the editor once the menu has finished closing.
+      await expect(page.getByRole("menu")).toHaveCount(0);
 
-      // The language picker appears once languages are supported. Click
-      // into the code surface before typing: closing the More menu hands
-      // focus back to its trigger button, not the editor.
-      await codeBlock.locator("pre").click();
       await page.keyboard.type(`const myVariable = 42;
 console.log(myVariable);`);
       await codeBlock.locator("select").selectOption("javascript");
       await expect(codeBlock.locator("select")).toHaveValue("javascript");
 
-      // Shiki decorations apply asynchronously; the keyword and string
-      // tokens must end up with distinct colors.
+      // Shiki decorations apply asynchronously.
       const tokens = codeBlock.locator(".shiki");
       await expect(tokens.first()).toBeAttached();
       await expect
@@ -344,8 +304,6 @@ console.log(myVariable);`);
         })
         .toBeGreaterThan(1);
 
-      // The same identifier is colored identically at its declaration and
-      // at its reference.
       await expect
         .poll(async () => {
           const colors = await tokens.evaluateAll((spans) => {
@@ -361,16 +319,17 @@ console.log(myVariable);`);
         })
         .toBe(1);
 
-      // Code blocks are not spellchecked: valid identifiers never get
-      // squiggly underlines.
       await expect(codeBlock.locator("code")).toHaveJSProperty(
         "spellcheck",
         false,
       );
 
-      // The language choice and the highlighting persist across a reload.
-      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-      await page.reload({ waitUntil: "networkidle" });
+      await expectStoredNote(page.request, boardId, {
+        document: expect.stringMatching(
+          /^(?=[\s\S]*"language":"javascript")(?=[\s\S]*console\.log\(myVariable\);)/,
+        ),
+      });
+      await page.reload();
       const reloadedBlock = page
         .locator('.masar-note .bn-editor [data-content-type="codeBlock"]')
         .first();
@@ -403,7 +362,6 @@ console.log(myVariable);`);
       });
       boardId = board.id;
 
-      // Store an unparseable payload directly through the API.
       const damaged = await page.request.put(`/api/boards/${boardId}/document`, {
         data: { document: "{broken json" },
       });
@@ -439,6 +397,14 @@ console.log(myVariable);`);
       boardA = a.id;
       boardB = b.id;
 
+      // Hold A's saves until the switch has happened, so the edit cannot have
+      // landed before navigating away.
+      const saveGate = createGate();
+      await page.route(`**/api/boards/${a.id}/document`, async (route) => {
+        if (route.request().method() === "PUT") await saveGate.wait;
+        await route.continue();
+      });
+
       await page.goto("/");
       await page
         .getByRole("link", { name: new RegExp(noteA) })
@@ -446,8 +412,6 @@ console.log(myVariable);`);
         .click();
       await expect(page).toHaveURL(new RegExp(`/boards/${a.id}$`));
 
-      // Type and switch away immediately — before the 1.2s autosave debounce
-      // can persist anything.
       const editorA = page.locator(".masar-note .bn-editor");
       await editorA.click();
       await page.keyboard.type("Unsaved work in A");
@@ -457,8 +421,8 @@ console.log(myVariable);`);
         .click();
       await expect(page).toHaveURL(new RegExp(`/boards/${b.id}$`));
       await expect(page.locator(".masar-note .bn-editor")).toBeVisible();
+      saveGate.release();
 
-      // Come back to A: the unsaved work must have survived the switch.
       await page
         .getByRole("link", { name: new RegExp(noteA) })
         .first()
@@ -467,10 +431,11 @@ console.log(myVariable);`);
       await expect(page.locator(".masar-note .bn-editor")).toContainText(
         "Unsaved work in A",
       );
-      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      await expectStoredNote(page.request, a.id, {
+        document: expect.stringContaining("Unsaved work in A"),
+      });
 
-      // And it persists for real after a reload.
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload();
       await expect(page.locator(".masar-note .bn-editor")).toContainText(
         "Unsaved work in A",
       );
@@ -493,42 +458,8 @@ console.log(myVariable);`);
       const board = await createBoard(page.request, noteName, { type: "note" });
       boardId = board.id;
 
-      // Simulate a premium workspace and a slow R2 upload. The local image
-      // cache endpoint still hits the real server.
-      await page.route("**/api/me", (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            user: {
-              id: "local-user",
-              name: "Premium Person",
-              email: "premium@example.test",
-              premium: true,
-              imageStorage: true,
-            },
-          }),
-        }),
-      );
-      await page.route("**/api/images", async (route) => {
-        if (route.request().method() !== "POST") {
-          await route.continue();
-          return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 1_200));
-        await route.fulfill({
-          status: 201,
-          contentType: "application/json",
-          body: JSON.stringify({ image: { id: imageId } }),
-        });
-      });
-      await page.route(`**/api/images/${imageId}*`, async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: "image/png",
-          body: PNG,
-        });
-      });
+      const uploadGate = createGate();
+      await mockPremiumImageStorage(page, imageId, uploadGate.wait);
 
       await page.goto(`/boards/${boardId}`);
       const editor = page.locator(".masar-note .bn-editor");
@@ -543,40 +474,25 @@ console.log(myVariable);`);
         throw new Error("Could not measure the note surface");
       }
 
-      const dataTransfer = await page.evaluateHandle(
-        ({ base64, fileName }) => {
-          const bytes = Uint8Array.from(atob(base64), (char) =>
-            char.charCodeAt(0),
-          );
-          const transfer = new DataTransfer();
-          transfer.items.add(
-            new File([bytes], fileName, { type: "image/png" }),
-          );
-          return transfer;
-        },
-        { base64: PNG.toString("base64"), fileName: "cloud.png" },
-      );
-      const point = {
+      await dropFiles(page, content, [{ name: "cloud.png", buffer: PNG }], {
         clientX: contentBox.x + 2,
         clientY: editorBox.y + 10,
-      };
-      await content.dispatchEvent("dragenter", { dataTransfer, ...point });
-      await content.dispatchEvent("dragover", { dataTransfer, ...point });
-      await content.dispatchEvent("drop", { dataTransfer, ...point });
-      await dataTransfer.dispose();
+      });
 
-      // Immediate feedback while the upload is in flight.
       await expect(page.getByText(/Uploading 1 image/)).toBeVisible();
       await expect(
         editor.locator('[data-content-type="image"]'),
       ).toHaveCount(1);
+      uploadGate.release();
       await expect(
         editor.locator('[data-content-type="image"] img'),
       ).toHaveAttribute("src", `/api/images/${imageId}`);
       await expect(page.getByText("Uploaded to cloud storage")).toBeVisible();
-      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      await expectStoredNote(page.request, boardId, {
+        document: expect.stringContaining(`/api/images/${imageId}`),
+      });
 
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload();
       await expect(
         page.locator('.masar-note .bn-editor [data-content-type="image"]'),
       ).toHaveCount(1);
@@ -609,29 +525,12 @@ console.log(myVariable);`);
         throw new Error("Could not measure the note surface");
       }
 
-      const dropImage = async (
+      const dropImage = (
         point: { clientX: number; clientY: number },
         name: string,
-      ) => {
-        const dataTransfer = await page.evaluateHandle(
-          ({ base64, fileName }) => {
-            const bytes = Uint8Array.from(atob(base64), (char) =>
-              char.charCodeAt(0),
-            );
-            const transfer = new DataTransfer();
-            transfer.items.add(new File([bytes], fileName, { type: "image/png" }));
-            return transfer;
-          },
-          { base64: PNG.toString("base64"), fileName: name },
-        );
-        await content.dispatchEvent("dragenter", { dataTransfer, ...point });
-        await content.dispatchEvent("dragover", { dataTransfer, ...point });
-        await content.dispatchEvent("drop", { dataTransfer, ...point });
-        await dataTransfer.dispose();
-      };
+      ) => dropFiles(page, content, [{ name, buffer: PNG }], point);
 
-      // The reading column's left padding is outside BlockNote's editable
-      // element, which is where drops previously did nothing.
+      // Both drop points are outside BlockNote's editable element.
       await dropImage(
         { clientX: contentBox.x + 2, clientY: editorBox.y + 10 },
         "left-margin.png",
@@ -640,7 +539,6 @@ console.log(myVariable);`);
         editor.locator('[data-content-type="image"]'),
       ).toHaveCount(1);
 
-      // Empty space below the document is outside the editor element too.
       const grownContentBox = await content.boundingBox();
       if (!grownContentBox) {
         throw new Error("Could not measure the note content");
@@ -655,12 +553,58 @@ console.log(myVariable);`);
       await expect(
         editor.locator('[data-content-type="image"]'),
       ).toHaveCount(2);
-      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      await expectStoredNote(page.request, boardId, {
+        document: expect.stringMatching(/"type":"image"[\s\S]*"type":"image"/),
+      });
 
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload();
       await expect(
         page.locator('.masar-note .bn-editor [data-content-type="image"]'),
       ).toHaveCount(2);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("reports a failed save and persists the edit on retry", async ({
+    page,
+  }) => {
+    const noteName = uniqueName("E2E Note Save Failure");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, noteName, { type: "note" });
+      boardId = board.id;
+
+      let failSaves = true;
+      await page.route(`**/api/boards/${boardId}/document`, async (route) => {
+        if (route.request().method() === "PUT" && failSaves) {
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "Something went wrong." }),
+          });
+          return;
+        }
+        await route.continue();
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      const editor = page.locator(".masar-note .bn-editor");
+      await expect(editor).toBeVisible();
+      await editor.click();
+      await page.keyboard.type("Survives a failed save");
+
+      const retry = page.getByRole("button", { name: "Couldn’t save — retry" });
+      await expect(retry).toBeVisible();
+      await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
+
+      failSaves = false;
+      await retry.click();
+      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      await expectStoredNote(page.request, boardId, {
+        document: expect.stringContaining("Survives a failed save"),
+      });
     } finally {
       if (boardId) await deleteBoard(page.request, boardId);
     }

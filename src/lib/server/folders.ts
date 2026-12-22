@@ -26,11 +26,6 @@ export async function listFolders(
   return fetchFolderSummaries(database, ownerId);
 }
 
-/**
- * Resolve a folder and its project, enforcing ownership and archive state.
- * Folder mutations always go through the owning project so archived projects
- * stay read-only.
- */
 async function folderWithWritableProject(
   database: AppDatabase,
   folderId: string,
@@ -42,7 +37,6 @@ async function folderWithWritableProject(
   return { folder, project };
 }
 
-/** Verify a folder belongs to a specific project before assigning a space. */
 export async function requireFolderInProject(
   database: AppDatabase,
   folderId: string,
@@ -56,10 +50,6 @@ export async function requireFolderInProject(
   return folder;
 }
 
-/**
- * Reject moving a folder into itself or any of its descendants. The ancestor
- * walk is iterative so there is no recursion/depth limit.
- */
 async function assertValidFolderParent(
   database: AppDatabase,
   folderId: string,
@@ -157,11 +147,6 @@ export async function updateFolder(
   return summary;
 }
 
-/**
- * Move a folder to a new parent (null = project root) and insert it at `index`
- * among its new siblings. The folder's descendants are untouched, so the whole
- * subtree moves with it.
- */
 export async function moveFolder(
   folderId: string,
   input: MoveFolderInput,
@@ -247,7 +232,6 @@ export async function moveFolder(
   return fetchFolderSummaries(database, ownerId);
 }
 
-/** Position of the next direct child folder in the target container. */
 async function nextPositionInTransaction(
   tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0],
   projectId: string,
@@ -282,7 +266,6 @@ async function nextBoardPositionInTransaction(
   return Number(row?.value ?? -1) + 1;
 }
 
-/** Compact sibling folder positions after a promotion or removal. */
 async function reindexContainerFolders(
   tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0],
   projectId: string,
@@ -309,7 +292,6 @@ async function reindexContainerFolders(
   }
 }
 
-/** Compact sibling space positions after a promotion or removal. */
 async function reindexContainerBoards(
   tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0],
   projectId: string,
@@ -337,10 +319,8 @@ async function reindexContainerBoards(
 }
 
 /**
- * Delete a folder while preserving its contents. Direct child folders and
- * spaces are promoted to the deleted folder's parent (project root for a
- * top-level folder). Explicit row updates ensure every promoted child queues a
- * sync change; relying on the FK cascade would not.
+ * Children are promoted to the deleted folder's parent. Explicit row updates
+ * (rather than the FK cascade) make every promoted child queue a sync change.
  */
 export async function deleteFolder(
   folderId: string,
@@ -411,8 +391,6 @@ export async function deleteFolder(
       boardPosition += 1;
     }
 
-    // Promotions land at the end of the destination; compact both sibling
-    // lists so positions stay contiguous for drag-and-drop ordering.
     await reindexContainerFolders(tx, folder.projectId, parentId, ownerId, now);
     await reindexContainerBoards(tx, folder.projectId, parentId, ownerId, now);
   });

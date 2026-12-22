@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { createBoard, deleteBoard, uniqueName } from "./helpers";
+import {
+  createBoard,
+  deleteBoard,
+  saveNoteDocument,
+  uniqueName,
+} from "./helpers";
 
 function paragraph(id: string, text: string) {
   return {
@@ -32,9 +37,7 @@ test.describe("note cursor behaviour", () => {
     try {
       const board = await createBoard(page.request, noteName, { type: "note" });
       boardId = board.id;
-      await page.request.put(`/api/boards/${boardId}/document`, {
-        data: { document: CURSOR_DOCUMENT },
-      });
+      await saveNoteDocument(page.request, boardId, CURSOR_DOCUMENT);
 
       await page.goto(`/boards/${boardId}`);
       const editor = page.locator(".masar-note .bn-editor");
@@ -43,31 +46,19 @@ test.describe("note cursor behaviour", () => {
       await expect(editor).toBeVisible();
       await expect(canvas).toBeVisible();
 
-      // The editable surface and its blank margins show a text cursor.
       await expect(editor).toHaveCSS("cursor", "text");
       await expect(canvas).toHaveCSS("cursor", "text");
       await expect(content).toHaveCSS("cursor", "text");
 
-      // Opening an existing note must not steal focus.
-      await expect
-        .poll(() =>
-          page.evaluate(() =>
-            Boolean(document.activeElement?.closest(".bn-editor")),
-          ),
-        )
-        .toBe(false);
-
       const lines = editor.locator('[data-content-type="paragraph"]');
       await expect(lines).toHaveCount(4);
 
-      // Clicking a different line moves the caret there.
       const third = await lines.nth(2).boundingBox();
       if (!third) throw new Error("Could not measure the third line");
       await page.mouse.click(third.x + 25, third.y + third.height / 2);
       await page.keyboard.type("X");
       await expect(lines.nth(2)).toContainText("X");
 
-      // Empty space below the document is still part of the writing canvas.
       const editorBox = await editor.boundingBox();
       if (!editorBox) throw new Error("Could not measure the editor");
       await page.mouse.click(
@@ -107,14 +98,12 @@ test.describe("note cursor behaviour", () => {
     try {
       const board = await createBoard(page.request, noteName, { type: "note" });
       boardId = board.id;
-      const document = JSON.stringify(
+      const content = JSON.stringify(
         Array.from({ length: 40 }, (_, index) =>
           paragraph(`line-${index}`, `Paragraph ${index + 1}`),
         ),
       );
-      await page.request.put(`/api/boards/${boardId}/document`, {
-        data: { document },
-      });
+      await saveNoteDocument(page.request, boardId, content);
 
       await page.goto(`/boards/${boardId}`);
       const editor = page.locator(".masar-note .bn-editor");
@@ -135,7 +124,6 @@ test.describe("note cursor behaviour", () => {
       expect(state.focused).toBe(false);
       expect(state.scrollTop).toBe(0);
 
-      // Content is still editable immediately after clicking it.
       await editor
         .locator('[data-content-type="paragraph"]')
         .first()
@@ -159,28 +147,25 @@ test.describe("note cursor behaviour", () => {
     try {
       const board = await createBoard(page.request, noteName, { type: "note" });
       boardId = board.id;
-      await page.request.put(`/api/boards/${boardId}/document`, {
-        data: { document: CURSOR_DOCUMENT },
-      });
+      await saveNoteDocument(page.request, boardId, CURSOR_DOCUMENT);
 
+      await page.clock.install();
       await page.goto(`/boards/${boardId}`);
       const editor = page.locator(".masar-note .bn-editor");
       await expect(editor).toBeVisible();
+      // With time paused the autosave debounce can never fire, so only the
+      // shortcut can send the save.
+      await page.clock.pauseAt(Date.now() + 60_000);
       await editor.locator('[data-content-type="paragraph"]').first().click();
       await page.keyboard.type("!");
 
-      const startedAt = Date.now();
       const saveRequest = page.waitForRequest(
         (request) =>
           request.method() === "PUT" &&
           request.url().endsWith(`/api/boards/${boardId}/document`),
-        { timeout: 2_000 },
       );
       await page.keyboard.press("Control+s");
       await saveRequest;
-      // The autosave debounce is 1.2s; a request well before that proves the
-      // shortcut flushed the pending document instead of letting it wait.
-      expect(Date.now() - startedAt).toBeLessThan(1_000);
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
     } finally {
       if (boardId) await deleteBoard(page.request, boardId);

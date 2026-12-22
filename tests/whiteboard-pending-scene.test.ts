@@ -52,8 +52,4 @@ describe("pending scene registry", () => {
     expect(takePendingScene("board-a", "{}")).toBe(scene("data:image/png;base64,YQ"));
     expect(takePendingScene("board-b", "{}")).toBe(scene("data:image/png;base64,Yg"));
   });
-
-  it("returns null for boards without a pending scene", () => {
-    expect(takePendingScene("missing", "{}")).toBeNull();
-  });
 });

@@ -5,10 +5,11 @@ import { eq } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import {
-  deleteBoardCache,
   getCachedImage,
   getCachedRemoteId,
+  pruneCache,
   putCachedImage,
+  setCachedRemoteId,
 } from "@/lib/server/image-cache";
 import { createBoard, deleteBoard } from "@/lib/server/boards";
 import {
@@ -22,7 +23,6 @@ import { PNG_BYTES, PNG_DATA_URL } from "./helpers/image-fixtures";
 let test: TestDatabase;
 let owner: { id: string; name: string; email: string };
 
-/** A scene whose single image file is embedded. */
 function sceneWithFiles(files: Record<string, string>): string {
   return JSON.stringify({
     elements: Object.keys(files).map((fileId) => ({
@@ -97,19 +97,16 @@ class DeferredImageStorage {
     this.removed.push(imageId);
   }
 
-  /** Resolve every pending (and future) upload. */
   resolveAll(): void {
     this.autoResolve = true;
     for (const complete of this.pending.splice(0)) complete();
   }
 
-  /** Reject the next (pending or future) upload. */
   failNext(error: unknown): void {
     this.failure = error;
     for (const complete of this.pending.splice(0)) complete();
   }
 
-  /** How many uploads are currently awaiting resolution. */
   get pendingCount(): number {
     return this.pending.length;
   }
@@ -303,7 +300,6 @@ describe("whiteboard image cache", () => {
 
     await deleteBoard(board.id, owner.id, test.db, new DeferredImageStorage());
 
-    expect(await getCachedImage(board.id, "file-a", test.db)).toBeNull();
     expect(
       await test.db.select().from(imageCache).where(eq(imageCache.boardId, board.id)),
     ).toEqual([]);
@@ -326,25 +322,43 @@ describe("whiteboard image cache", () => {
       test.db,
       images,
     );
-    // The oversized embedded scene must not be committed before the upload.
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await waitFor(async () => images.pendingCount === 1);
     const during = await getWhiteboardScene(board.id, owner.id, test.db);
-    expect(during.scene).not.toBe(scene);
+    expect(during.scene).toBe("{}");
 
     images.resolveAll();
     const saved = await savePromise;
     expect(sceneDataUrls(saved.scene)).toEqual({ "file-a": "masar://image-1" });
   });
 
-  it("clears cached rows on board deletion even without explicit cleanup", async () => {
+  it("prunes rows already safe in R2 first, then the oldest rows", async () => {
     const board = await makeWhiteboard();
-    await putCachedImage(
-      board.id,
-      "file-a",
-      { bytes: Buffer.from("bytes-a"), contentType: "image/png" },
-      test.db,
-    );
-    await deleteBoardCache(board.id, test.db);
-    expect(await getCachedImage(board.id, "file-a", test.db)).toBeNull();
+    const rows = [
+      ["old-local", null],
+      ["old-remote", "image-1"],
+      ["new-local", null],
+      ["new-remote", "image-2"],
+    ] as const;
+    for (const [index, [fileId, remoteId]] of rows.entries()) {
+      await putCachedImage(
+        board.id,
+        fileId,
+        { bytes: Buffer.alloc(10), contentType: "image/png" },
+        test.db,
+      );
+      if (remoteId) await setCachedRemoteId(board.id, fileId, remoteId, test.db);
+      await test.db
+        .update(imageCache)
+        .set({ createdAt: new Date(1_000 + index) })
+        .where(eq(imageCache.fileId, fileId));
+    }
+
+    await pruneCache(test.db, 15);
+
+    const remaining = await test.db
+      .select({ fileId: imageCache.fileId })
+      .from(imageCache)
+      .where(eq(imageCache.boardId, board.id));
+    expect(remaining.map((row) => row.fileId)).toEqual(["new-local"]);
   });
 });

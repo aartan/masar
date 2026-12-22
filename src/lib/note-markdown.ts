@@ -1,29 +1,12 @@
 /**
- * Markdown conversion for note content.
- *
- * Markdown mode is a non-destructive enhancement, not a content conversion:
- * the rich BlockNote document always stays stored and untouched, and this
- * module provides the pure serialization between the block JSON and the raw
- * markdown source the markdown surface edits. The source itself is the
- * source of truth while a note is in markdown mode — the functions here never
- * reformat it, they only convert at the explicit format switches.
- *
- * The serializer and parser are deliberately dependency-free and pure so the
- * whole round trip is unit-testable in Node without a DOM.
- *
- * Serialized markdown covers: ATX headings, paragraphs, bold/italic/strike,
- * inline code, links, bullet/numbered/task lists (nested), blockquotes,
- * fenced code blocks with a language, GFM tables (with cell alignment),
- * images and dividers. Everything else (text/highlight colors, underline,
- * alignment, column layouts, media blocks, collapsible sections) is reported
- * by {@link noteMarkdownLossLabels} so the UI can warn before a lossy switch.
+ * Markdown mode never converts content destructively: the rich document stays
+ * stored untouched, and while a note is in markdown mode its source is the
+ * truth and is never reformatted. Conversion happens only at explicit format
+ * switches; whatever markdown cannot represent is reported by
+ * {@link noteMarkdownLossLabels} so the UI can warn first.
  */
 
 import type { NoteBlockRecord } from "@/lib/note-document";
-
-// ---------------------------------------------------------------------------
-// Shared helpers
-// ---------------------------------------------------------------------------
 
 const BLOCK_TYPES = new Set([
   "paragraph",
@@ -44,14 +27,12 @@ const BLOCK_TYPES = new Set([
   "columnList",
 ]);
 
-/** Block props as a record, or null when absent. */
 function blockProps(block: NoteBlockRecord): Record<string, unknown> | null {
   return block.props && typeof block.props === "object" && !Array.isArray(block.props)
     ? (block.props as Record<string, unknown>)
     : null;
 }
 
-/** Child blocks stored in `children`, when present. */
 function childBlocks(block: NoteBlockRecord): NoteBlockRecord[] {
   return Array.isArray(block.children)
     ? block.children.filter(
@@ -61,7 +42,6 @@ function childBlocks(block: NoteBlockRecord): NoteBlockRecord[] {
     : [];
 }
 
-/** Plain text of inline content, joined recursively. */
 function inlinePlainText(content: unknown): string {
   if (Array.isArray(content)) {
     return content.map((child) => inlinePlainText(child)).join("");
@@ -71,7 +51,6 @@ function inlinePlainText(content: unknown): string {
   return typeof record.text === "string" ? record.text : "";
 }
 
-/** The whole text of a block: inline content plus nested children. */
 function blockPlainText(block: NoteBlockRecord): string {
   let text = inlinePlainText(block.content);
   for (const child of childBlocks(block)) {
@@ -88,14 +67,9 @@ function repeat(char: string, count: number): string {
   return new Array(count + 1).join(char);
 }
 
-/** Trim trailing spaces/tabs from a line (soft break normalization). */
 function trimRight(line: string): string {
   return line.replace(/[ \t]+$/, "");
 }
-
-// ---------------------------------------------------------------------------
-// Serialization: blocks -> markdown
-// ---------------------------------------------------------------------------
 
 /**
  * Escape literal text so the parser reads it back verbatim. Backslashes,
@@ -129,14 +103,12 @@ function wrapStyled(text: string, open: string, close: string): string {
   return `${lead}${open}${core}${close}${trail}`;
 }
 
-/** Escape a link destination for embedding in `(...)`. */
 function escapeLinkDestination(href: string): string {
   let escaped = href.replace(/\\/g, "\\\\").replace(/([()])/g, "\\$1");
   if (/[\s]/.test(escaped)) escaped = `<${escaped}>`;
   return escaped;
 }
 
-/** Serialize inline content (text and links) to markdown. */
 function inlineToMarkdown(content: unknown): string {
   if (!Array.isArray(content)) return "";
   let out = "";
@@ -196,7 +168,6 @@ function indentOf(depth: number): string {
   return repeat(" ", depth * 2);
 }
 
-/** The `props.level` of a heading, clamped to 1-6. */
 function headingLevel(block: NoteBlockRecord): number {
   const level = blockProps(block)?.level;
   const value = typeof level === "number" ? level : 1;
@@ -458,11 +429,6 @@ function serializeBlocks(blocks: NoteBlockRecord[], depth: number): string[] {
   return lines;
 }
 
-/**
- * Serialize blocks to a markdown source. Every paragraph-like line escapes
- * leading characters that the parser would read as block syntax, so the
- * round trip is faithful for everything markdown can represent.
- */
 export function noteBlocksToMarkdown(blocks: NoteBlockRecord[]): string {
   const lines = serializeBlocks(blocks, 0);
   const text = lines
@@ -471,10 +437,6 @@ export function noteBlocksToMarkdown(blocks: NoteBlockRecord[]): string {
     .replace(/^\n+/, "");
   return text === "" ? "" : `${text}\n`;
 }
-
-// ---------------------------------------------------------------------------
-// Loss detection
-// ---------------------------------------------------------------------------
 
 const INLINE_TEXT_LOSSES: Array<[string, (styles: Record<string, unknown>) => boolean]> = [
   ["Underline", (styles) => styles.underline === true],
@@ -596,10 +558,7 @@ function walkBlockLosses(
   for (const child of childBlocks(block)) walkBlockLosses(child, add);
 }
 
-/**
- * Human-readable labels for content the markdown round trip cannot keep,
- * in a stable order. Empty when switching is lossless.
- */
+/** Empty when switching is lossless. */
 export function noteMarkdownLossLabels(blocks: NoteBlockRecord[]): string[] {
   const labels = new Set<string>();
   for (const block of blocks) {
@@ -617,10 +576,6 @@ export function noteMarkdownLossLabels(blocks: NoteBlockRecord[]): string[] {
     "Unsupported blocks",
   ].filter((label) => labels.has(label));
 }
-
-// ---------------------------------------------------------------------------
-// Parsing: markdown -> blocks
-// ---------------------------------------------------------------------------
 
 type InlineStyles = Record<string, boolean | string>;
 
@@ -656,11 +611,12 @@ function leadingIndent(line: string): number {
 }
 
 /**
- * Image sources the app can render safely. External `javascript:` and other
- * scheme URLs are refused so an imported document can never smuggle one.
+ * Refuses `javascript:` and other schemes so an imported document can never
+ * smuggle one in, and SVG data URLs, which the image upload policy rejects.
  */
 export function safeNoteImageSource(url: string): string | null {
   if (/^https?:\/\//i.test(url)) return url;
+  if (/^data:image\/svg\+xml[;,]/i.test(url)) return null;
   if (/^data:image\//i.test(url)) return url;
   if (/^\/api\/images\/[^/\s]+/.test(url)) return url;
   return null;
@@ -673,7 +629,6 @@ function defaultCreateId(): string {
 }
 
 interface MarkdownParseOptions {
-  /** Block id factory, injectable for deterministic tests. */
   createId?: () => string;
 }
 
@@ -728,8 +683,6 @@ function listItemType(
   return { type: "bulletListItem", props: {}, text: content };
 }
 
-// -- Inline parsing --------------------------------------------------------
-
 function countRun(source: string, index: number, char: string): number {
   let end = index;
   while (end < source.length && source[end] === char) end++;
@@ -764,10 +717,6 @@ function unescapeLinkDestination(raw: string): string {
   return destination.replace(/\\([\\()])/g, "$1");
 }
 
-/**
- * Scan for the closing run of `char` that can end emphasis opened at `open`,
- * returning the index of the closing run start or -1.
- */
 function findEmphasisClose(
   source: string,
   open: number,
@@ -792,10 +741,7 @@ function findEmphasisClose(
   return -1;
 }
 
-/**
- * Parse inline markdown into BlockNote inline content (text and link nodes).
- * Never throws on well-formed strings; unmatched delimiters stay literal.
- */
+/** Unmatched delimiters stay literal. */
 function parseInline(source: string): InlineNode[] {
   const nodes: InlineNode[] = [];
 
@@ -974,8 +920,6 @@ function parseInline(source: string): InlineNode[] {
   return nodes;
 }
 
-// -- Block parsing ---------------------------------------------------------
-
 interface ParseCursor {
   lines: string[];
   index: number;
@@ -1073,7 +1017,6 @@ function parseQuote(cursor: ParseCursor, createId: () => string): NoteBlockRecor
   return flattenQuote(inner, createId);
 }
 
-/** Text lines of a block, for the quote flattening below. */
 function blockTextLines(block: NoteBlockRecord): string[] {
   const type = typeof block.type === "string" ? block.type : "";
   switch (type) {
@@ -1289,8 +1232,6 @@ function parseParagraph(cursor: ParseCursor): NoteBlockRecord | null {
   return block(cursor, "paragraph", {}, inlineContent(parseInline(text)));
 }
 
-// -- Tables ----------------------------------------------------------------
-
 function splitTableRow(line: string): string[] {
   let stripped = line.trim();
   if (stripped.startsWith("|")) stripped = stripped.slice(1);
@@ -1401,8 +1342,6 @@ function parseTable(cursor: ParseCursor): NoteBlockRecord | null {
   };
 }
 
-// -- Entry points ----------------------------------------------------------
-
 function parseLines(
   lines: string[],
   createId: () => string,
@@ -1458,7 +1397,6 @@ function parseLines(
       }
     }
 
-    // Tables: a header row with pipes followed by a delimiter row.
     if (
       isTableRow(line) &&
       cursor.index + 1 < cursor.lines.length &&
@@ -1478,10 +1416,7 @@ function parseLines(
   return blocks;
 }
 
-/**
- * Parse a raw markdown source into BlockNote-shaped blocks. Unparseable input
- * degrades to literal text instead of throwing or losing content.
- */
+/** Unparseable input degrades to literal text instead of losing content. */
 export function noteMarkdownToBlocks(
   source: string,
   options: MarkdownParseOptions = {},
@@ -1492,11 +1427,7 @@ export function noteMarkdownToBlocks(
   return parseLines(normalized.split("\n"), createId);
 }
 
-/**
- * Like {@link noteMarkdownToBlocks} but returns null instead of throwing, so
- * callers can keep the original source on failure instead of saving empty
- * content.
- */
+/** Null on failure, so callers keep the original source instead of saving empty content. */
 export function parseNoteMarkdownSafe(
   source: string,
   options: MarkdownParseOptions = {},
@@ -1508,11 +1439,7 @@ export function parseNoteMarkdownSafe(
   }
 }
 
-/**
- * The markdown reference for an image inserted into the source: the file
- * name as alt text, escaped so it can never break out of the `[...]`, and
- * the URL (canonical `/api/images/<id>` or an embedded data URL).
- */
+/** The alt text is escaped so a file name can never break out of `[...]`. */
 export function noteMarkdownImageLine(name: string, url: string): string {
   const alt = name
     .replace(/\\/g, "")

@@ -1,6 +1,6 @@
 import type { PremiumCredentials, PremiumRegistration } from "./premium-types";
 
-function requireTrimmedString(
+export function requireTrimmedString(
   value: unknown,
   field: string,
   max = 200,

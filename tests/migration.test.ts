@@ -15,9 +15,10 @@ import { createClient, type Client } from "@libsql/client";
 import { count, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { AppDatabase } from "@/db";
+import { migrateDatabase } from "@/db/migrate";
 import * as schema from "@/db/schema";
 import {
   boards,
@@ -103,7 +104,7 @@ async function insertLegacyRows(client: Client): Promise<void> {
   );
 }
 
-beforeAll(async () => {
+beforeEach(async () => {
   const directory = mkdtempSync(join(tmpdir(), "masar-migration-"));
   const client = createClient({ url: `file:${join(directory, "legacy.db")}` });
   const db = drizzle(client, { schema });
@@ -124,17 +125,16 @@ beforeAll(async () => {
   };
 });
 
-afterAll(() => {
+afterEach(() => {
   fixture.close();
 });
 
 async function migrateToLatest(): Promise<void> {
-  // Publish the complete migration tree, exactly like a deployment would.
   cpSync(SOURCE_MIGRATIONS, fixture.migrationsFolder, {
     recursive: true,
     force: true,
   });
-  await migrate(fixture.db, { migrationsFolder: fixture.migrationsFolder });
+  await migrateDatabase(fixture.client, fixture.migrationsFolder);
 
   // The previous deployment is still running during the rollout. It inserts a
   // board without owner_id/project_id/type and this must keep succeeding after
@@ -154,7 +154,7 @@ async function migrateToLatest(): Promise<void> {
   });
 }
 
-describe("0001 auth and workspace ownership migration", () => {
+describe("upgrading a legacy single-user database", () => {
   it("preserves every legacy row and parks it behind the system account", async () => {
     await migrateToLatest();
 
@@ -204,8 +204,7 @@ describe("0001 auth and workspace ownership migration", () => {
       .where(eq(tasks.id, "legacy-task-1"));
     expect(legacyTask?.complexity).toBeNull();
 
-    // Re-running migrations is a no-op.
-    await migrate(fixture.db, { migrationsFolder: fixture.migrationsFolder });
+    await migrateDatabase(fixture.client, fixture.migrationsFolder);
     const [boardCount] = await fixture.db.select({ value: count() }).from(boards);
     expect(boardCount?.value).toBe(3);
   });
@@ -236,9 +235,7 @@ describe("0001 auth and workspace ownership migration", () => {
     expect(byId.get("legacy-board-2")?.projectId).toBe(
       `default-project-${LEGACY_WORKSPACE_ID}`,
     );
-    // The unowned rollout board stays unscoped, mirroring its null owner.
     expect(byId.get("rollout-board")?.projectId).toBeNull();
-    // Every existing board defaults to the kanban type.
     expect(boardRows.every((row) => row.type === "kanban")).toBe(true);
 
     const [foreignKeyProblem] = await fixture.client

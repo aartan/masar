@@ -43,7 +43,6 @@ export function CreateBoardDialog({
   onCreated?: () => void;
   /** Project the new board is created in; null falls back to the default. */
   projectId?: string | null;
-  /** Optional folder inside the project. */
   folderId?: string | null;
 }) {
   return (

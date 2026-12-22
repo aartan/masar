@@ -150,11 +150,9 @@ export async function prepareSync(
     const previousRemoteUser =
       typeof row?.remote_user_id === "string" ? row.remote_user_id : null;
 
-    // A database file is bound to exactly one premium account (the Electron
-    // main process opens a dedicated mirror file per account). Re-bootstrapping
-    // on an account switch used to re-queue every local row — including the
-    // previous account's cloud data — into the next account's workspace. That
-    // must never happen again: refuse instead.
+    // A mirror file belongs to exactly one premium account. Re-bootstrapping
+    // for another account would queue the previous account's data into the
+    // new workspace, so refuse instead.
     if (previousRemoteUser !== null && previousRemoteUser !== remoteUserId) {
       throw new Error(
         `This workspace is bound to premium account ${previousRemoteUser}. Sign out before connecting ${remoteUserId}.`,
@@ -404,10 +402,8 @@ export interface AcceptedSyncChange {
 }
 
 /**
- * Record the revisions the server resolved for a push (accepted or ignored)
- * and delete the acknowledged outbox rows in one transaction. Recording the
- * revision here — instead of waiting for the pull — means edits queued between
- * a successful push and the next pull already carry the correct base revision.
+ * Recording revisions at ack time, not at the next pull, means edits queued
+ * in between already carry the correct base revision.
  */
 export async function acknowledgeChanges(
   throughId: number,
@@ -973,7 +969,6 @@ export async function keepLocalConflict(
   }
 }
 
-/** Store the revision a pulled change was observed at. */
 async function storeEntityRevision(
   tx: Transaction,
   change: RemoteSyncChange,

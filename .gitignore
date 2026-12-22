@@ -5,10 +5,8 @@ node_modules/
 
 # Build output
 dist/
-.next/
 out/
 /build/
-next-env.d.ts
 
 # Testing
 coverage/
@@ -31,7 +29,6 @@ data/*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.vercel
 *.tsbuildinfo
 
 # desktop (Electron) build artifacts

@@ -11,11 +11,6 @@ export interface ServerHandle {
   kill(): void;
 }
 
-/**
- * Run the bundled local API in an Electron utility process. The runtime
- * directory contains the bundled server and the native libSQL package needed
- * by the SQLite database.
- */
 export function startServer(
   env: Record<string, string>,
   log: Logger,
@@ -37,7 +32,6 @@ export function startServer(
   };
 }
 
-/** Apply Drizzle migrations to the given database before the local API starts. */
 export function runMigrations(
   log: Logger,
   targetDatabaseUrl = databaseUrl(),

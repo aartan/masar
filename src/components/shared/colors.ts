@@ -30,7 +30,6 @@ export const SIZE_BADGE_CLASS: Record<TaskComplexity, string> = {
   XL: "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300",
 };
 
-/** Solid bar colours used by the effort breakdown chart. */
 export const SIZE_BAR_CLASS: Record<TaskComplexity, string> = {
   XS: "bg-sky-500",
   S: "bg-emerald-500",

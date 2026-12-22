@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { eq } from "drizzle-orm";
 
@@ -14,7 +15,7 @@ import {
   taskLabels,
   tasks,
 } from "@/db/schema";
-import { ApiError } from "@/lib/api";
+import { ApiError, handleRouteError } from "@/lib/api";
 import { addDaysIso, todayIso } from "@/lib/dates";
 import {
   createBoard,
@@ -94,7 +95,6 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  // Every test starts from empty workspaces. Cascades remove child rows.
   await test.db.delete(boards);
   await test.db.delete(projects);
 });
@@ -152,6 +152,7 @@ describe("boards", () => {
       test.db,
     );
     expect(updated.name).toBe("Renamed");
+    expect(updated.description).toBe("A better description");
 
     const list = await listBoards(owner.id, test.db);
     expect(list.map((item) => item.name)).toEqual(["Renamed", "Second"]);
@@ -233,13 +234,24 @@ describe("projects", () => {
   });
 
   it("creates, renames, reorders, archives and restores projects", async () => {
-    const a = await createProject({ name: "Alpha" }, owner.id, test.db);
+    const a = await createProject(
+      { name: "Alpha", description: "Marketing site" },
+      owner.id,
+      test.db,
+    );
     const b = await createProject({ name: "Beta" }, owner.id, test.db);
     expect(a.position).toBe(0);
     expect(b.position).toBe(1);
+    expect(a.description).toBe("Marketing site");
 
-    const renamed = await updateProject(a.id, { name: "Alpha 2" }, owner.id, test.db);
+    const renamed = await updateProject(
+      a.id,
+      { name: "Alpha 2", description: "Redesign and launch" },
+      owner.id,
+      test.db,
+    );
     expect(renamed.name).toBe("Alpha 2");
+    expect(renamed.description).toBe("Redesign and launch");
 
     const reordered = await reorderProjects([b.id, a.id], owner.id, test.db);
     expect(reordered.map((project) => project.id)).toEqual([b.id, a.id]);
@@ -303,23 +315,7 @@ describe("projects", () => {
     expect(dashboard.activity.some((item) => item.projectId === project.id)).toBe(
       true,
     );
-    expect(dashboard.totals.projects).toBeGreaterThanOrEqual(1);
-  });
-
-  it("creates a whiteboard board with no columns and an empty scene", async () => {
-    const project = await createProject({ name: "Canvas project" }, owner.id, test.db);
-    const board = await createBoard(
-      { name: "Canvas", type: "whiteboard", projectId: project.id },
-      owner.id,
-      test.db,
-    );
-    expect(board.type).toBe("whiteboard");
-
-    const detail = await getBoardDetail(board.id, owner.id, test.db);
-    expect(detail.columns).toHaveLength(0);
-
-    const scene = await getWhiteboardScene(board.id, owner.id, test.db);
-    expect(scene.scene).toBe("{}");
+    expect(dashboard.totals.projects).toBe(1);
   });
 
   it("moves a board into another project and reorders within it", async () => {
@@ -328,7 +324,6 @@ describe("projects", () => {
     const one = await createBoard({ name: "One", projectId: target.id }, owner.id, test.db);
     const two = await createBoard({ name: "Two", projectId: source.id }, owner.id, test.db);
 
-    // Move "two" into target, placed before "one".
     const result = await moveBoard(
       { projectId: target.id, boardIds: [two.id, one.id] },
       owner.id,
@@ -340,22 +335,6 @@ describe("projects", () => {
       .map((board) => board.id);
     expect(inTarget).toEqual([two.id, one.id]);
     expect(result.find((board) => board.id === two.id)?.projectId).toBe(target.id);
-  });
-
-  it("stores project descriptions", async () => {
-    const project = await createProject(
-      { name: "Website", description: "Marketing site" },
-      owner.id,
-      test.db,
-    );
-    expect(project.description).toBe("Marketing site");
-    const updated = await updateProject(
-      project.id,
-      { description: "Redesign and launch" },
-      owner.id,
-      test.db,
-    );
-    expect(updated.description).toBe("Redesign and launch");
   });
 
   it("refuses to create or mutate anything in an archived project", async () => {
@@ -372,36 +351,58 @@ describe("projects", () => {
     const label = await createLabel(board.id, { name: "Frozen label" }, owner.id, test.db);
     const subtask = await createSubtask(task.id, "Frozen subtask", owner.id, test.db);
     const comment = await createComment(task.id, { body: "Frozen comment" }, owner.id, test.db);
+    const whiteboard = await createBoard(
+      { name: "Canvas", type: "whiteboard", projectId: project.id },
+      owner.id,
+      test.db,
+    );
+    const note = await createBoard(
+      { name: "Note", type: "note", projectId: project.id },
+      owner.id,
+      test.db,
+    );
     await archiveProject(project.id, owner.id, test.db);
 
-    const failures = [
-      createBoard({ name: "New", projectId: project.id }, owner.id, test.db),
-      updateBoard(board.id, { name: "Renamed" }, owner.id, test.db),
-      deleteBoard(board.id, owner.id, test.db),
-      moveBoard({ projectId: project.id, boardIds: [board.id] }, owner.id, test.db),
-      createColumn(board.id, { name: "New column" }, owner.id, test.db),
-      updateColumn(column.id, { name: "Renamed column" }, owner.id, test.db),
-      reorderColumns(board.id, [column.id], owner.id, test.db),
-      createTask(board.id, { columnId: column.id, title: "New task" }, owner.id, test.db),
-      updateTask(task.id, { title: "Renamed task" }, owner.id, test.db),
-      deleteTask(task.id, owner.id, test.db),
-      createLabel(board.id, { name: "New label" }, owner.id, test.db),
-      updateLabel(label.id, { name: "Renamed label" }, owner.id, test.db),
-      deleteLabel(label.id, owner.id, test.db),
-      createSubtask(task.id, "New subtask", owner.id, test.db),
-      updateSubtask(subtask.id, { title: "Renamed subtask" }, owner.id, test.db),
-      deleteSubtask(subtask.id, owner.id, test.db),
-      createComment(task.id, { body: "New comment" }, owner.id, test.db),
-      deleteComment(comment.id, owner.id, test.db),
-      updateProject(project.id, { name: "Renamed project" }, owner.id, test.db),
-    ];
-    for (const operation of failures) {
-      await expect(operation).rejects.toMatchObject({ status: 409 });
+    const operations: Record<string, () => Promise<unknown>> = {
+      createBoard: () => createBoard({ name: "New", projectId: project.id }, owner.id, test.db),
+      updateBoard: () => updateBoard(board.id, { name: "Renamed" }, owner.id, test.db),
+      deleteBoard: () => deleteBoard(board.id, owner.id, test.db),
+      moveBoard: () =>
+        moveBoard({ projectId: project.id, boardIds: [board.id] }, owner.id, test.db),
+      createColumn: () => createColumn(board.id, { name: "New column" }, owner.id, test.db),
+      updateColumn: () =>
+        updateColumn(column.id, { name: "Renamed column" }, owner.id, test.db),
+      reorderColumns: () => reorderColumns(board.id, [column.id], owner.id, test.db),
+      createTask: () =>
+        createTask(board.id, { columnId: column.id, title: "New task" }, owner.id, test.db),
+      updateTask: () => updateTask(task.id, { title: "Renamed task" }, owner.id, test.db),
+      deleteTask: () => deleteTask(task.id, owner.id, test.db),
+      createLabel: () => createLabel(board.id, { name: "New label" }, owner.id, test.db),
+      updateLabel: () => updateLabel(label.id, { name: "Renamed label" }, owner.id, test.db),
+      deleteLabel: () => deleteLabel(label.id, owner.id, test.db),
+      createSubtask: () => createSubtask(task.id, "New subtask", owner.id, test.db),
+      updateSubtask: () =>
+        updateSubtask(subtask.id, { title: "Renamed subtask" }, owner.id, test.db),
+      deleteSubtask: () => deleteSubtask(subtask.id, owner.id, test.db),
+      createComment: () => createComment(task.id, { body: "New comment" }, owner.id, test.db),
+      deleteComment: () => deleteComment(comment.id, owner.id, test.db),
+      updateProject: () =>
+        updateProject(project.id, { name: "Renamed project" }, owner.id, test.db),
+      saveWhiteboardScene: () =>
+        saveWhiteboardScene(whiteboard.id, "{}", owner.id, test.db),
+      saveRichNote: () =>
+        saveNoteContent(note.id, { format: "rich", document: "[]" }, owner.id, test.db),
+      saveMarkdownNote: () =>
+        saveNoteContent(note.id, { format: "markdown", markdown: "# nope" }, owner.id, test.db),
+    };
+    for (const [name, operation] of Object.entries(operations)) {
+      await expect(operation(), name).rejects.toMatchObject({ status: 409 });
     }
   });
 
   it("requires the archived project name before permanent deletion", async () => {
     const project = await createProject({ name: "Doomed" }, owner.id, test.db);
+    await createBoard({ name: "Board A", projectId: project.id }, owner.id, test.db);
     await expect(
       deleteProject(project.id, owner.id, project.name, test.db),
     ).rejects.toMatchObject({ status: 409 });
@@ -411,25 +412,24 @@ describe("projects", () => {
       deleteProject(project.id, owner.id, "wrong name", test.db),
     ).rejects.toMatchObject({ status: 400 });
     await deleteProject(project.id, owner.id, project.name, test.db);
-  });
-
-  it("permanently deletes a project and all its boards", async () => {
-    const project = await createProject({ name: "Doomed" }, owner.id, test.db);
-    await createBoard({ name: "Board A", projectId: project.id }, owner.id, test.db);
-    await createBoard({ name: "Board B", projectId: project.id }, owner.id, test.db);
-
-    await archiveProject(project.id, owner.id, test.db);
-    await deleteProject(project.id, owner.id, project.name, test.db);
-
     expect(await listProjects(owner.id, test.db)).toHaveLength(0);
-    const remaining = await listBoards(owner.id, test.db);
-    expect(remaining).toHaveLength(0);
+    expect(await listBoards(owner.id, test.db)).toHaveLength(0);
   });
 
   it("scopes projects to their owner", async () => {
     const mine = await createProject({ name: "Mine" }, owner.id, test.db);
-    await expect(getProjectDetail(mine.id, other.id, test.db)).rejects.toMatchObject({
-      status: 404,
+    const attempts = [
+      () => getProjectDetail(mine.id, other.id, test.db),
+      () => updateProject(mine.id, { name: "Stolen" }, other.id, test.db),
+      () => archiveProject(mine.id, other.id, test.db),
+      () => deleteProject(mine.id, other.id, mine.name, test.db),
+    ];
+    for (const attempt of attempts) {
+      await expect(attempt()).rejects.toMatchObject({ status: 404 });
+    }
+    expect((await listProjects(owner.id, test.db))[0]).toMatchObject({
+      name: "Mine",
+      archived: false,
     });
   });
 });
@@ -444,6 +444,17 @@ describe("whiteboards", () => {
     );
     return { project, board };
   }
+
+  it("creates a whiteboard board with no columns and an empty scene", async () => {
+    const { board } = await makeWhiteboard();
+    expect(board.type).toBe("whiteboard");
+
+    const detail = await getBoardDetail(board.id, owner.id, test.db);
+    expect(detail.columns).toHaveLength(0);
+
+    const scene = await getWhiteboardScene(board.id, owner.id, test.db);
+    expect(scene.scene).toBe("{}");
+  });
 
   it("saves and reloads a scene", async () => {
     const { board } = await makeWhiteboard();
@@ -470,12 +481,14 @@ describe("whiteboards", () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
-  it("refuses to save a scene when the project is archived", async () => {
-    const { project, board } = await makeWhiteboard("Archive me");
-    await archiveProject(project.id, owner.id, test.db);
+  it("rejects cross-account access to a scene", async () => {
+    const { board } = await makeWhiteboard();
     await expect(
-      saveWhiteboardScene(board.id, "{}", owner.id, test.db),
-    ).rejects.toMatchObject({ status: 409 });
+      getWhiteboardScene(board.id, other.id, test.db),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      saveWhiteboardScene(board.id, "{}", other.id, test.db),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });
 
@@ -542,13 +555,11 @@ describe("notes", () => {
     expect(saved.format).toBe("markdown");
     expect(saved.markdown).toBe(source);
 
-    // The rich document is left byte-for-byte untouched.
     const reloaded = await getNoteDocument(board.id, owner.id, test.db);
     expect(reloaded.format).toBe("markdown");
     expect(reloaded.markdown).toBe(source);
     expect(reloaded.document).toBe(rich);
 
-    // Markdown edits update the source column only.
     const edited = "# Title\n\nEdited.\n";
     await saveNoteContent(
       board.id,
@@ -608,19 +619,6 @@ describe("notes", () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
-  it("refuses to save markdown when the project is archived", async () => {
-    const { project, board } = await makeNote("Archive markdown");
-    await archiveProject(project.id, owner.id, test.db);
-    await expect(
-      saveNoteContent(
-        board.id,
-        { format: "markdown", markdown: "# nope" },
-        owner.id,
-        test.db,
-      ),
-    ).rejects.toMatchObject({ status: 409 });
-  });
-
   it("rejects a document over the size limit", async () => {
     const { board } = await makeNote("Too big");
     const huge = "x".repeat(MAX_NOTE_BYTES + 1);
@@ -634,14 +632,6 @@ describe("notes", () => {
     await expect(
       saveNoteDocument(board.id, "[]", owner.id, test.db),
     ).rejects.toMatchObject({ status: 400 });
-  });
-
-  it("refuses to save a document when the project is archived", async () => {
-    const { project, board } = await makeNote("Archive me");
-    await archiveProject(project.id, owner.id, test.db);
-    await expect(
-      saveNoteDocument(board.id, "[]", owner.id, test.db),
-    ).rejects.toMatchObject({ status: 409 });
   });
 
   it("rejects cross-account access to a note document", async () => {
@@ -960,7 +950,7 @@ describe("tasks", () => {
 
 describe("task reordering", () => {
   it("persists a complete order across columns and normalizes positions", async () => {
-    const { board, todo, inProgress, done } = await makeBoard();
+    const { board, todo, inProgress } = await makeBoard();
     const a = await createTask(
       board.id,
       { columnId: todo.id, title: "A" },
@@ -991,9 +981,7 @@ describe("task reordering", () => {
               ? [a.id, c.id]
               : column.id === todo.id
                 ? [b.id]
-                : column.id === done.id
-                  ? []
-                  : [],
+                : [],
         })),
       },
       owner.id,
@@ -1141,7 +1129,7 @@ describe("subtasks, comments, and labels", () => {
     expect(detail.subtaskDoneCount).toBe(1);
   });
 
-  it("creates comments with a default author and rejects empty bodies", async () => {
+  it("creates comments with a default author", async () => {
     const { board, todo } = await makeBoard();
     const task = await createTask(
       board.id,
@@ -1266,19 +1254,6 @@ describe("board deletion and dashboard stats", () => {
     expect(stats.priorityCounts).toMatchObject({ urgent: 1, high: 1, low: 1 });
     expect(stats.sizeCounts).toMatchObject({ XS: 1, S: 0, M: 1, L: 0, XL: 0 });
     expect(stats.effortPointsBySize).toMatchObject({ XS: 1, S: 0, M: 3, L: 0, XL: 0 });
-
-    // Updates and deletions are reflected on the next dashboard read.
-    await updateTask(dueSoonTask.id, { complexity: "XL" }, owner.id, test.db);
-    const afterUpdate = await getDashboardData(owner.id, test.db);
-    expect(afterUpdate.totals.totalEffort).toBe(9);
-    expect(afterUpdate.sizeCounts).toMatchObject({ XS: 1, XL: 1 });
-
-    await deleteTask(overdueTask.id, owner.id, test.db);
-    const afterDelete = await getDashboardData(owner.id, test.db);
-    expect(afterDelete.totals.totalEffort).toBe(8);
-    expect(afterDelete.totals.unestimatedTasks).toBe(1);
-    expect(afterDelete.sizeCounts).toMatchObject({ XS: 0, XL: 1 });
-
     expect(stats.boardStats[0]).toMatchObject({
       total: 3,
       open: 2,
@@ -1289,6 +1264,17 @@ describe("board deletion and dashboard stats", () => {
       "Overdue",
       "Due soon",
     ]);
+
+    await updateTask(dueSoonTask.id, { complexity: "XL" }, owner.id, test.db);
+    const afterUpdate = await getDashboardData(owner.id, test.db);
+    expect(afterUpdate.totals.totalEffort).toBe(9);
+    expect(afterUpdate.sizeCounts).toMatchObject({ XS: 1, XL: 1 });
+
+    await deleteTask(overdueTask.id, owner.id, test.db);
+    const afterDelete = await getDashboardData(owner.id, test.db);
+    expect(afterDelete.totals.totalEffort).toBe(8);
+    expect(afterDelete.totals.unestimatedTasks).toBe(1);
+    expect(afterDelete.sizeCounts).toMatchObject({ XS: 0, XL: 1 });
   });
 
   it("searches task titles and descriptions", async () => {
@@ -1321,6 +1307,19 @@ describe("board deletion and dashboard stats", () => {
       ),
     ).toEqual(["Launch pricing page"]);
     expect(await searchTasks(owner.id, "   ", 10, test.db)).toEqual([]);
+  });
+
+  it("matches LIKE wildcards literally", async () => {
+    const { board, todo } = await makeBoard();
+    for (const title of ["50% done", "snake_case", "back\\slash", "Plain"]) {
+      await createTask(board.id, { columnId: todo.id, title }, owner.id, test.db);
+    }
+    const titles = async (query: string) =>
+      (await searchTasks(owner.id, query, 10, test.db)).map((item) => item.title);
+
+    expect(await titles("%")).toEqual(["50% done"]);
+    expect(await titles("_")).toEqual(["snake_case"]);
+    expect(await titles("\\")).toEqual(["back\\slash"]);
   });
 });
 
@@ -1616,10 +1615,34 @@ describe("calendar data", () => {
   });
 });
 
-describe("ApiError", () => {
-  it("carries an HTTP status", () => {
-    const error = new ApiError("Nope", 418);
-    expect(error.status).toBe(418);
-    expect(error.message).toBe("Nope");
+describe("handleRouteError", () => {
+  it("maps ApiError to its status and message", async () => {
+    const response = handleRouteError(new ApiError("Nope", 418));
+    expect(response.status).toBe(418);
+    expect(await response.json()).toEqual({ error: "Nope" });
+  });
+
+  it("maps validation errors to 422 with the first message per field", async () => {
+    const result = z
+      .object({ name: z.string().min(1, "Name is required"), age: z.number() })
+      .safeParse({ name: "", age: "x" });
+    const response = handleRouteError(result.error);
+    expect(response.status).toBe(422);
+    const body = (await response.json()) as {
+      error: string;
+      fieldErrors: Record<string, string>;
+    };
+    expect(body.error).toBe("Name is required");
+    expect(Object.keys(body.fieldErrors).sort()).toEqual(["age", "name"]);
+    expect(body.fieldErrors.name).toBe("Name is required");
+  });
+
+  it("hides unexpected errors behind a generic 500", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = handleRouteError(new Error("database password leaked"));
+    expect(response.status).toBe(500);
+    const body = (await response.json()) as { error: string };
+    expect(body.error).not.toContain("password");
+    expect(spy).toHaveBeenCalled();
   });
 });

@@ -7,22 +7,11 @@ import {
 } from "../src/lib/premium-credentials";
 
 describe("desktop credential parsing", () => {
-  it("forwards passwords exactly as typed", () => {
-    const credentials = parseCredentials({
-      email: "  User@Example.com  ",
-      password: "  pässwörd-🔐  ",
-    });
-    expect(credentials).toEqual({
-      email: "User@Example.com",
-      password: "  pässwörd-🔐  ",
-    });
-  });
-
-  it("preserves internal whitespace, case and Unicode", () => {
+  it("trims the email but forwards the password exactly as typed", () => {
     const password = "  My  Correct Horse 🔐 Пароль  ";
     expect(
-      parseCredentials({ email: "user@example.com", password }).password,
-    ).toBe(password);
+      parseCredentials({ email: "  User@Example.com  ", password }),
+    ).toEqual({ email: "User@Example.com", password });
   });
 
   it("trims registration name and email but not password", () => {

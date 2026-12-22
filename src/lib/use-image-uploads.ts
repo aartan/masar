@@ -1,13 +1,5 @@
 import * as React from "react";
 
-/**
- * Shared upload tracker for note, whiteboard and task images.
- *
- * The tracker is deliberately transport-agnostic: callers start an item,
- * report progress and finish it as stored in the cloud, kept on this device,
- * or failed. The note and whiteboard views render it in the shared upload
- * dock; the task attachment grid renders the same state inline.
- */
 
 export type ImageUploadPhase =
   | "queued"
@@ -22,10 +14,9 @@ export interface ImageUploadItem {
   id: string;
   name: string;
   phase: ImageUploadPhase;
-  /** 0..1 while uploading, null when progress is indeterminate. */
+  /** Null when indeterminate. */
   progress: number | null;
   message?: string;
-  /** Whether a failed/local item can be retried by the current surface. */
   retryable: boolean;
   startedAt: number;
   finishedAt?: number;
@@ -47,7 +38,7 @@ export interface UpdateImageUploadPatch {
 export interface FinishImageUploadOptions {
   message?: string | null;
   retryable?: boolean;
-  /** Auto-dismiss after this many milliseconds. Omitted means persistent. */
+  /** Omitted means persistent. */
   autoDismissMs?: number;
 }
 

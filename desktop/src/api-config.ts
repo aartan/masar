@@ -5,13 +5,11 @@
 export const DEFAULT_API_URL = "https://masar-api-1hn1.onrender.com";
 
 export interface ApiUrlSelection {
-  /** Whether the app is running from a packaged build. */
   packaged: boolean;
   /** MASAR_API_URL. Honoured only during development. */
   environmentUrl?: string | null;
   /** Address baked into the app by desktop:prepare. */
   configuredUrl?: string | null;
-  /** Fallback when no other address is available. */
   defaultUrl?: string;
 }
 

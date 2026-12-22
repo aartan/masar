@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { DISCONNECTED_PREMIUM_STATUS, installDesktopBridge } from "./helpers";
+
 const connectedStatus = {
   connected: true,
   user: {
@@ -20,81 +22,35 @@ const connectedStatus = {
   error: null,
 };
 
-const disconnectedStatus = {
-  connected: false,
-  user: null,
-  entitlement: null,
-  subscription: null,
-  billingConfigured: false,
-  error: null,
-};
-
 type TestWindow = Window & {
-  masarDesktop?: unknown;
+  masarDesktop?: Record<string, unknown>;
   __deleteConfirmation?: string;
 };
 
-async function installFakeBridge(page: Page, failDeletion = false) {
+async function installAccountBridge(page: Page, failDeletion = false) {
+  await installDesktopBridge(page, {
+    premiumStatus: connectedStatus,
+    syncPhase: "disconnected",
+  });
   await page.addInitScript(
-    ({ connected, disconnected, shouldFail }) => {
+    ({ disconnected, shouldFail }) => {
       const testWindow = window as TestWindow;
-      const bridge = {
-        initialTheme: "system",
-        setTheme: async (theme: string) => theme,
-        getState: async () => ({
-          isDesktop: true as const,
-          mode: "local" as const,
-          version: "test",
-        }),
-        getPremiumStatus: async () => connected,
-        login: async () => connected,
-        register: async () => connected,
-        logout: async () => disconnected,
-        deleteAccount: async (confirmation: string) => {
-          testWindow.__deleteConfirmation = confirmation;
-          if (shouldFail) {
-            throw new Error("The account could not be deleted. Try again.");
-          }
-          return { status: disconnected, cleanupWarning: null };
-        },
-        startCheckout: async () => ({ url: "https://example.test" }),
-        openPortal: async () => ({ url: "https://example.test" }),
-        refreshBilling: async () => connected,
-        syncNow: async () => ({
-          phase: "disconnected",
-          lastSyncedAt: null,
-          pendingChanges: 0,
-          lastError: null,
-          lastConflictCount: 0,
-          skippedChanges: 0,
-        }),
-        getSyncStatus: async () => ({
-          phase: "disconnected",
-          lastSyncedAt: null,
-          pendingChanges: 0,
-          lastError: null,
-          lastConflictCount: 0,
-          skippedChanges: 0,
-        }),
-        importLocalWorkspace: async () => ({ boards: 0, tasks: 0 }),
-        notifyDataChanged: async () => undefined,
-        onSyncStatus: () => () => undefined,
-        onNavigate: () => () => undefined,
+      testWindow.masarDesktop!.deleteAccount = async (confirmation: string) => {
+        testWindow.__deleteConfirmation = confirmation;
+        if (shouldFail) {
+          throw new Error("The account could not be deleted. Try again.");
+        }
+        return { status: disconnected, cleanupWarning: null };
       };
-      testWindow.masarDesktop = bridge;
     },
-    {
-      connected: connectedStatus,
-      disconnected: disconnectedStatus,
-      shouldFail: failDeletion,
-    },
+    { disconnected: DISCONNECTED_PREMIUM_STATUS, shouldFail: failDeletion },
   );
 }
 
 test("account settings links to the dedicated deletion view and cancel returns", async ({
   page,
 }) => {
-  await installFakeBridge(page);
+  await installAccountBridge(page);
   await page.goto("/account");
 
   await expect(page.getByText("Danger zone")).toHaveCount(0);
@@ -119,7 +75,7 @@ test("account settings links to the dedicated deletion view and cancel returns",
 test("deletion requires the exact DELETE phrase and reports success", async ({
   page,
 }) => {
-  await installFakeBridge(page);
+  await installAccountBridge(page);
   await page.goto("/account/delete");
 
   const confirmButton = page.getByRole("button", {
@@ -147,7 +103,7 @@ test("deletion requires the exact DELETE phrase and reports success", async ({
 });
 
 test("deletion errors stay visible on the dedicated view", async ({ page }) => {
-  await installFakeBridge(page, true);
+  await installAccountBridge(page, true);
   await page.goto("/account/delete");
 
   await page.getByLabel(/type DELETE to confirm/i).fill("DELETE");

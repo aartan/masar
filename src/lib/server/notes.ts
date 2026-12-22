@@ -18,15 +18,9 @@ import {
   type SceneImageStorage,
 } from "./images";
 
-/**
- * Maximum serialized BlockNote document size. Premium notes store only image
- * URL references, so this cap is generous; the free local workspace keeps
- * embedded data-URL images under the same limit. This mirrors the whiteboard
- * scene cap so a sync cycle can never push an oversized entity.
- */
+/** Mirrors the whiteboard scene cap so sync can never push an oversized entity. */
 export const MAX_NOTE_BYTES = 2 * 1024 * 1024;
 
-/** Resolve a note board owned by the caller, or throw 404. */
 export async function requireNoteBoard(
   database: AppDatabase,
   boardId: string,
@@ -76,23 +70,13 @@ export async function getNoteDocument(
   };
 }
 
-/** The stored format value mapped onto the public union. */
 function noteFormatOf(stored: string): NoteFormat {
   return stored === "markdown" ? "markdown" : "rich";
 }
 
-/**
- * A content write for a note. Rich saves replace the BlockNote document (and
- * drop any markdown snapshot, whose content has been imported back); markdown
- * saves write only the raw source column and leave the rich document
- * byte-for-byte untouched so enabling Markdown mode can never overwrite
- * existing note content.
- */
 export interface NoteContentInput {
   format: NoteFormat;
-  /** The BlockNote document JSON, for rich saves. */
   document?: string | null;
-  /** The raw markdown source, for markdown saves. */
   markdown?: string | null;
 }
 
@@ -112,11 +96,6 @@ export async function saveNoteDocument(
   );
 }
 
-/**
- * Persist a note's content for its format. Markdown mode is a non-destructive
- * enhancement: a markdown save never touches the `document` column, and a
- * rich save simply drops the markdown snapshot its content was imported from.
- */
 export async function saveNoteContent(
   boardId: string,
   input: NoteContentInput,
@@ -125,7 +104,6 @@ export async function saveNoteContent(
   images: SceneImageStorage | null = premiumImageClient(),
 ): Promise<NoteDocument> {
   await requireNoteBoard(database, boardId, ownerId);
-  // Rejects mutations while the owning project is archived.
   await assertBoardWritable(database, boardId, ownerId);
 
   const format = noteFormatOf(input.format ?? "rich");
@@ -172,7 +150,6 @@ export async function saveNoteContent(
       set: { document: nextDocument, markdown: nextMarkdown, format, updatedAt: now },
     });
 
-  // Cache rows for images that no longer exist in the content are stale.
   const nextImageIds = new Set(collectNoteImageIds(nextDocument));
   for (const id of collectNoteMarkdownImageIds(nextMarkdown)) {
     nextImageIds.add(id);
@@ -204,10 +181,8 @@ export async function saveNoteContent(
     );
   }
 
-  // Do not touch the board row here. It used to refresh boards.updated_at for
-  // activity, but activity reads the content rows' updated_at directly and an
-  // extra board write would queue a board sync change on every autosave — the
-  // same race the whiteboard save deliberately avoids.
+  // Do not touch the board row: activity reads the content rows' updated_at,
+  // and a board write would queue a board sync change on every autosave.
 
   return {
     boardId,

@@ -57,12 +57,8 @@ export interface PasswordResetRequestResult {
 }
 
 export interface AccountDeletionResult {
-  /** Always the disconnected status after a successful remote deletion. */
   status: PremiumStatus;
-  /**
-   * Set when the account was deleted remotely but a local cleanup step (for
-   * example deleting the sync mirror file) could not complete.
-   */
+  /** Set when the remote deletion succeeded but local cleanup did not. */
   cleanupWarning: string | null;
 }
 
@@ -89,8 +85,4 @@ export interface PremiumCredentials {
 
 export interface PremiumRegistration extends PremiumCredentials {
   name: string;
-}
-
-export interface PremiumActionError {
-  error: string;
 }

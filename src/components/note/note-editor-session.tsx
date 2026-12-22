@@ -5,11 +5,6 @@ import { NoteEditorContent } from "@/components/note/note-editor-content";
 import { NoteFormattingToolbar } from "@/components/note/note-toolbar";
 import type { NoteWidth } from "@/lib/use-note-width";
 
-/**
- * The mounted BlockNote editor session: the editor surface, the formatting
- * toolbar and the reading column. Owned by NoteView, which supplies the
- * editor instance, change handler and upload callback.
- */
 export function NoteEditorSession({
   editor,
   readOnly,

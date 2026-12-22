@@ -16,10 +16,9 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * Floating progress dock for image uploads. It sits bottom-left so it never
- * competes with the toast stack (bottom-right) and stays visible while the
- * user keeps working. Successful uploads dismiss themselves; local-only and
- * failed uploads stay until dismissed or retried.
+ * Sits bottom-left so it never competes with the toast stack (bottom-right).
+ * Successful uploads dismiss themselves; local-only and failed uploads stay
+ * until dismissed or retried.
  */
 export function ImageUploadDock({
   uploads,

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { and, asc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
 import {
@@ -24,7 +24,6 @@ import {
   assertTaskWritable,
   fetchTasks,
   nextTaskPosition,
-  requireBoard,
   requireColumn,
 } from "./queries";
 import { cleanupDeletedTaskImages, fetchTaskImages } from "./task-images";
@@ -414,30 +413,4 @@ export async function reorderTasks(
   });
 
   return fetchTasks(database, { ownerId, boardId });
-}
-
-export async function listTaskOptions(
-  boardId: string,
-  ownerId: string,
-  database: AppDatabase = getDb(),
-): Promise<Array<{ id: string; title: string; columnId: string }>> {
-  await requireBoard(database, boardId, ownerId);
-  return database
-    .select({ id: tasks.id, title: tasks.title, columnId: tasks.columnId })
-    .from(tasks)
-    .where(eq(tasks.boardId, boardId))
-    .orderBy(asc(tasks.position));
-}
-
-export async function countTasksInColumn(
-  columnId: string,
-  ownerId: string,
-  database: AppDatabase = getDb(),
-): Promise<number> {
-  await requireColumn(database, columnId, ownerId);
-  const [row] = await database
-    .select({ value: sql<number>`count(*)`.mapWith(Number) })
-    .from(tasks)
-    .where(and(eq(tasks.columnId, columnId)));
-  return row?.value ?? 0;
 }

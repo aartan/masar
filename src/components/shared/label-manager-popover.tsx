@@ -20,7 +20,7 @@ import type { Label } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /**
- * Shared label management popover. Task details pass `selectedIds`/`onToggle`
+ * Task details pass `selectedIds`/`onToggle`
  * to select labels, while board settings pass `onUpdate`/`onDelete` to manage
  * them. Both modes share the same creation form.
  */

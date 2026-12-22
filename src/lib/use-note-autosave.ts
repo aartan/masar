@@ -17,70 +17,25 @@ import type { NoteDocument, NoteFormat } from "@/lib/types";
 const SAVE_DEBOUNCE_MS = 1_200;
 
 /**
- * Owns dirty-state tracking and save serialization for one note, in either
- * authoring format.
- *
- * A fresh {@link NoteSaveLoop} is created whenever the board changes, with
- * the board id captured inside the loop: an asynchronous save can therefore
- * never be written to a different board than the one it was queued for, and
- * a loop abandoned by a board switch stops emitting status immediately while
- * still letting an in-flight save finish persisting its queued work.
- *
- * The note's format is read through a ref at save time, so the same loop
- * persists both rich documents and markdown sources without ever writing one
- * format into the other's column. Rich documents keep the image-URL-aware
- * equivalence; markdown sources compare as plain strings so switching modes
- * never triggers unnecessary saves.
- *
- * Remote content applications are distinguished from user edits by content:
- * {@link beginRemoteApplication} records the exact serialized content the
- * editor will echo back; the first identical change is treated as the remote
- * echo and does not trigger a save. Any differing change is a user edit. No
- * timers are involved.
+ * The note's format is read through a ref at save time, so one loop persists
+ * both formats without writing one into the other's column. Remote content is
+ * told apart from user edits by content, not timers: the first change that
+ * exactly matches what {@link beginRemoteApplication} recorded is its echo.
  */
-
 export interface NoteAutosave {
-  /** Current save status, for the header indicator. */
   status: NoteSaveStatus;
-  /** Timestamp of the last successful save, or null. */
   lastSavedAt: number | null;
-  /**
-   * Adopt a persisted rich document without saving it (initial load, sync
-   * refresh). No-op while the loop for `boardId` is not constructed yet or
-   * was abandoned.
-   */
+  /** No-op while the loop for `boardId` is not constructed yet or was abandoned. */
   setSavedDocument(document: string, updatedAt?: string | null): void;
-  /** Adopt a persisted markdown source without saving it. */
   setSavedMarkdown(markdown: string, updatedAt?: string | null): void;
-  /**
-   * Record the rich editor's current state. Identical echoes of a remote
-   * application are ignored; everything else is debounced into the save
-   * loop and mirrored into the pending-content registry.
-   */
   handleEditorChange(editor: BlockNoteEditor): void;
-  /** Record the markdown source's current state (same flow as above). */
   handleMarkdownChange(source: string): void;
-  /** Mark that the next identical content change is a remote echo. */
   beginRemoteApplication(format: NoteFormat, serialized: string): void;
-  /**
-   * Queue an exact serialized content for saving immediately (used to
-   * continue an interrupted save adopted from the pending registry).
-   */
+  /** Continues an interrupted save adopted from the pending registry. */
   adoptAndFlush(format: NoteFormat, serialized: string): void;
-  /**
-   * Persist a format switch immediately. The switch is a real content-state
-   * change (the note's format plus its new content), so it flushes at once
-   * instead of waiting for the debounce.
-   */
   switchFormat(format: NoteFormat, content: string): void;
-  /**
-   * Confirm that everything is persisted and show "Saved" — used after a
-   * clean load or after a remote content application.
-   */
   markSaved(): void;
-  /** Retry persisting the queued content after an error. */
   retry(): void;
-  /** The current save loop (for sync refresh guards). */
   loop(): NoteSaveLoop | null;
 }
 
@@ -106,11 +61,9 @@ export function useNoteAutosave({
 
   const ownedRef = React.useRef<OwnedLoop | null>(null);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Exact serialized content of the pending remote echo, or null. */
   const markerRef = React.useRef<RemoteEchoMarker | null>(null);
   const boardIdRef = React.useRef(boardId);
   boardIdRef.current = boardId;
-  /** The format the save loop persists right now. */
   const formatRef = React.useRef<NoteFormat>("rich");
 
   const persistNow = React.useCallback(
@@ -131,10 +84,8 @@ export function useNoteAutosave({
     [],
   );
 
-  // Own one save loop per board. When the board changes, the cleanup hands
-  // any unsaved work over to a fire-and-forget save for the previous board
-  // and detaches the old loop (it stops emitting status but drains its
-  // in-flight save silently); the new loop captures the new board id.
+  // On a board change the cleanup hands unsaved work to a fire-and-forget
+  // save for the previous board and disposes the old loop.
   React.useEffect(() => {
     const targetBoardId = boardId;
     setStatus({ phase: "idle" });
@@ -176,7 +127,6 @@ export function useNoteAutosave({
           setStatus(next);
           if (next.phase === "saved") {
             setLastSavedAt(next.at);
-            // The persisted state now matches; drop the in-memory handoff.
             forgetPendingDocument(targetBoardId);
           }
         },
@@ -209,7 +159,6 @@ export function useNoteAutosave({
     };
   }, [boardId, persistNow]);
 
-  // Retry queued saves automatically when connectivity returns.
   React.useEffect(() => {
     const handleOnline = () => {
       const owned = ownedRef.current;
@@ -240,7 +189,6 @@ export function useNoteAutosave({
     [boardId],
   );
 
-  /** Shared change path for both formats: echo skip, debounce, registry. */
   const recordChange = React.useCallback(
     (format: NoteFormat, serialized: string) => {
       if (readOnly) return;
@@ -249,9 +197,6 @@ export function useNoteAutosave({
       const loop = owned.loop;
       formatRef.current = format;
 
-      // The first change after a remote application echoes the applied
-      // content exactly; consume the marker and skip it. A differing change
-      // is a user edit — consume the marker and treat it normally.
       if (markerRef.current !== null) {
         const marker = markerRef.current;
         markerRef.current = null;
@@ -266,9 +211,8 @@ export function useNoteAutosave({
       if (loop.isContentSaved(serialized)) {
         forgetPendingDocument(boardId);
         if (!loop.saving) {
-          // The content matches what is persisted (for example an edit was
-          // undone back to the saved state). Normalize the indicator instead
-          // of leaving it stuck at "Unsaved changes".
+          // E.g. an undo back to the saved state; don't leave the indicator
+          // stuck at "Unsaved changes".
           setStatus((current) =>
             current.phase === "saved"
               ? current
@@ -278,7 +222,6 @@ export function useNoteAutosave({
         return;
       }
 
-      // Keep the unsaved state available for the next mount of this board.
       rememberPendingDocument(boardId, format, serialized);
       setStatus((current) =>
         current.phase === "unsaved" ? current : { phase: "unsaved" },

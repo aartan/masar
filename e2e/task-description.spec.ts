@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import {
   collectPageErrors,
+  columnByName,
   createBoard,
   createTask,
   deleteBoard,
@@ -21,8 +22,7 @@ test("saves task descriptions on blur and on panel dismissal", async ({
     const board = await createBoard(page.request, boardName);
     boardId = board.id;
     const boardDetail = await getBoardDetail(page.request, boardId);
-    const todo = boardDetail.columns.find((column) => column.name === "To Do");
-    if (!todo) throw new Error("To Do column not found");
+    const todo = columnByName(boardDetail.columns, "To Do");
     const task = await createTask(page.request, boardId, {
       columnId: todo.id,
       title: taskTitle,
@@ -65,7 +65,7 @@ test("saves task descriptions on blur and on panel dismissal", async ({
     ).toBe("Saved when the panel is dismissed");
     await expect(sheet).toBeHidden();
 
-    await page.reload({ waitUntil: "networkidle" });
+    await page.reload();
     await page
       .getByRole("button", { name: `Open task: ${taskTitle}` })
       .click();

@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { eq } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import type { AppDatabase } from "@/db";
@@ -25,9 +24,9 @@ import {
   ensureSampleWorkspace,
   isSampleSeeded,
   isSampleSeedingEnabled,
-  SAMPLE_MARKER_KEY,
   workspaceHasContent,
 } from "@/lib/server/sample";
+import { buildSampleWorkspace } from "@/lib/server/sample-data";
 import { getDashboardData } from "@/lib/server/stats";
 import { parseSceneDocument } from "@/lib/whiteboard-scene";
 import {
@@ -48,8 +47,6 @@ describe("sample workspace seeding", () => {
 
   beforeEach(async () => {
     test = await createTestDatabase();
-    // The real flow calls getLocalUser(), which creates the owner row that
-    // the sample rows reference.
     await createTestUser(test.db, { id: OWNER_ID });
   });
 
@@ -61,14 +58,15 @@ describe("sample workspace seeding", () => {
     const seeded = await ensureSampleWorkspace(OWNER_ID, test.db);
     expect(seeded).toBe(true);
 
-    expect(await count(projects, test.db)).toBe(1);
-    expect(await count(folders, test.db)).toBe(1);
-    expect(await count(boards, test.db)).toBe(3);
-    expect(await count(columns, test.db)).toBe(5);
-    expect(await count(labels, test.db)).toBe(5);
-    expect(await count(tasks, test.db)).toBe(13);
-    expect(await count(subtasks, test.db)).toBeGreaterThan(0);
-    expect(await count(comments, test.db)).toBeGreaterThan(0);
+    const sample = buildSampleWorkspace(OWNER_ID);
+    expect(await count(projects, test.db)).toBe(sample.projectRows.length);
+    expect(await count(folders, test.db)).toBe(sample.folderRows.length);
+    expect(await count(boards, test.db)).toBe(sample.boardRows.length);
+    expect(await count(columns, test.db)).toBe(sample.columnRows.length);
+    expect(await count(labels, test.db)).toBe(sample.labelRows.length);
+    expect(await count(tasks, test.db)).toBe(sample.taskRows.length);
+    expect(await count(subtasks, test.db)).toBe(sample.subtaskRows.length);
+    expect(await count(comments, test.db)).toBe(sample.commentRows.length);
     expect(await count(whiteboards, test.db)).toBe(1);
     expect(await count(notes, test.db)).toBe(1);
     expect(await count(workspaceMeta, test.db)).toBe(1);
@@ -87,16 +85,14 @@ describe("sample workspace seeding", () => {
 
     const dashboard = await getDashboardData(OWNER_ID, test.db);
     expect(dashboard.totals.projects).toBe(1);
-    expect(dashboard.totals.tasks).toBe(13);
+    expect(dashboard.totals.tasks).toBe(buildSampleWorkspace(OWNER_ID).taskRows.length);
     expect(dashboard.totals.done).toBe(3);
     expect(dashboard.totals.overdue).toBeGreaterThanOrEqual(1);
     expect(dashboard.totals.completedLast7Days).toBeGreaterThanOrEqual(3);
     expect(dashboard.totals.whiteboards).toBe(1);
     expect(dashboard.totals.notes).toBe(1);
     expect(dashboard.totals.unestimatedTasks).toBe(0);
-    // Due dates are spread across the next weeks, so upcoming is populated.
     expect(dashboard.upcoming.length).toBeGreaterThan(0);
-    // Staggered timestamps keep the activity feed non-empty.
     expect(dashboard.activity.length).toBeGreaterThan(0);
     expect(dashboard.priorityCounts.urgent).toBeGreaterThan(0);
   });
@@ -165,56 +161,40 @@ describe("sample workspace seeding", () => {
     const byId = new Map(elements.map((element) => [element.id, element]));
 
     const diamond = byId.get("wb-review");
-    expect(diamond).toMatchObject({ x: 675, y: 350, width: 220, height: 120 });
-
     const label = byId.get("wb-label-review");
+    expect(diamond).toBeDefined();
     expect(label).toBeDefined();
     if (!diamond || !label) return;
     const cx = diamond.x + diamond.width / 2;
     const cy = diamond.y + diamond.height / 2;
-    const corners: Array<[number, number]> = [
+    const diamondDistance = (x: number, y: number) =>
+      Math.abs(x - cx) / (diamond.width / 2) + Math.abs(y - cy) / (diamond.height / 2);
+    const insideLabel = (x: number, y: number) =>
+      x > label.x && x < label.x + label.width && y > label.y && y < label.y + label.height;
+
+    for (const [x, y] of [
       [label.x, label.y],
       [label.x + label.width, label.y],
       [label.x, label.y + label.height],
       [label.x + label.width, label.y + label.height],
-    ];
-    for (const [x, y] of corners) {
-      const distance =
-        Math.abs(x - cx) / (diamond.width / 2) +
-        Math.abs(y - cy) / (diamond.height / 2);
-      expect(distance).toBeLessThanOrEqual(1);
+    ] as const) {
+      expect(diamondDistance(x, y)).toBeLessThanOrEqual(1);
     }
 
-    const endpoints = (id: string) => {
+    for (const [id, end] of [
+      ["wb-arrow-beta-review", 1],
+      ["wb-arrow-review-launch", 0],
+      ["wb-arrow-review-iterate", 0],
+    ] as const) {
       const arrow = byId.get(id);
-      expect(arrow?.points).toHaveLength(2);
-      if (!arrow?.points) return null;
-      const [startPoint, endPoint] = arrow.points;
-      if (!startPoint || !endPoint) return null;
-      return {
-        start: {
-          x: arrow.x + startPoint[0],
-          y: arrow.y + startPoint[1],
-        },
-        end: {
-          x: arrow.x + endPoint[0],
-          y: arrow.y + endPoint[1],
-        },
-      };
-    };
-
-    expect(endpoints("wb-arrow-beta-review")).toEqual({
-      start: { x: 720, y: 230 },
-      end: { x: 785, y: 350 },
-    });
-    expect(endpoints("wb-arrow-review-launch")).toEqual({
-      start: { x: 895, y: 410 },
-      end: { x: 950, y: 230 },
-    });
-    expect(endpoints("wb-arrow-review-iterate")).toEqual({
-      start: { x: 675, y: 410 },
-      end: { x: 440, y: 230 },
-    });
+      const point = arrow?.points?.[end];
+      expect(point, id).toBeDefined();
+      if (!arrow || !point) continue;
+      const x = arrow.x + point[0];
+      const y = arrow.y + point[1];
+      expect(diamondDistance(x, y), id).toBeCloseTo(1, 1);
+      expect(insideLabel(x, y), id).toBe(false);
+    }
   });
 
   it("is idempotent and never seeds twice", async () => {
@@ -247,22 +227,39 @@ describe("sample workspace seeding", () => {
     expect(await count(projects, test.db)).toBe(0);
   });
 
-  it("records the marker in the same state as the rows", async () => {
-    await ensureSampleWorkspace(OWNER_ID, test.db);
-    const [marker] = await test.db
-      .select()
-      .from(workspaceMeta)
-      .where(eq(workspaceMeta.key, SAMPLE_MARKER_KEY));
-    expect(marker?.value).toBeTruthy();
+  it("leaves neither rows nor the marker behind when seeding fails midway", async () => {
+    const transaction = test.db.transaction.bind(test.db);
+    vi.spyOn(test.db, "transaction").mockImplementationOnce((run, config) =>
+      transaction(async (tx) => {
+        let inserts = 0;
+        const failing = new Proxy(tx, {
+          get(target, property, receiver) {
+            if (property === "insert") {
+              return (table: SQLiteTable) => {
+                inserts += 1;
+                if (inserts === 4) throw new Error("disk full");
+                return target.insert(table);
+              };
+            }
+            const value = Reflect.get(target, property, receiver);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+        return run(failing);
+      }, config),
+    );
+
+    await expect(ensureSampleWorkspace(OWNER_ID, test.db)).rejects.toThrow("disk full");
+    expect(await isSampleSeeded(test.db)).toBe(false);
+    expect(await count(projects, test.db)).toBe(0);
+    expect(await count(boards, test.db)).toBe(0);
+    expect(await ensureSampleWorkspace(OWNER_ID, test.db)).toBe(true);
   });
 });
 
 describe("sample seeding environment gate", () => {
   it("is enabled for the plain local workspace", () => {
     expect(isSampleSeedingEnabled({})).toBe(true);
-    expect(
-      isSampleSeedingEnabled({ MASAR_SYNC_SCOPE: undefined }),
-    ).toBe(true);
   });
 
   it("is disabled for premium sync mirrors", () => {

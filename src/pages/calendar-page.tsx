@@ -7,47 +7,24 @@ import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/client-api";
+import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { CalendarData } from "@/lib/types";
 
 export function CalendarPage() {
-  const [data, setData] = React.useState<CalendarData | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [attempt, setAttempt] = React.useState(0);
+  const { data, error, loading, retry, refresh } = useApiResource(
+    "calendar",
+    React.useCallback(
+      () => api<{ calendar: CalendarData }>("/api/calendar").then((result) => result.calendar),
+      [],
+    ),
+    "Could not load the calendar.",
+  );
   const showSkeleton = useDelayedLoading(loading);
 
-  React.useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    void api<{ calendar: CalendarData }>("/api/calendar")
-      .then((result) => {
-        if (active) setData(result.calendar);
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setError(caught instanceof Error ? caught.message : "Could not load the calendar.");
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [attempt]);
-
   useOnSyncComplete(() => {
-    void api<{ calendar: CalendarData }>("/api/calendar")
-      .then((result) => {
-        setData(result.calendar);
-        setError(null);
-      })
-      .catch(() => {
-        /* Keep the current calendar if a background refresh fails. */
-      });
+    void refresh();
   });
 
   if (loading) {
@@ -73,7 +50,7 @@ export function CalendarPage() {
             {error ?? "Your workspace could not be reached. Please try again."}
           </p>
           <div className="mt-5 flex justify-center gap-2">
-            <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
+            <Button onClick={retry}>Try again</Button>
             <Button asChild variant="outline">
               <Link to="/">Back to overview</Link>
             </Button>

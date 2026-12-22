@@ -24,6 +24,7 @@ import {
   type ConflictLookup,
 } from "@/lib/conflict-diff";
 import { formatDateTime } from "@/lib/dates";
+import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { BoardDetail, SyncConflictView } from "@/lib/types";
@@ -46,42 +47,32 @@ const TYPE_LABEL: Record<SyncConflictView["entityType"], string> = {
 };
 
 export function ConflictsPage() {
-  const { refresh, projects, folders } = useWorkspace();
+  const { refresh: refreshWorkspace, projects, folders } = useWorkspace();
   const bridge = window.masarDesktop;
-  const [conflicts, setConflicts] = React.useState<SyncConflictView[]>([]);
+  const {
+    data,
+    error,
+    loading,
+    retry,
+    refresh: refreshConflicts,
+  } = useApiResource(
+    "conflicts",
+    React.useCallback(
+      () => api<{ conflicts: SyncConflictView[] }>("/api/sync/conflicts").then((r) => r.conflicts),
+      [],
+    ),
+    "Could not load conflicts.",
+  );
+  const conflicts = React.useMemo(() => data ?? [], [data]);
   const [boardLookups, setBoardLookups] = React.useState<
     Record<string, { columns: Map<string, string>; labels: Map<string, string> }>
   >({});
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = React.useState<Choice | null>(null);
   const showSkeleton = useDelayedLoading(loading);
 
-  const load = React.useCallback(async (silent = false) => {
-    if (!silent) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      const data = await api<{ conflicts: SyncConflictView[] }>("/api/sync/conflicts");
-      setConflicts(data.conflicts);
-      if (silent) setError(null);
-    } catch (caught) {
-      if (!silent) {
-        setError(caught instanceof Error ? caught.message : "Could not load conflicts.");
-      }
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, []);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
   useOnSyncComplete(() => {
-    void load(true);
+    void refreshConflicts();
   });
 
   const boardIds = React.useMemo(
@@ -93,12 +84,16 @@ export function ConflictsPage() {
       ).sort(),
     [conflicts],
   );
+
+  /** Empty lookup table until the per-board details below arrive. */
+  const boardLookupsForRender = React.useMemo(() => {
+    if (boardIds.length === 0) return {};
+    return boardLookups;
+  }, [boardIds.length, boardLookups]);
+
   React.useEffect(() => {
+    if (boardIds.length === 0) return;
     let active = true;
-    if (boardIds.length === 0) {
-      setBoardLookups({});
-      return;
-    }
     void Promise.all(
       boardIds.map(async (boardId) => {
         try {
@@ -138,7 +133,7 @@ export function ConflictsPage() {
   );
 
   function lookupFor(conflict: SyncConflictView): ConflictLookup {
-    const board = conflict.boardId ? boardLookups[conflict.boardId] : undefined;
+    const board = conflict.boardId ? boardLookupsForRender[conflict.boardId] : undefined;
     return {
       columns: board?.columns ?? new Map(),
       labels: board?.labels ?? new Map(),
@@ -173,7 +168,7 @@ export function ConflictsPage() {
           description: `${completed} resolved, ${failed} still need attention.`,
         });
       }
-      await Promise.all([load(true), refresh()]);
+      await Promise.all([refreshConflicts(), refreshWorkspace()]);
     } finally {
       setBulkBusy(null);
     }
@@ -189,7 +184,7 @@ export function ConflictsPage() {
     try {
       await bridge.resolveSyncConflict(conflict.id, choice);
       toast.success(choice === "cloud" ? "Cloud version kept" : "This device’s version kept");
-      await Promise.all([load(true), refresh()]);
+      await Promise.all([refreshConflicts(), refreshWorkspace()]);
     } catch (caught) {
       toast.error("Could not resolve conflict", {
         description: errorMessage(caught),
@@ -261,7 +256,7 @@ export function ConflictsPage() {
               Could not load sync conflicts
             </p>
             <p className="mt-1 text-[12px] text-muted-foreground">{error}</p>
-            <Button className="mt-4" size="sm" onClick={() => void load()}>
+            <Button className="mt-4" size="sm" onClick={retry}>
               Try again
             </Button>
           </div>

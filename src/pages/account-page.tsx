@@ -43,7 +43,7 @@ export function AccountPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [premium, setPremium] = React.useState<PremiumStatus | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(() => !bridge);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -56,40 +56,50 @@ export function AccountPage() {
   const showSkeleton = useDelayedLoading(loading || !premium);
 
   React.useEffect(() => {
-    if (!bridge) {
-      setLoading(false);
-      return;
-    }
+    if (!bridge) return;
     let active = true;
-    void bridge
-      .getPremiumStatus()
-      .then((status) => {
+    void (async () => {
+      try {
+        const status = await bridge.getPremiumStatus();
         if (active) setPremium(status);
-      })
-      .catch((caught: unknown) => {
+      } catch (caught) {
         if (active) {
           setError(caught instanceof Error ? caught.message : "Could not load your account.");
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    })();
     return () => {
       active = false;
     };
   }, [bridge]);
 
-  React.useEffect(() => {
+  /**
+   * `?deleted=1` arrives from the account-deletion flow. The notice is kept in
+   * state so it survives the history replacement that strips the query
+   * string; the effect only performs the external side effects.
+   */
+  const deletedRequested = React.useMemo(() => {
     const params = new URLSearchParams(location.search);
-    if (params.get("deleted") !== "1") return;
+    return params.get("deleted") === "1";
+  }, [location.search]);
+
+  const [deletedHandled, setDeletedHandled] = React.useState(false);
+  if (deletedRequested && !deletedHandled) {
+    setDeletedHandled(true);
     setNotice(
       "Your Masar account and all synced data were permanently deleted. Your offline local workspace is still available.",
     );
+  }
+
+  React.useEffect(() => {
+    if (!deletedHandled) return;
     toast.success("Account deleted", {
       description: "Your account and synced data were permanently deleted.",
     });
     navigate("/account", { replace: true });
-  }, [location.search, navigate]);
+  }, [deletedHandled, navigate]);
 
   async function perform(label: string, action: () => Promise<PremiumStatus>) {
     if (busy) return;

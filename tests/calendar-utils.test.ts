@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import {
   formatCalendarPeriod,
   getCalendarTaskStatus,
+  getTaskStatusDotClass,
   groupTasksByDueDate,
   monthGridDates,
   sortCalendarTasks,
@@ -133,5 +134,34 @@ describe("formatCalendarPeriod", () => {
     expect(formatCalendarPeriod("month", cursor)).toBe("June 2026");
     expect(formatCalendarPeriod("week", cursor)).toBe("Jun 15 – Jun 21, 2026");
     expect(formatCalendarPeriod("day", cursor)).toBe("Thursday, June 18, 2026");
+  });
+});
+
+describe("getTaskStatusDotClass", () => {
+  it("marks unscheduled tasks as muted", () => {
+    const dot = getTaskStatusDotClass(calendarTask({ id: "t1", dueDate: null }));
+    expect(dot).toBe("bg-muted-foreground/30");
+  });
+
+  it("colours overdue tasks rose", () => {
+    const dot = getTaskStatusDotClass(
+      calendarTask({ id: "t1", dueDate: "2026-01-01", columnDone: false }),
+    );
+    expect(dot).toBe("bg-rose-500");
+  });
+
+  it("colours due-today tasks amber", () => {
+    const today = format(new Date(), "yyyy-MM-dd");
+    const dot = getTaskStatusDotClass(
+      calendarTask({ id: "t1", dueDate: today, columnDone: false }),
+    );
+    expect(dot).toBe("bg-amber-500");
+  });
+
+  it("colours completed tasks emerald regardless of the due date", () => {
+    const dot = getTaskStatusDotClass(
+      calendarTask({ id: "t1", dueDate: "2026-01-01", columnDone: true }),
+    );
+    expect(dot).toBe("bg-emerald-500");
   });
 });

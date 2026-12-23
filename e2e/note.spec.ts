@@ -146,17 +146,18 @@ test.describe("note workflows", () => {
       await expect(page.getByRole("menu")).toHaveCount(0);
       await page.keyboard.press("Escape");
 
-      // Undo may also have removed the empty paragraph (edits within 500ms
-      // share one history entry), so start a fresh one after the heading and
-      // convert that instead; the outline check below still needs the heading.
-      // Jump to the end of the document rather than pressing End so the caret
-      // never sits mid-heading (which would split the heading on Enter).
       await editor.locator('[data-content-type="heading"]').first().click();
       await expect(toolbar.getByRole("button", { name: "Heading 1", exact: true })).toHaveAttribute(
         "aria-pressed",
         "true",
       );
-      await page.keyboard.press("ControlOrMeta+End");
+      const editorBox = await editor.boundingBox();
+      const lastBlockBox = await editor.locator("[data-content-type]").last().boundingBox();
+      if (!editorBox || !lastBlockBox) throw new Error("Editor content is not laid out");
+      await page.mouse.click(
+        editorBox.x + editorBox.width - 8,
+        lastBlockBox.y + lastBlockBox.height - 4,
+      );
       await page.keyboard.press("Enter");
       await expect(editor.locator('[data-content-type="paragraph"]').first()).toBeVisible();
       await toolbar.getByRole("button", { name: "Checklist" }).click();

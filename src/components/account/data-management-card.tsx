@@ -419,10 +419,15 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
                 type="button"
                 variant="outline"
                 size="sm"
+                className="w-40"
                 onClick={() => void startImport()}
                 disabled={busy !== null}
               >
-                {busy === "inspect" ? <Loader2 className="animate-spin" /> : <Upload />}
+                {busy === "inspect" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Upload className="size-4 shrink-0" />
+                )}
                 Import workspace…
               </Button>
               {!bridge && (
@@ -451,10 +456,15 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
                 type="button"
                 variant="outline"
                 size="sm"
+                className="w-40"
                 onClick={() => void exportWorkspace()}
                 disabled={busy !== null}
               >
-                {busy === "export" ? <Loader2 className="animate-spin" /> : <Download />}
+                {busy === "export" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Download className="size-4 shrink-0" />
+                )}
                 Export workspace
               </Button>
             </div>

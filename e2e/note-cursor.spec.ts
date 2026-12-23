@@ -52,15 +52,10 @@ test.describe("note cursor behaviour", () => {
       await page.keyboard.type("X");
       await expect(lines.nth(2)).toContainText("X");
 
-      const editorBox = await editor.boundingBox();
-      if (!editorBox) throw new Error("Could not measure the editor");
-      await page.mouse.click(
-        editorBox.x + editorBox.width / 2,
-        editorBox.y + editorBox.height - 30,
-      );
-      await page.keyboard.type("END");
       // BlockNote turns a click on the trailing block into a new paragraph
       // at the end of the document, so the text lands on its own line.
+      await editor.locator(".bn-trailing-block").click();
+      await page.keyboard.type("END");
       await expect(lines.nth(3)).toHaveText("Fourth line here");
       await expect(lines.nth(4)).toHaveText("END");
 

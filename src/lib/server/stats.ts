@@ -116,19 +116,21 @@ export async function getDashboardData(
     totalEffort += effortPoints;
   }
 
-  const boardStats: BoardStats[] = boardSummaries.map((board) => {
-    const boardTasks = allTasks.filter((task) => task.boardId === board.id);
-    return {
-      boardId: board.id,
-      name: board.name,
-      total: boardTasks.length,
-      done: boardTasks.filter((task) => isDone(task.columnId)).length,
-      open: boardTasks.filter((task) => !isDone(task.columnId)).length,
-      overdue: boardTasks.filter(
-        (task) => !isDone(task.columnId) && task.dueDate && task.dueDate < today,
-      ).length,
-    };
-  });
+  const boardStats: BoardStats[] = boardSummaries
+    .filter((board) => board.type === "kanban")
+    .map((board) => {
+      const boardTasks = allTasks.filter((task) => task.boardId === board.id);
+      return {
+        boardId: board.id,
+        name: board.name,
+        total: boardTasks.length,
+        done: boardTasks.filter((task) => isDone(task.columnId)).length,
+        open: boardTasks.filter((task) => !isDone(task.columnId)).length,
+        overdue: boardTasks.filter(
+          (task) => !isDone(task.columnId) && task.dueDate && task.dueDate < today,
+        ).length,
+      };
+    });
 
   const enrich = (task: (typeof allTasks)[number]): DashboardTask => {
     const column = columnMap.get(task.columnId);

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  assertBackupIntegrity,
+  assertBackupLimits,
   BackupValidationError,
+  countBackupEntities,
   isRestoreConfirmed,
   parseBackup,
   RESTORE_CONFIRMATION_PHRASE,
@@ -160,5 +163,96 @@ describe("backup format", () => {
     expect(isRestoreConfirmed("restore")).toBe(false);
     expect(isRestoreConfirmed("RESTORE ")).toBe(false);
     expect(isRestoreConfirmed("")).toBe(false);
+  });
+
+  it("rejects a folder hierarchy that contains a cycle", () => {
+    const backup = makeBackup();
+    backup.workspace.folders = [
+      {
+        id: "folder-a",
+        project_id: "project-1",
+        parent_id: "folder-b",
+        name: "A",
+        position: 0,
+        created_at: 1_000,
+        updated_at: 2_000,
+      },
+      {
+        id: "folder-b",
+        project_id: "project-1",
+        parent_id: "folder-a",
+        name: "B",
+        position: 0,
+        created_at: 1_000,
+        updated_at: 2_000,
+      },
+    ];
+    expect(() => parseBackup(backup)).toThrow(/folder cycle/);
+    expect(() => assertBackupIntegrity(backup)).toThrow(/folder cycle/);
+  });
+
+  it("accepts a deep but acyclic folder hierarchy", () => {
+    const backup = makeBackup();
+    backup.workspace.folders = [
+      {
+        id: "folder-root",
+        project_id: "project-1",
+        parent_id: null,
+        name: "Root",
+        position: 0,
+        created_at: 1_000,
+        updated_at: 2_000,
+      },
+      {
+        id: "folder-child",
+        project_id: "project-1",
+        parent_id: "folder-root",
+        name: "Child",
+        position: 0,
+        created_at: 1_000,
+        updated_at: 2_000,
+      },
+      {
+        id: "folder-grandchild",
+        project_id: "project-1",
+        parent_id: "folder-child",
+        name: "Grandchild",
+        position: 0,
+        created_at: 1_000,
+        updated_at: 2_000,
+      },
+    ];
+    expect(parseBackup(backup).workspace.folders).toHaveLength(3);
+  });
+
+  it("rejects a duplicated task label pair", () => {
+    const backup = makeBackup();
+    backup.workspace.task_labels.push({ ...backup.workspace.task_labels[0]! });
+    expect(() => parseBackup(backup)).toThrow(/duplicate task label/);
+  });
+
+  it("counts every row and enforces the entity budget", () => {
+    const backup = parseBackup(makeBackup());
+    expect(countBackupEntities(backup)).toBe(14);
+    const previous = process.env.MASAR_MAX_BACKUP_ENTITIES;
+    process.env.MASAR_MAX_BACKUP_ENTITIES = "13";
+    try {
+      expect(() => assertBackupLimits(backup)).toThrow(/too many items/);
+      expect(() => parseBackup(makeBackup())).toThrow(/too many items/);
+    } finally {
+      if (previous === undefined) delete process.env.MASAR_MAX_BACKUP_ENTITIES;
+      else process.env.MASAR_MAX_BACKUP_ENTITIES = previous;
+    }
+  });
+
+  it("accepts a backup at exactly the entity limit", () => {
+    const previous = process.env.MASAR_MAX_BACKUP_ENTITIES;
+    process.env.MASAR_MAX_BACKUP_ENTITIES = "14";
+    try {
+      expect(() => parseBackup(makeBackup())).not.toThrow();
+    } finally {
+      if (previous === undefined) delete process.env.MASAR_MAX_BACKUP_ENTITIES;
+      else process.env.MASAR_MAX_BACKUP_ENTITIES = previous;
+    }
   });
 });

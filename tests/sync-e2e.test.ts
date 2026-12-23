@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server";
 
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 
 import { createLocalApp } from "@/server/app";
@@ -1277,5 +1277,57 @@ describe("sync engine failure handling", () => {
 
     expect(logs.some((line) => line.includes("moved backwards"))).toBe(true);
     expect(await boardNames(mirror)).toEqual(["Restored"]);
+  });
+});
+
+describe("sync pause during a workspace restore", () => {
+  it("syncNow returns the current status without starting a cycle while paused", async () => {
+    const paused = true;
+    let cycles = 0;
+    const client = {
+      me: async () => {
+        cycles += 1;
+        throw new Error("cycle ran while paused");
+      },
+    };
+    const engine = engineFor(client, "http://127.0.0.1:1", {
+      getClient: () => (paused ? null : (client as unknown as PremiumApiClient)),
+    });
+
+    const status = engine.getStatus();
+    await expect(engine.syncNow("restore")).resolves.toBe(status);
+    expect(cycles).toBe(0);
+    expect(engine.getStatus()).toBe(status);
+    // idle() drains nothing because no cycle is in flight.
+    await engine.idle();
+    expect(cycles).toBe(0);
+  });
+
+  it("does not queue a debounced cycle while paused, and queues again after resuming", async () => {
+    vi.useFakeTimers();
+    try {
+      let paused = true;
+      let cycles = 0;
+      const client = {
+        me: async () => {
+          cycles += 1;
+          throw new Error("debounced cycle");
+        },
+      };
+      const engine = engineFor(client, "http://127.0.0.1:1", {
+        getClient: () => (paused ? null : (client as unknown as PremiumApiClient)),
+      });
+
+      engine.notifyDataChanged();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(cycles).toBe(0);
+
+      paused = false;
+      engine.notifyDataChanged();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(cycles).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

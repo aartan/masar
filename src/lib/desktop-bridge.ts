@@ -47,10 +47,22 @@ export interface BackupRestoreResult {
   mode: "offline" | "online";
   summary: BackupSummaryView;
   /**
-   * Set when the cloud workspace was restored but the local copy could not be
-   * updated, mirroring the account deletion cleanup warning.
+   * Set when the cloud workspace was restored (or may have been restored) but
+   * the local copy could not be updated, mirroring the account deletion
+   * cleanup warning.
    */
   cleanupWarning: string | null;
+  /**
+   * One-click recovery offered alongside `cleanupWarning`: either undo the
+   * cloud restore from the server snapshot, or retry an ambiguous restore via
+   * its idempotency key.
+   */
+  recoveryAction: "restore-previous" | "retry" | null;
+}
+
+export interface BackupRecoverResult {
+  summary: BackupSummaryView;
+  recovered: "local" | "cloud";
 }
 
 export interface MasarDesktopBridge {
@@ -85,6 +97,11 @@ export interface MasarDesktopBridge {
   inspectBackup(): Promise<BackupInspectionResult>;
   /** Restore the previously inspected backup into the active workspace. */
   restoreBackup(handle: string): Promise<BackupRestoreResult>;
+  /**
+   * Restore the automatic pre-restore recovery snapshot. For a synced account
+   * this also restores the previous cloud workspace from its snapshot.
+   */
+  recoverWorkspace(): Promise<BackupRecoverResult>;
   notifyDataChanged(): Promise<void>;
   onSyncStatus(listener: (status: SyncStatus) => void): () => void;
 }

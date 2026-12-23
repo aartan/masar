@@ -26,6 +26,14 @@ export function maxBackupBytes(): number {
   return Number.isFinite(value) && value > 0 ? Math.trunc(value) : DEFAULT_MAX_BACKUP_BYTES;
 }
 
+/** Largest accepted number of rows across every workspace table. */
+export const DEFAULT_MAX_BACKUP_ENTITIES = 50_000;
+
+export function maxBackupEntities(): number {
+  const value = Number(process.env.MASAR_MAX_BACKUP_ENTITIES ?? DEFAULT_MAX_BACKUP_ENTITIES);
+  return Number.isFinite(value) && value > 0 ? Math.trunc(value) : DEFAULT_MAX_BACKUP_ENTITIES;
+}
+
 /** All timestamps are Unix epoch milliseconds, matching the local database. */
 const timestampMs = z.number().int().nonnegative();
 const nullableTimestamp = timestampMs.nullable();
@@ -240,6 +248,68 @@ export function summarizeBackup(backup: BackupFile): BackupSummary {
   };
 }
 
+/** Total number of rows across every workspace table. */
+export function countBackupEntities(backup: BackupFile): number {
+  return Object.values(backup.workspace).reduce((total, rows) => total + rows.length, 0);
+}
+
+/**
+ * Reject backups that exceed the configured entity budget. Enforced both when
+ * the desktop inspects a file and when the local API restores it.
+ */
+export function assertBackupLimits(backup: BackupFile): void {
+  const limit = maxBackupEntities();
+  const count = countBackupEntities(backup);
+  if (count > limit) {
+    throw new BackupValidationError(
+      `The backup contains too many items (${count}; the limit is ${limit}).`,
+    );
+  }
+}
+
+/**
+ * Stable JSON representation used for fingerprints and deep comparisons. Keys
+ * are sorted recursively so PostgreSQL JSONB key reordering and SQLite row
+ * reconstruction compare equal.
+ */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, entryValue]) => entryValue !== undefined)
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  return `{${entries
+    .map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalJson(entryValue)}`)
+    .join(",")}}`;
+}
+
+/**
+ * Canonical form of a workspace where table rows are sorted independently of
+ * import/export ordering. Used to verify a restored workspace matches the
+ * backup it came from.
+ */
+export function canonicalWorkspace(workspace: BackupWorkspace): BackupWorkspace {
+  const result: Record<string, unknown[]> = {};
+  for (const [table, rows] of Object.entries(workspace)) {
+    result[table] = [...(rows as Array<Record<string, unknown>>)].sort((left, right) => {
+      const a = canonicalJson(left);
+      const b = canonicalJson(right);
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+  }
+  return result as unknown as BackupWorkspace;
+}
+
+export function canonicalWorkspaceJson(workspace: BackupWorkspace): string {
+  return canonicalJson(canonicalWorkspace(workspace));
+}
+
+export function workspacesEqual(left: BackupWorkspace, right: BackupWorkspace): boolean {
+  return canonicalWorkspaceJson(left) === canonicalWorkspaceJson(right);
+}
+
 /**
  * Reject ids that appear more than once inside one table. A duplicate id in a
  * backup is corruption: the restore would silently collapse two rows.
@@ -310,6 +380,22 @@ function assertReferences(workspace: BackupWorkspace): void {
       throw new BackupValidationError(
         `The backup is missing parent folder ${row.parent_id} referenced by folder ${row.id}.`,
       );
+    }
+  }
+  // Folder nesting must be a rooted tree. A cycle would otherwise fail late
+  // during insertion with an opaque foreign-key error.
+  const foldersById = new Map(workspace.folders.map((row) => [row.id, row]));
+  for (const row of workspace.folders) {
+    const visited = new Set<string>([row.id]);
+    let parentId = row.parent_id;
+    while (parentId !== null) {
+      if (visited.has(parentId)) {
+        throw new BackupValidationError(
+          `The backup contains a folder cycle involving folder ${row.id}.`,
+        );
+      }
+      visited.add(parentId);
+      parentId = foldersById.get(parentId)?.parent_id ?? null;
     }
   }
   for (const row of workspace.boards) {
@@ -414,6 +500,7 @@ export function parseBackup(input: unknown): BackupFile {
     );
   }
   const backup = result.data;
+  assertBackupLimits(backup);
   assertBackupIntegrity(backup);
   return backup;
 }

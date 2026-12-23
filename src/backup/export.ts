@@ -2,6 +2,9 @@ import type { Client } from "@libsql/client";
 
 import type { BackupFile } from "./format";
 
+/** Anything that can execute SQL: a client or an open transaction. */
+export type BackupQueryable = Pick<Client, "execute">;
+
 /**
  * Read every workspace table from the active database and build a backup
  * document. Rows keep their original ids, relationships and epoch-millisecond
@@ -25,8 +28,8 @@ function asNullableNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : null;
 }
 
-export async function exportWorkspace(
-  client: Client,
+export async function exportWorkspaceFrom(
+  client: BackupQueryable,
   exportedAt = new Date(),
   app: { name: string; version: string } = { name: "masar", version: "unknown" },
 ): Promise<BackupFile> {
@@ -197,4 +200,30 @@ export async function exportWorkspace(
       }),
     },
   };
+}
+
+/**
+ * Export inside a read transaction so concurrent writes can never produce a
+ * torn document containing some tables from before and others after a commit.
+ */
+export async function exportWorkspace(
+  client: Client,
+  exportedAt = new Date(),
+  app: { name: string; version: string } = { name: "masar", version: "unknown" },
+): Promise<BackupFile> {
+  const tx = await client.transaction("read");
+  try {
+    const backup = await exportWorkspaceFrom(tx, exportedAt, app);
+    await tx.commit();
+    return backup;
+  } catch (error) {
+    try {
+      await tx.rollback();
+    } catch {
+      /* the read transaction may already be closed */
+    }
+    throw error;
+  } finally {
+    tx.close();
+  }
 }

@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createLocalApp } from "@/server/app";
 import { getDb } from "@/db";
 import { parseBackup, summarizeBackup } from "@/backup/format";
+import { clearRecoveryFiles } from "@/backup/recovery";
 import { getLocalUser } from "@/lib/server/desktop";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 import { makeBackup } from "./helpers/backup-fixtures";
@@ -24,6 +25,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await clearRecoveryFiles();
   await test.client.execute("delete from sync_changes");
   await test.client.execute("delete from sync_conflicts");
   await test.client.execute("delete from sync_entity_revisions");
@@ -43,8 +45,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await clearRecoveryFiles();
   delete process.env.MASAR_SYNC_SCOPE;
   delete process.env.MASAR_MAX_BACKUP_BYTES;
+  delete process.env.MASAR_MAX_BACKUP_ENTITIES;
 });
 
 async function request(path: string, init: RequestInit = {}) {
@@ -131,11 +135,15 @@ describe("backup routes", () => {
     await test.client.execute(
       "insert into sync_state (id, device_id, remote_user_id, last_revision, bootstrapped, applying) values (1, 'dev-1', 'remote-user-a', 5, 1, 0)",
     );
+    // Cloud sync stores images in R2, so an online backup references them by
+    // canonical URL instead of embedding data URLs.
+    const onlineBackup = makeBackup();
+    onlineBackup.workspace.task_images[0]!.url = "/api/images/image-1";
 
     const response = await request("/api/backup/restore", {
       method: "POST",
       body: JSON.stringify({
-        backup: makeBackup(),
+        backup: onlineBackup,
         revisions: {
           workspaceRevision: 12,
           entities: [
@@ -160,5 +168,79 @@ describe("backup routes", () => {
       "select last_revision, applying from sync_state where id = 1",
     );
     expect(state.rows[0]).toMatchObject({ last_revision: 12, applying: 0 });
+  });
+
+  it("saves an automatic recovery snapshot and can restore the previous workspace", async () => {
+    const original = makeBackup();
+    original.workspace.projects[0]!.name = "Original";
+    const first = await request("/api/backup/restore", {
+      method: "POST",
+      body: JSON.stringify({ backup: original }),
+    });
+    expect(first.status).toBe(200);
+
+    const incoming = makeBackup();
+    incoming.workspace.projects[0]!.name = "Incoming";
+    const second = await request("/api/backup/restore", {
+      method: "POST",
+      body: JSON.stringify({ backup: incoming }),
+    });
+    expect(second.status).toBe(200);
+    const restoredBody = await json<{
+      recovery: { snapshotId: string; createdAt: string };
+    }>(second);
+    expect(restoredBody.recovery.snapshotId).toBeTruthy();
+    expect(
+      (await test.client.execute("select name from projects where id = 'project-1'")).rows[0],
+    ).toEqual({ name: "Incoming" });
+
+    const infoResponse = await request("/api/backup/recovery");
+    expect(infoResponse.status).toBe(200);
+    const info = await json<{
+      available: boolean;
+      snapshot: { id: string; summary: { projects: number } };
+    }>(infoResponse);
+    expect(info.available).toBe(true);
+    expect(info.snapshot.id).toBe(restoredBody.recovery.snapshotId);
+    expect(info.snapshot.summary.projects).toBe(1);
+
+    const recoverResponse = await request("/api/backup/recover", { method: "POST" });
+    expect(recoverResponse.status).toBe(200);
+    const recovered = await json<{ recoveredFrom: { snapshotId: string } }>(recoverResponse);
+    expect(recovered.recoveredFrom.snapshotId).toBe(restoredBody.recovery.snapshotId);
+    expect(
+      (await test.client.execute("select name from projects where id = 'project-1'")).rows[0],
+    ).toEqual({ name: "Original" });
+  });
+
+  it("rejects embedded free-workspace images for an online restore before changing data", async () => {
+    process.env.MASAR_SYNC_SCOPE = "remote-user-a";
+    const response = await request("/api/backup/restore", {
+      method: "POST",
+      body: JSON.stringify({
+        backup: makeBackup(),
+        revisions: { workspaceRevision: 1, entities: [] },
+      }),
+    });
+    expect(response.status).toBe(422);
+    expect(await json<{ error: string }>(response)).toMatchObject({
+      error: expect.stringContaining("embedded images"),
+    });
+    const rows = await test.client.execute("select count(*) as count from projects");
+    expect(Number(rows.rows[0]?.count ?? 0)).toBe(0);
+    const info = await json<{ available: boolean }>(await request("/api/backup/recovery"));
+    expect(info.available).toBe(false);
+  });
+
+  it("rejects a backup that exceeds the configured entity limit", async () => {
+    process.env.MASAR_MAX_BACKUP_ENTITIES = "2";
+    const response = await request("/api/backup/restore", {
+      method: "POST",
+      body: JSON.stringify({ backup: makeBackup() }),
+    });
+    expect(response.status).toBe(422);
+    expect(await json<{ error: string }>(response)).toMatchObject({
+      error: expect.stringContaining("too many items"),
+    });
   });
 });

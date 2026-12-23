@@ -11,6 +11,7 @@ import type {
 import type {
   BackupExportResult,
   BackupInspectionResult,
+  BackupRecoverResult,
   BackupRestoreResult,
   DesktopState,
   ThemePreference,
@@ -50,6 +51,7 @@ contextBridge.exposeInMainWorld("masarDesktop", {
   exportBackup: () => invoke<BackupExportResult>("masar:export-backup"),
   inspectBackup: () => invoke<BackupInspectionResult>("masar:inspect-backup"),
   restoreBackup: (handle: string) => invoke<BackupRestoreResult>("masar:restore-backup", handle),
+  recoverWorkspace: () => invoke<BackupRecoverResult>("masar:recover-workspace"),
   notifyDataChanged: () => invoke<void>("masar:notify-data-change"),
   onSyncStatus: (listener: (status: SyncStatus) => void) => {
     const handler = (_event: unknown, status: SyncStatus) => listener(status);

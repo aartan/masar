@@ -305,12 +305,28 @@ export class PremiumApiClient {
    * removed entities) so the local mirror can seed its revision table instead
    * of re-pushing the restored data.
    */
-  restoreWorkspace(backup: unknown): Promise<{
+  restoreWorkspace(
+    backup: unknown,
+    idempotencyKey: string,
+  ): Promise<{
     workspaceRevision: number;
     entities: Array<{ entityType: string; entityId: string; revision: number }>;
+    snapshotId: string;
   }> {
     return this.request("POST", "/v1/sync/restore", {
       body: { backup },
+      headers: { "Idempotency-Key": idempotencyKey },
+      timeoutMs: 120_000,
+    });
+  }
+
+  /** Download the pre-restore recovery snapshot retained by the server. */
+  getRestoreSnapshot(snapshotId: string): Promise<{
+    id: string;
+    createdAt: string;
+    backup: unknown;
+  }> {
+    return this.request("GET", `/v1/sync/restore-snapshots/${encodeURIComponent(snapshotId)}`, {
       timeoutMs: 120_000,
     });
   }

@@ -126,6 +126,28 @@ export function AccountPage() {
     navigate("/account", { replace: true });
   }, [restoredHandled, navigate]);
 
+  /** `?recovered=1` arrives when the previous workspace recovery copy is restored. */
+  const recoveredRequested = React.useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get("recovered") === "1";
+  }, [location.search]);
+
+  const [recoveredHandled, setRecoveredHandled] = React.useState(false);
+  if (recoveredRequested && !recoveredHandled) {
+    setRecoveredHandled(true);
+    setNotice(
+      "Your previous workspace was restored from the automatic recovery copy and verified.",
+    );
+  }
+
+  React.useEffect(() => {
+    if (!recoveredHandled) return;
+    toast.success("Previous workspace restored", {
+      description: "The recovery copy was restored and verified against the saved snapshot.",
+    });
+    navigate("/account", { replace: true });
+  }, [recoveredHandled, navigate]);
+
   async function perform(label: string, action: () => Promise<PremiumStatus>) {
     if (busy) return;
     setBusy(label);

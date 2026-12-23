@@ -103,7 +103,10 @@ export default function OverviewPage() {
 
     return (
       <PageSkeleton label="Loading overview" scroll>
-        <OverviewSkeleton projectCount={projects.length} boardCount={boards.length} />
+        <OverviewSkeleton
+          projectCount={projects.length}
+          boardCount={boards.filter((board) => board.type === "kanban").length}
+        />
       </PageSkeleton>
     );
   }

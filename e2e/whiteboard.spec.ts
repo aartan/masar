@@ -161,6 +161,104 @@ test("opens a whiteboard from the sidebar, autosaves drawings and renames it", a
   }
 });
 
+test("centers an off-origin scene when the whiteboard opens", async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const project = await createProject(page.request, uniqueName("Whiteboard centering"));
+  const boardName = uniqueName("Centered canvas");
+  let boardId: string | undefined;
+
+  const contentCenters = async (): Promise<{
+    contentCenterX: number;
+    contentCenterY: number;
+    canvasCenterX: number;
+    canvasCenterY: number;
+  } | null> => {
+    const scan = await page.evaluate(() => {
+      const canvasElement = document.querySelector<HTMLCanvasElement>(".excalidraw canvas.static");
+      if (!canvasElement) return null;
+      const ctx = canvasElement.getContext("2d");
+      if (!ctx) return null;
+      const { width, height } = canvasElement;
+      const data = ctx.getImageData(0, 0, width, height).data;
+      let minX = width;
+      let minY = height;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const i = (y * width + x) * 4;
+          if (data[i] === 231 && data[i + 1] === 245 && data[i + 2] === 255) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) return null;
+      return { width, height, minX, minY, maxX, maxY };
+    });
+    if (!scan) return null;
+    return {
+      contentCenterX: (scan.minX + scan.maxX) / 2,
+      contentCenterY: (scan.minY + scan.maxY) / 2,
+      canvasCenterX: scan.width / 2,
+      canvasCenterY: scan.height / 2,
+    };
+  };
+
+  try {
+    const board = await createBoard(page.request, boardName, {
+      projectId: project.id,
+      type: "whiteboard",
+    });
+    boardId = board.id;
+
+    // A rectangle far from the scene origin: Excalidraw's scroll-to-content
+    // heuristic would settle on a skewed view, but the app centers the
+    // content bounds when the board opens.
+    const scene = JSON.stringify({
+      elements: [
+        {
+          id: "off-origin-rect",
+          type: "rectangle",
+          x: 1200,
+          y: 800,
+          width: 200,
+          height: 100,
+          backgroundColor: "#e7f5ff",
+        },
+      ],
+      appState: { scrollX: 0, scrollY: 0, zoom: { value: 1 } },
+      files: {},
+    });
+    const saved = await page.request.put(`/api/boards/${boardId}/scene`, {
+      data: { scene },
+    });
+    expect(saved.ok()).toBe(true);
+
+    await page.goto(`/boards/${boardId}`);
+    const canvas = page.locator(".excalidraw canvas.static");
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+
+    let centers: Awaited<ReturnType<typeof contentCenters>> = null;
+    await expect
+      .poll(async () => {
+        centers = await contentCenters();
+        return centers;
+      })
+      .not.toBeNull();
+    expect(centers).not.toBeNull();
+
+    expect(Math.abs(centers!.contentCenterX - centers!.canvasCenterX)).toBeLessThanOrEqual(12);
+    expect(Math.abs(centers!.contentCenterY - centers!.canvasCenterY)).toBeLessThanOrEqual(12);
+    expect(errors).toEqual([]);
+  } finally {
+    if (boardId) await deleteBoard(page.request, boardId);
+    await deleteProject(page.request, project.id);
+  }
+});
+
 test("shows a load error and reloads the whiteboard scene", async ({ page }) => {
   const boardName = uniqueName("E2E Whiteboard Load Error");
   let boardId: string | undefined;

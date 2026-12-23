@@ -43,10 +43,12 @@ import {
 } from "@/lib/whiteboard-pending-scene";
 import { WhiteboardSaveLoop, type WhiteboardSaveStatus } from "@/lib/whiteboard-save-loop";
 import {
+  centerSceneScroll,
   fileIdsWithEmbeddedImages,
   imageReferenceId,
   parseSceneDocument,
   referencedFileIds,
+  sceneContentBounds,
   sceneImageReferences,
   serializeWhiteboardScene,
 } from "@/lib/whiteboard-scene";
@@ -121,7 +123,6 @@ function parseScene(raw: string): ExcalidrawInitialDataState | null {
         showWelcomeScreen: false,
       },
       files: parsed.files ?? {},
-      scrollToContent: true,
     };
   } catch {
     return null;
@@ -387,6 +388,29 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
               !imageReferenceId((file as Record<string, unknown>).dataURL),
           ),
         ) as Record<string, unknown>;
+        // Excalidraw's scroll-to-content heuristic centers a scene that is
+        // wider than the canvas on the element closest to the viewport corner
+        // instead of the whole content. Compute the centered scroll from the
+        // scene bounds so content opens properly centered.
+        if (parsed) {
+          const bounds = sceneContentBounds(parsed.elements ?? []);
+          const container = containerRef.current;
+          if (bounds && container && container.clientWidth > 0 && container.clientHeight > 0) {
+            const rawZoom = parsed.appState?.zoom as unknown;
+            const zoomValue =
+              rawZoom && typeof rawZoom === "object" && "value" in rawZoom
+                ? (rawZoom as { value?: unknown }).value
+                : rawZoom;
+            parsed.appState = {
+              ...parsed.appState,
+              ...centerSceneScroll(
+                bounds,
+                { width: container.clientWidth, height: container.clientHeight },
+                typeof zoomValue === "number" ? zoomValue : 1,
+              ),
+            };
+          }
+        }
         setInitialData(
           parsed
             ? {

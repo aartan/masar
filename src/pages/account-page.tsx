@@ -546,6 +546,7 @@ export function AccountPage() {
         )}
 
         <DataManagementCard connected={premium.connected} />
+        {premium.connected && <DeleteAccountLink />}
       </div>
     </PageSurface>
   );
@@ -743,7 +744,6 @@ function ConnectedAccount({
       {showSubscribe && hasEndedSubscription && (
         <SubscribeSection busy={busy} onCheckout={onCheckout} />
       )}
-      <DeleteAccountLink />
     </>
   );
 }

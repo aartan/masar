@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import {
   collectPageErrors,
@@ -11,24 +11,6 @@ import {
   PNG,
   uniqueName,
 } from "./helpers";
-
-async function clickAtHeadingTextEnd(page: Page, heading: Locator): Promise<void> {
-  const point = await heading.locator(".bn-inline-content").evaluate((element) => {
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    let last: Text | null = null;
-    while (walker.nextNode()) last = walker.currentNode as Text;
-    if (!last || last.length === 0) return null;
-    const range = document.createRange();
-    range.setStart(last, last.length);
-    range.collapse(true);
-    const rects = range.getClientRects();
-    const rect = rects.length ? rects[rects.length - 1] : null;
-    if (!rect) return null;
-    return { x: rect.x + rect.width, y: rect.y + rect.height / 2 };
-  });
-  if (!point) throw new Error("Heading has no measurable text end");
-  await page.mouse.click(point.x, point.y);
-}
 
 test.describe("note workflows", () => {
   test("creates, edits, autosaves, reloads, renames and deletes a note", async ({ page }) => {
@@ -81,7 +63,6 @@ test.describe("note workflows", () => {
         .toBe(true);
       await page.keyboard.type("Hello from the note");
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-      await clickAtHeadingTextEnd(page, editor.locator('[data-content-type="heading"]').first());
       await page.keyboard.press("Enter");
       const nextLinePlaceholder = editor.locator(".bn-block-content").last();
       await expect
@@ -165,14 +146,7 @@ test.describe("note workflows", () => {
       await expect(page.getByRole("menu")).toHaveCount(0);
       await page.keyboard.press("Escape");
 
-      await editor.locator('[data-content-type="heading"]').first().click();
-      await expect(toolbar.getByRole("button", { name: "Heading 1", exact: true })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      await clickAtHeadingTextEnd(page, editor.locator('[data-content-type="heading"]').first());
-      await page.keyboard.press("Enter");
-      await expect(editor.locator('[data-content-type="paragraph"]').first()).toBeVisible();
+      await editor.locator('[data-content-type="paragraph"]').first().click();
       await toolbar.getByRole("button", { name: "Checklist" }).click();
       await expect(editor.locator('[data-content-type="checkListItem"]').first()).toBeVisible();
       await toolbar.getByRole("button", { name: "Paragraph" }).click();

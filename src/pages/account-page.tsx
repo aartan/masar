@@ -115,12 +115,12 @@ export function AccountPage() {
   const [restoredHandled, setRestoredHandled] = React.useState(false);
   if (restoredRequested && !restoredHandled) {
     setRestoredHandled(true);
-    setNotice("Your workspace was restored from the export. The restored data is now active.");
+    setNotice("Your workspace was imported from the export. The imported data is now active.");
   }
 
   React.useEffect(() => {
     if (!restoredHandled) return;
-    toast.success("Workspace restored", {
+    toast.success("Workspace imported", {
       description: "Your workspace now matches the export contents.",
     });
     navigate("/account", { replace: true });

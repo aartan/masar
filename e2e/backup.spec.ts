@@ -11,7 +11,7 @@ import {
   installDesktopBridge,
 } from "./helpers";
 
-const RESTORE_SUMMARY = {
+const IMPORT_SUMMARY = {
   projects: 2,
   folders: 1,
   boards: 5,
@@ -73,16 +73,16 @@ async function restoreWithTypedConfirmation(
     buffer: Buffer.from(backupText, "utf8"),
   });
   await expect(page.getByText("masar-backup.json")).toBeVisible();
-  await expect(page.getByText("Restore replaces your current workspace.")).toBeVisible();
+  await expect(page.getByText("Import replaces your current workspace.")).toBeVisible();
 
-  const restoreButton = page.getByRole("button", { name: "Restore workspace" });
+  const restoreButton = page.getByRole("button", { name: "Import workspace" });
   await expect(restoreButton).toBeDisabled();
-  await page.locator("#restore-confirmation").fill("RESTORE");
+  await page.locator("#restore-confirmation").fill("IMPORT");
   await expect(restoreButton).toBeEnabled();
   await restoreButton.click();
 
   await expect(page).toHaveURL(/\/account\?restored=1|\/account$/);
-  await expect(page.getByText("Your workspace was restored from the export.")).toBeVisible();
+  await expect(page.getByText("Your workspace was imported from the export.")).toBeVisible();
 
   // The restored entities keep their original ids and relationships.
   const projects = (await (await request.get("/api/projects")).json()) as {
@@ -196,7 +196,7 @@ test.describe("backup & restore (premium bridge)", () => {
       },
     });
 
-    const summary = RESTORE_SUMMARY;
+    const summary = IMPORT_SUMMARY;
     await page.addInitScript(
       ({ inspection, restoreSummary }) => {
         const testWindow = window as unknown as {
@@ -227,16 +227,16 @@ test.describe("backup & restore (premium bridge)", () => {
     );
 
     await page.goto("/account");
-    await page.getByRole("button", { name: "Restore workspace…" }).click();
+    await page.getByRole("button", { name: "Import workspace…" }).click();
     await expect(page.getByText("masar-backup-2026-12-01.json")).toBeVisible();
     await expect(page.locator("dt", { hasText: "Projects" })).toBeVisible();
     await expect(
       page.getByText("Your cloud workspace and this device's synced copy will be overwritten"),
     ).toBeVisible();
 
-    const restoreButton = page.getByRole("button", { name: "Restore workspace" });
+    const restoreButton = page.getByRole("button", { name: "Import workspace" });
     await expect(restoreButton).toBeDisabled();
-    await page.locator("#restore-confirmation").fill("RESTORE");
+    await page.locator("#restore-confirmation").fill("IMPORT");
     await restoreButton.click();
 
     const calls = await page.evaluate(
@@ -296,11 +296,11 @@ test.describe("restore recovery (local workspace)", () => {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(backup), "utf8"),
     });
-    await page.locator("#restore-confirmation").fill("RESTORE");
-    await page.getByRole("button", { name: "Restore workspace" }).click();
+    await page.locator("#restore-confirmation").fill("IMPORT");
+    await page.getByRole("button", { name: "Import workspace" }).click();
 
     await expect(page).toHaveURL(/\/account\?restored=1|\/account$/);
-    await expect(page.getByText("Your workspace was restored from the export.")).toBeVisible();
+    await expect(page.getByText("Your workspace was imported from the export.")).toBeVisible();
 
     const afterRestore = (await (await request.get("/api/projects")).json()) as {
       projects: Array<{ id: string }>;
@@ -337,7 +337,7 @@ test.describe("restore recovery (local workspace)", () => {
 });
 
 test.describe("restore recovery warning (premium bridge)", () => {
-  test("offers restore-previous when the cloud restored but the local copy failed", async ({
+  test("offers restore-previous when the cloud import left the local copy unchanged", async ({
     page,
   }) => {
     await installDesktopBridge(page, {
@@ -379,7 +379,7 @@ test.describe("restore recovery warning (premium bridge)", () => {
           mode: "online",
           summary,
           cleanupWarning:
-            "The cloud workspace was restored, but this device's local copy could not be updated. Restore the previous workspace to undo the cloud restore, or restore the backup again once the issue is resolved.",
+            "The cloud workspace was imported, but this device's local copy could not be updated. Restore the previous workspace to undo the cloud import, or import the export file again once the issue is resolved.",
           recoveryAction: "restore-previous",
         });
         testWindow.masarDesktop!.recoverWorkspace = async () => {
@@ -387,13 +387,13 @@ test.describe("restore recovery warning (premium bridge)", () => {
           return { summary, recovered: "cloud" };
         };
       },
-      { summary: RESTORE_SUMMARY },
+      { summary: IMPORT_SUMMARY },
     );
 
     await page.goto("/account");
-    await page.getByRole("button", { name: "Restore workspace…" }).click();
-    await page.locator("#restore-confirmation").fill("RESTORE");
-    await page.getByRole("button", { name: "Restore workspace" }).click();
+    await page.getByRole("button", { name: "Import workspace…" }).click();
+    await page.locator("#restore-confirmation").fill("IMPORT");
+    await page.getByRole("button", { name: "Import workspace" }).click();
 
     await expect(page.getByRole("alert")).toContainText("local copy could not be updated");
     const recoverButton = page
@@ -450,7 +450,7 @@ test.describe("restore recovery warning (premium bridge)", () => {
           mode: "online",
           summary,
           cleanupWarning:
-            "Masar could not read the sync server's response, so the cloud workspace may have been restored. Retry the restore to finish safely.",
+            "Masar could not read the sync server's response, so the cloud workspace may have been imported. Retry the import to finish safely.",
           recoveryAction: "retry",
         });
         testWindow.masarDesktop!.recoverWorkspace = async () => {
@@ -458,16 +458,16 @@ test.describe("restore recovery warning (premium bridge)", () => {
           return { summary, recovered: "cloud" };
         };
       },
-      { summary: RESTORE_SUMMARY },
+      { summary: IMPORT_SUMMARY },
     );
 
     await page.goto("/account");
-    await page.getByRole("button", { name: "Restore workspace…" }).click();
-    await page.locator("#restore-confirmation").fill("RESTORE");
-    await page.getByRole("button", { name: "Restore workspace" }).click();
+    await page.getByRole("button", { name: "Import workspace…" }).click();
+    await page.locator("#restore-confirmation").fill("IMPORT");
+    await page.getByRole("button", { name: "Import workspace" }).click();
 
     await expect(page.getByRole("alert")).toContainText("could not read the sync server");
-    const retryButton = page.getByRole("button", { name: "Retry restore" });
+    const retryButton = page.getByRole("button", { name: "Retry import" });
     await expect(retryButton).toBeVisible();
     await retryButton.click();
     await expect

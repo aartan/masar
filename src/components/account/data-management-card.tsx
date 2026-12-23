@@ -4,9 +4,9 @@ import { toast } from "sonner";
 
 import {
   BackupValidationError,
-  isRestoreConfirmed,
+  IMPORT_CONFIRMATION_PHRASE,
+  isImportConfirmed,
   parseBackup,
-  RESTORE_CONFIRMATION_PHRASE,
   summarizeBackup,
   type BackupFile,
   type BackupSummary,
@@ -54,13 +54,13 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
   const [error, setError] = React.useState<string | null>(null);
   const [selected, setSelected] = React.useState<SelectedBackup | null>(null);
   const [confirmation, setConfirmation] = React.useState("");
-  const [restoring, setRestoring] = React.useState(false);
+  const [importing, setImporting] = React.useState(false);
   const [recoveryWarning, setRecoveryWarning] = React.useState<RecoveryWarning | null>(null);
   const [recovering, setRecovering] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const pendingBackupRef = React.useRef<BackupFile | null>(null);
 
-  const confirmed = isRestoreConfirmed(confirmation);
+  const confirmed = isImportConfirmed(confirmation);
   const pendingChanges = syncStatus?.pendingChanges ?? 0;
   const conflictCount = workspace.conflictCount;
 
@@ -118,7 +118,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
     }
   }
 
-  async function startRestore() {
+  async function startImport() {
     if (busy) return;
     setBusy("inspect");
     setError(null);
@@ -178,9 +178,9 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
     }
   }
 
-  async function confirmRestore() {
-    if (!confirmed || restoring) return;
-    setRestoring(true);
+  async function confirmImport() {
+    if (!confirmed || importing) return;
+    setImporting(true);
     setError(null);
     setRecoveryWarning(null);
     try {
@@ -197,8 +197,8 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
           });
           setSelected(null);
           setConfirmation("");
-          setRestoring(false);
-          toast.warning("Restore needs attention", { description: result.cleanupWarning });
+          setImporting(false);
+          toast.warning("Import needs attention", { description: result.cleanupWarning });
           return;
         }
         return;
@@ -212,10 +212,10 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
       window.location.href = "/account?restored=1";
     } catch (caught) {
       const message =
-        caught instanceof Error ? caught.message : "The restore could not be completed.";
+        caught instanceof Error ? caught.message : "The import could not be completed.";
       setError(message);
-      toast.error("Restore failed", { description: message });
-      setRestoring(false);
+      toast.error("Import failed", { description: message });
+      setImporting(false);
     }
   }
 
@@ -274,7 +274,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
           <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary">
             <DatabaseBackup className="size-4" />
           </span>
-          <CardTitle>Export &amp; Restore</CardTitle>
+          <CardTitle>Import &amp; Export</CardTitle>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -305,7 +305,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
                 {recoveryWarning.action === "retry"
                   ? recovering
                     ? "Retrying…"
-                    : "Retry restore"
+                    : "Retry import"
                   : recovering
                     ? "Restoring…"
                     : "Restore previous workspace"}
@@ -330,15 +330,15 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
               </div>
               <Separator className="my-3" />
               <dl className="grid grid-cols-2 gap-1.5 text-[12px] sm:grid-cols-4">
-                <RestoreDetail label="Projects" value={selected.summary.projects} />
-                <RestoreDetail label="Spaces" value={selected.summary.boards} />
-                <RestoreDetail label="Tasks" value={selected.summary.tasks} />
-                <RestoreDetail label="Other items" value={otherItems} />
+                <ImportDetail label="Projects" value={selected.summary.projects} />
+                <ImportDetail label="Spaces" value={selected.summary.boards} />
+                <ImportDetail label="Tasks" value={selected.summary.tasks} />
+                <ImportDetail label="Other items" value={otherItems} />
               </dl>
             </div>
 
             <div className="rounded-lg border border-destructive/25 bg-destructive/8 px-3.5 py-3 text-[12px] leading-relaxed text-destructive">
-              <p className="font-medium">Restore replaces your current workspace.</p>
+              <p className="font-medium">Import replaces your current workspace.</p>
               <ul className="mt-1.5 list-disc space-y-1 pl-4">
                 <li>
                   {connected
@@ -352,13 +352,13 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
                 {connected && pendingChanges > 0 && (
                   <li>
                     {pendingChanges} unsynced change{pendingChanges === 1 ? "" : "s"} will be
-                    replaced by the restore.
+                    replaced by the import.
                   </li>
                 )}
                 {connected && conflictCount > 0 && (
                   <li>
                     {conflictCount} unresolved conflict{conflictCount === 1 ? "" : "s"} will be
-                    replaced by the restore.
+                    replaced by the import.
                   </li>
                 )}
                 <li>
@@ -372,7 +372,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
               <Label htmlFor="restore-confirmation">
                 Type{" "}
                 <span className="rounded bg-muted px-1 py-0.5 font-mono text-[11.5px] text-foreground">
-                  {RESTORE_CONFIRMATION_PHRASE}
+                  {IMPORT_CONFIRMATION_PHRASE}
                 </span>{" "}
                 to confirm
               </Label>
@@ -385,27 +385,61 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
                 autoCorrect="off"
                 spellCheck={false}
                 autoFocus
-                disabled={restoring}
-                placeholder={RESTORE_CONFIRMATION_PHRASE}
+                disabled={importing}
+                placeholder={IMPORT_CONFIRMATION_PHRASE}
               />
             </div>
 
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={cancelReview} disabled={restoring}>
+              <Button type="button" variant="outline" onClick={cancelReview} disabled={importing}>
                 Cancel
               </Button>
               <Button
                 variant="destructive"
-                disabled={!confirmed || restoring}
-                onClick={() => void confirmRestore()}
+                disabled={!confirmed || importing}
+                onClick={() => void confirmImport()}
               >
-                {restoring ? <Loader2 className="animate-spin" /> : <Upload />}
-                {restoring ? "Restoring…" : "Restore workspace"}
+                {importing ? <Loader2 className="animate-spin" /> : <Upload />}
+                {importing ? "Importing…" : "Import workspace"}
               </Button>
             </div>
           </div>
         ) : (
           <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[12.5px] font-medium text-foreground/85">Import workspace</p>
+                <p className="mt-0.5 max-w-md text-[11.5px] leading-relaxed text-muted-foreground">
+                  {connected
+                    ? "Replace your cloud workspace and this device with the contents of an export file."
+                    : "Replace this device's local workspace with the contents of an export file."}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void startImport()}
+                disabled={busy !== null}
+              >
+                {busy === "inspect" ? <Loader2 className="animate-spin" /> : <Upload />}
+                Import workspace…
+              </Button>
+              {!bridge && (
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  onChange={(event) => void handleWebFile(event)}
+                />
+              )}
+            </div>
+
+            <Separator />
+
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-[12.5px] font-medium text-foreground/85">Export workspace</p>
@@ -424,40 +458,6 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
                 Export workspace
               </Button>
             </div>
-
-            <Separator />
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-[12.5px] font-medium text-foreground/85">Restore workspace</p>
-                <p className="mt-0.5 max-w-md text-[11.5px] leading-relaxed text-muted-foreground">
-                  {connected
-                    ? "Replace your cloud workspace and this device with the contents of an export file."
-                    : "Replace this device's local workspace with the contents of an export file."}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void startRestore()}
-                disabled={busy !== null}
-              >
-                {busy === "inspect" ? <Loader2 className="animate-spin" /> : <Upload />}
-                Restore workspace…
-              </Button>
-              {!bridge && (
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/json,.json"
-                  className="hidden"
-                  aria-hidden="true"
-                  tabIndex={-1}
-                  onChange={(event) => void handleWebFile(event)}
-                />
-              )}
-            </div>
           </>
         )}
       </CardContent>
@@ -465,7 +465,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
   );
 }
 
-function RestoreDetail({ label, value }: { label: string; value: number }) {
+function ImportDetail({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex items-baseline justify-between gap-2 border-b border-border/40 py-1 last:border-0">
       <dt className="text-muted-foreground">{label}</dt>

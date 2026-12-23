@@ -11,8 +11,8 @@ import { z } from "zod";
 export const BACKUP_FORMAT = "masar-backup";
 export const BACKUP_VERSION = 1;
 
-/** Exact, case-sensitive phrase required before a restore can be confirmed. */
-export const RESTORE_CONFIRMATION_PHRASE = "RESTORE";
+/** Exact, case-sensitive phrase required before an import can be confirmed. */
+export const IMPORT_CONFIRMATION_PHRASE = "IMPORT";
 
 /**
  * Largest accepted backup file. Backups embed free-workspace images as data
@@ -505,6 +505,6 @@ export function parseBackup(input: unknown): BackupFile {
   return backup;
 }
 
-export function isRestoreConfirmed(value: string): boolean {
-  return value === RESTORE_CONFIRMATION_PHRASE;
+export function isImportConfirmed(value: string): boolean {
+  return value === IMPORT_CONFIRMATION_PHRASE;
 }

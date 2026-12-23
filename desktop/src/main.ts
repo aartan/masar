@@ -954,11 +954,11 @@ async function restoreBackupFromHandle(handle: unknown): Promise<BackupRestoreRe
     if (pendingJournal) {
       if (pendingJournal.userId !== session!.user.id) {
         throw new Error(
-          "A previous restore for a different account has not finished. Sign in to that account to finish or recover it before starting another restore.",
+          "A previous import for a different account has not finished. Sign in to that account to finish or recover it before starting another import.",
         );
       }
       throw new Error(
-        "A previous restore has not finished yet. Use “Restore previous workspace” or retry it before starting another restore.",
+        "A previous import has not finished yet. Use “Restore previous workspace” or retry it before starting another import.",
       );
     }
   }
@@ -993,7 +993,7 @@ async function restoreBackupFromHandle(handle: unknown): Promise<BackupRestoreRe
             mode: "online",
             summary,
             cleanupWarning:
-              "The cloud workspace was restored, but this device's local copy could not be updated. Restore the previous workspace to undo the cloud restore, or restore the backup again once the issue is resolved.",
+              "The cloud workspace was imported, but this device's local copy could not be updated. Restore the previous workspace to undo the cloud import, or import the export file again once the issue is resolved.",
             recoveryAction: "restore-previous",
           };
         }
@@ -1002,7 +1002,7 @@ async function restoreBackupFromHandle(handle: unknown): Promise<BackupRestoreRe
             mode: "online",
             summary,
             cleanupWarning:
-              "The cloud workspace was restored, but the result could not be saved on this device. Retry to finish the restore safely without repeating it.",
+              "The cloud workspace was imported, but the result could not be saved on this device. Retry to finish the import safely without repeating it.",
             recoveryAction: "retry",
           };
         }
@@ -1010,7 +1010,7 @@ async function restoreBackupFromHandle(handle: unknown): Promise<BackupRestoreRe
           mode: "online",
           summary,
           cleanupWarning:
-            "Masar could not read the sync server's response, so the cloud workspace may have been restored. Retry the restore to finish safely.",
+            "Masar could not read the sync server's response, so the cloud workspace may have been imported. Retry the import to finish safely.",
           recoveryAction: "retry",
         };
       }
@@ -1048,7 +1048,7 @@ async function recoverWorkspace(): Promise<BackupRecoverResult> {
       if (journal) {
         if (journal.userId !== userId) {
           throw new Error(
-            "The pending restore belongs to a different account. Sign in to that account to recover it.",
+            "The pending import belongs to a different account. Sign in to that account to recover it.",
           );
         }
         const canUndoCloud =
@@ -1115,7 +1115,7 @@ async function recoverWorkspace(): Promise<BackupRecoverResult> {
 
     if (journal) {
       throw new Error(
-        "A workspace restore for your synced account has not finished. Sign in to that account to finish or recover it.",
+        "A workspace import for your synced account has not finished. Sign in to that account to finish or recover it.",
       );
     }
 
@@ -1156,8 +1156,8 @@ async function resumePendingRestoreOnStartup(): Promise<string | null> {
     log(`[backup] could not resume the pending restore: ${String(error)}`);
     if (error instanceof LocalRestoreAfterCloudError) {
       return error.cloud
-        ? "The cloud workspace was restored, but this device's local copy could not be updated. Open Settings → Export & Restore to recover the previous workspace."
-        : "A workspace restore could not be confirmed. Open Settings → Export & Restore to retry it safely.";
+        ? "The cloud workspace was imported, but this device's local copy could not be updated. Open Settings → Import & Export to recover the previous workspace."
+        : "A workspace import could not be confirmed. Open Settings → Import & Export to retry it safely.";
     }
     return `A pending workspace restore could not be completed: ${
       error instanceof Error ? error.message : String(error)

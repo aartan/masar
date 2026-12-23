@@ -5,9 +5,9 @@ import {
   assertBackupLimits,
   BackupValidationError,
   countBackupEntities,
-  isRestoreConfirmed,
+  IMPORT_CONFIRMATION_PHRASE,
+  isImportConfirmed,
   parseBackup,
-  RESTORE_CONFIRMATION_PHRASE,
   summarizeBackup,
 } from "@/backup/format";
 import { makeBackup } from "./helpers/backup-fixtures";
@@ -158,11 +158,12 @@ describe("backup format", () => {
     expect(() => parseBackup(backup)).toThrow(/missing board board-1/);
   });
 
-  it("accepts the exact restore confirmation phrase only", () => {
-    expect(isRestoreConfirmed(RESTORE_CONFIRMATION_PHRASE)).toBe(true);
-    expect(isRestoreConfirmed("restore")).toBe(false);
-    expect(isRestoreConfirmed("RESTORE ")).toBe(false);
-    expect(isRestoreConfirmed("")).toBe(false);
+  it("accepts the exact import confirmation phrase only", () => {
+    expect(isImportConfirmed(IMPORT_CONFIRMATION_PHRASE)).toBe(true);
+    expect(isImportConfirmed("import")).toBe(false);
+    expect(isImportConfirmed("IMPORT ")).toBe(false);
+    expect(isImportConfirmed("RESTORE")).toBe(false);
+    expect(isImportConfirmed("")).toBe(false);
   });
 
   it("rejects a folder hierarchy that contains a cycle", () => {

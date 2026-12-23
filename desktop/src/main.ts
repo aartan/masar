@@ -1156,8 +1156,8 @@ async function resumePendingRestoreOnStartup(): Promise<string | null> {
     log(`[backup] could not resume the pending restore: ${String(error)}`);
     if (error instanceof LocalRestoreAfterCloudError) {
       return error.cloud
-        ? "The cloud workspace was restored, but this device's local copy could not be updated. Open Account → Backup & restore to recover the previous workspace."
-        : "A workspace restore could not be confirmed. Open Account → Backup & restore to retry it safely.";
+        ? "The cloud workspace was restored, but this device's local copy could not be updated. Open Settings → Export & Restore to recover the previous workspace."
+        : "A workspace restore could not be confirmed. Open Settings → Export & Restore to retry it safely.";
     }
     return `A pending workspace restore could not be completed: ${
       error instanceof Error ? error.message : String(error)

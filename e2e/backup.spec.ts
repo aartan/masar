@@ -82,7 +82,7 @@ async function restoreWithTypedConfirmation(
   await restoreButton.click();
 
   await expect(page).toHaveURL(/\/account\?restored=1|\/account$/);
-  await expect(page.getByText("Your workspace was restored from the backup.")).toBeVisible();
+  await expect(page.getByText("Your workspace was restored from the export.")).toBeVisible();
 
   // The restored entities keep their original ids and relationships.
   const projects = (await (await request.get("/api/projects")).json()) as {
@@ -160,7 +160,7 @@ test.describe("backup & restore (local workspace)", () => {
         mimeType: "application/json",
         buffer: Buffer.from("this is not json", "utf8"),
       });
-      await expect(page.getByRole("alert")).toContainText("This file is not a valid Masar backup.");
+      await expect(page.getByRole("alert")).toContainText("This file is not a valid Masar export.");
 
       const projects = (await (await request.get("/api/projects")).json()) as {
         projects: Array<{ id: string }>;
@@ -227,7 +227,7 @@ test.describe("backup & restore (premium bridge)", () => {
     );
 
     await page.goto("/account");
-    await page.getByRole("button", { name: "Restore from backup…" }).click();
+    await page.getByRole("button", { name: "Restore workspace…" }).click();
     await expect(page.getByText("masar-backup-2026-12-01.json")).toBeVisible();
     await expect(page.locator("dt", { hasText: "Projects" })).toBeVisible();
     await expect(
@@ -270,7 +270,7 @@ test.describe("backup & restore (premium bridge)", () => {
 
     await page.goto("/account");
     await page.getByRole("button", { name: "Export workspace" }).click();
-    await expect(page.getByText("Workspace backup saved")).toBeVisible();
+    await expect(page.getByText("Workspace export saved")).toBeVisible();
     expect(
       await page.evaluate(() => (window as unknown as { __exportCalls?: number }).__exportCalls),
     ).toBe(1);
@@ -278,7 +278,7 @@ test.describe("backup & restore (premium bridge)", () => {
 });
 
 test.describe("restore recovery (local workspace)", () => {
-  test("saves a recovery copy, then restores the previous workspace from it", async ({
+  test("keeps the automatic recovery copy behind the scenes and out of the UI", async ({
     page,
     request,
   }) => {
@@ -300,7 +300,7 @@ test.describe("restore recovery (local workspace)", () => {
     await page.getByRole("button", { name: "Restore workspace" }).click();
 
     await expect(page).toHaveURL(/\/account\?restored=1|\/account$/);
-    await expect(page.getByText("Your workspace was restored from the backup.")).toBeVisible();
+    await expect(page.getByText("Your workspace was restored from the export.")).toBeVisible();
 
     const afterRestore = (await (await request.get("/api/projects")).json()) as {
       projects: Array<{ id: string }>;
@@ -309,18 +309,20 @@ test.describe("restore recovery (local workspace)", () => {
     expect(ids).toContain(original.id);
     expect(ids).not.toContain(replacement.id);
 
-    // The automatic pre-restore copy is offered, and restoring it brings the
-    // pre-restore workspace (with the replacement project) back.
-    await expect(page.getByText("Recovery copy available")).toBeVisible();
-    await page.getByRole("button", { name: "Restore previous workspace" }).click();
-    await page.getByRole("button", { name: "Confirm restore" }).click();
+    // Manual recovery is not part of the UI anymore: no recovery section and
+    // no "Restore previous workspace" button are rendered.
+    await expect(page.getByText("Recovery copy available")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Restore previous workspace" })).toHaveCount(0);
 
-    await expect(page).toHaveURL(/\/account\?recovered=1|\/account$/);
-    await expect(
-      page.getByText(
-        "Your previous workspace was restored from the automatic recovery copy and verified.",
-      ),
-    ).toBeVisible();
+    // The automatic mechanism still works end to end behind the scenes: the
+    // local API recorded the pre-restore snapshot and can restore it on demand.
+    const infoResponse = await request.get("/api/backup/recovery");
+    expect(infoResponse.ok()).toBeTruthy();
+    const info = (await infoResponse.json()) as { available: boolean };
+    expect(info.available).toBe(true);
+
+    const recoverResponse = await request.post("/api/backup/recover");
+    expect(recoverResponse.ok()).toBeTruthy();
 
     const afterRecovery = (await (await request.get("/api/projects")).json()) as {
       projects: Array<{ id: string }>;
@@ -389,7 +391,7 @@ test.describe("restore recovery warning (premium bridge)", () => {
     );
 
     await page.goto("/account");
-    await page.getByRole("button", { name: "Restore from backup…" }).click();
+    await page.getByRole("button", { name: "Restore workspace…" }).click();
     await page.locator("#restore-confirmation").fill("RESTORE");
     await page.getByRole("button", { name: "Restore workspace" }).click();
 
@@ -460,7 +462,7 @@ test.describe("restore recovery warning (premium bridge)", () => {
     );
 
     await page.goto("/account");
-    await page.getByRole("button", { name: "Restore from backup…" }).click();
+    await page.getByRole("button", { name: "Restore workspace…" }).click();
     await page.locator("#restore-confirmation").fill("RESTORE");
     await page.getByRole("button", { name: "Restore workspace" }).click();
 

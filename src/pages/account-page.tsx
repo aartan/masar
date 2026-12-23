@@ -115,13 +115,13 @@ export function AccountPage() {
   const [restoredHandled, setRestoredHandled] = React.useState(false);
   if (restoredRequested && !restoredHandled) {
     setRestoredHandled(true);
-    setNotice("Your workspace was restored from the backup. The restored data is now active.");
+    setNotice("Your workspace was restored from the export. The restored data is now active.");
   }
 
   React.useEffect(() => {
     if (!restoredHandled) return;
     toast.success("Workspace restored", {
-      description: "Your workspace now matches the backup contents.",
+      description: "Your workspace now matches the export contents.",
     });
     navigate("/account", { replace: true });
   }, [restoredHandled, navigate]);
@@ -272,8 +272,8 @@ export function AccountPage() {
       <PageSurface scroll>
         <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 lg:py-10">
           <AccountSettingsHeading
-            title="Account"
-            description="Manage your sign-in details, subscription, and cloud sync preferences. Your local workspace is always available offline."
+            title="Settings"
+            description="Manage your account, subscription, sync, and workspace data. Your local workspace is always available offline."
           />
           {error && <Alert tone="error" title={error} />}
           {notice && <Alert tone="info" title={notice} />}
@@ -306,7 +306,7 @@ export function AccountPage() {
     }
 
     return (
-      <PageSkeleton label="Loading account" scroll>
+      <PageSkeleton label="Loading settings" scroll>
         <AccountSkeleton />
       </PageSkeleton>
     );
@@ -316,8 +316,8 @@ export function AccountPage() {
     <PageSurface scroll>
       <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 lg:py-10">
         <AccountSettingsHeading
-          title="Account"
-          description="Manage your sign-in details, subscription, and cloud sync preferences. Your local workspace is always available offline."
+          title="Settings"
+          description="Manage your account, subscription, sync, and workspace data. Your local workspace is always available offline."
         />
 
         {error && <Alert tone="error" title={error} />}

@@ -129,7 +129,7 @@ export function DeleteAccountPage() {
             <Button asChild>
               <Link to="/account">
                 <ArrowLeft />
-                Back to account settings
+                Back to settings
               </Link>
             </Button>
           </CardContent>
@@ -162,8 +162,7 @@ export function DeleteAccountPage() {
         <Card className="mt-6">
           <CardContent className="space-y-4 px-5 py-6">
             <p className="text-[13px] leading-relaxed text-muted-foreground">
-              No premium account is connected. Sign in from Account settings before deleting an
-              account.
+              No premium account is connected. Sign in from Settings before deleting an account.
             </p>
             <BackToAccount />
           </CardContent>
@@ -336,7 +335,7 @@ function BackToAccount() {
     <Button asChild variant="outline">
       <Link to="/account">
         <ArrowLeft />
-        Back to account settings
+        Back to settings
       </Link>
     </Button>
   );

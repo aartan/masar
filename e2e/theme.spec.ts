@@ -14,7 +14,7 @@ test("explicit theme selection persists across reloads", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   const sidebar = page.locator("aside").first();
-  await sidebar.getByRole("button", { name: "Account menu", exact: true }).click();
+  await sidebar.getByRole("button", { name: "Settings menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Appearance" }).hover();
   await page.getByRole("menuitemradio", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
@@ -35,7 +35,7 @@ test("system theme follows the OS preference and reacts live", async ({ page }) 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   const sidebar = page.locator("aside").first();
-  await sidebar.getByRole("button", { name: "Account menu", exact: true }).click();
+  await sidebar.getByRole("button", { name: "Settings menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Appearance" }).hover();
   await page.getByRole("menuitemradio", { name: "System" }).click();
   await page.keyboard.press("Escape");

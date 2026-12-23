@@ -12,7 +12,6 @@ import {
   type BackupSummary,
 } from "@/backup/format";
 import { api } from "@/lib/client-api";
-import type { BackupSummaryView } from "@/lib/desktop-bridge";
 import { useSyncStatus } from "@/lib/use-sync-status";
 import { useWorkspace } from "@/components/layout/workspace-provider";
 import { Button } from "@/components/ui/button";
@@ -26,20 +25,6 @@ interface SelectedBackup {
   fileName: string;
   exportedAt: string;
   summary: BackupSummary;
-}
-
-interface RecoveryInfoView {
-  available: boolean;
-  scope: string;
-  source: "latest" | "pending" | null;
-  snapshot: {
-    id: string;
-    createdAt: string;
-    reason: string;
-    scope: string;
-    summary: BackupSummaryView;
-  } | null;
-  error?: string;
 }
 
 interface RecoveryWarning {
@@ -70,9 +55,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
   const [selected, setSelected] = React.useState<SelectedBackup | null>(null);
   const [confirmation, setConfirmation] = React.useState("");
   const [restoring, setRestoring] = React.useState(false);
-  const [recoveryInfo, setRecoveryInfo] = React.useState<RecoveryInfoView | null>(null);
   const [recoveryWarning, setRecoveryWarning] = React.useState<RecoveryWarning | null>(null);
-  const [confirmRecovery, setConfirmRecovery] = React.useState(false);
   const [recovering, setRecovering] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const pendingBackupRef = React.useRef<BackupFile | null>(null);
@@ -80,33 +63,6 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
   const confirmed = isRestoreConfirmed(confirmation);
   const pendingChanges = syncStatus?.pendingChanges ?? 0;
   const conflictCount = workspace.conflictCount;
-
-  const requestRecoveryInfo = React.useCallback(async (): Promise<RecoveryInfoView | null> => {
-    try {
-      const response = await fetch("/api/backup/recovery", { cache: "no-store" });
-      if (!response.ok) return null;
-      return (await response.json()) as RecoveryInfoView;
-    } catch {
-      /* the recovery section is supplementary; never block the page on it */
-      return null;
-    }
-  }, []);
-
-  const refreshRecoveryInfo = React.useCallback(() => {
-    void requestRecoveryInfo().then((payload) => {
-      if (payload) setRecoveryInfo(payload);
-    });
-  }, [requestRecoveryInfo]);
-
-  React.useEffect(() => {
-    let active = true;
-    void requestRecoveryInfo().then((payload) => {
-      if (active && payload) setRecoveryInfo(payload);
-    });
-    return () => {
-      active = false;
-    };
-  }, [requestRecoveryInfo]);
 
   async function exportWorkspace() {
     if (busy) return;
@@ -116,8 +72,8 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
       if (bridge) {
         const result = await bridge.exportBackup();
         if (result.canceled) return;
-        toast.success("Workspace backup saved", {
-          description: `Backup written to ${result.filePath} (${Math.round(result.bytes / 1024)} KiB).`,
+        toast.success("Workspace export saved", {
+          description: `Export written to ${result.filePath} (${Math.round(result.bytes / 1024)} KiB).`,
         });
         return;
       }
@@ -148,9 +104,9 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      toast.success("Workspace backup downloaded", {
+      toast.success("Workspace export downloaded", {
         description: summary
-          ? `Backup contains ${summary.projects} project(s), ${summary.boards} space(s) and ${summary.tasks} task(s).`
+          ? `Export contains ${summary.projects} project(s), ${summary.boards} space(s) and ${summary.tasks} task(s).`
           : undefined,
       });
     } catch (caught) {
@@ -184,9 +140,9 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
       }
       fileInputRef.current?.click();
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Could not read the backup file.";
+      const message = caught instanceof Error ? caught.message : "Could not read the export file.";
       setError(message);
-      toast.error("Could not read the backup", { description: message });
+      toast.error("Could not read the export", { description: message });
     } finally {
       setBusy(null);
     }
@@ -204,7 +160,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
       try {
         parsed = JSON.parse(text);
       } catch {
-        throw new BackupValidationError("This file is not a valid Masar backup.");
+        throw new BackupValidationError("This file is not a valid Masar export.");
       }
       const backup = parseBackup(parsed);
       pendingBackupRef.current = backup;
@@ -216,9 +172,9 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
       });
     } catch (caught) {
       const message =
-        caught instanceof Error ? caught.message : "This file is not a valid Masar backup.";
+        caught instanceof Error ? caught.message : "This file is not a valid Masar export.";
       setError(message);
-      toast.error("Invalid backup file", { description: message });
+      toast.error("Invalid export file", { description: message });
     }
   }
 
@@ -229,7 +185,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
     setRecoveryWarning(null);
     try {
       if (bridge) {
-        if (!selected?.handle) throw new Error("Choose a backup file first.");
+        if (!selected?.handle) throw new Error("Choose an export file first.");
         // On success the desktop main process reloads the window with
         // `?restored=1`; a warning result stays here so the recovery action is
         // one click away.
@@ -243,13 +199,12 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
           setConfirmation("");
           setRestoring(false);
           toast.warning("Restore needs attention", { description: result.cleanupWarning });
-          refreshRecoveryInfo();
           return;
         }
         return;
       }
       const backup = pendingBackupRef.current;
-      if (!backup) throw new Error("Choose a backup file first.");
+      if (!backup) throw new Error("Choose an export file first.");
       await api("/api/backup/restore", {
         method: "POST",
         body: JSON.stringify({ backup }),
@@ -261,7 +216,6 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
       setError(message);
       toast.error("Restore failed", { description: message });
       setRestoring(false);
-      refreshRecoveryInfo();
     }
   }
 
@@ -273,7 +227,6 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
       if (bridge) {
         await bridge.recoverWorkspace();
         setRecoveryWarning(null);
-        setConfirmRecovery(false);
         setRecovering(false);
         return;
       }
@@ -298,7 +251,6 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
       setError(message);
       toast.error("Recovery failed", { description: message });
       setRecovering(false);
-      refreshRecoveryInfo();
     }
   }
 
@@ -314,7 +266,6 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
     (selected?.summary.subtasks ?? 0) +
     (selected?.summary.comments ?? 0) +
     (selected?.summary.taskImages ?? 0);
-  const recoverySnapshot = recoveryInfo?.available ? recoveryInfo.snapshot : null;
 
   return (
     <Card className="mt-6">
@@ -323,7 +274,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
           <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary">
             <DatabaseBackup className="size-4" />
           </span>
-          <CardTitle>Backup &amp; restore</CardTitle>
+          <CardTitle>Export &amp; Restore</CardTitle>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -391,8 +342,8 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
               <ul className="mt-1.5 list-disc space-y-1 pl-4">
                 <li>
                   {connected
-                    ? `Your cloud workspace and this device's synced copy will be overwritten with the backup contents.`
-                    : `This device's local workspace will be overwritten with the backup contents. Cloud data is not affected.`}
+                    ? `Your cloud workspace and this device's synced copy will be overwritten with the export contents.`
+                    : `This device's local workspace will be overwritten with the export contents. Cloud data is not affected.`}
                 </li>
                 <li>
                   Nothing is merged. Every current project, space, task and note is replaced, and
@@ -401,19 +352,18 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
                 {connected && pendingChanges > 0 && (
                   <li>
                     {pendingChanges} unsynced change{pendingChanges === 1 ? "" : "s"} will be
-                    replaced by the backup (kept in the automatic recovery copy).
+                    replaced by the restore.
                   </li>
                 )}
                 {connected && conflictCount > 0 && (
                   <li>
                     {conflictCount} unresolved conflict{conflictCount === 1 ? "" : "s"} will be
-                    replaced by the backup (kept in the automatic recovery copy).
+                    replaced by the restore.
                   </li>
                 )}
                 <li>
                   Masar automatically saves a recovery copy of your current workspace before
-                  replacing it. You can restore the previous workspace from this page if needed;
-                  exporting a separate backup is still recommended.
+                  replacing it.
                 </li>
               </ul>
             </div>
@@ -460,8 +410,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
               <div>
                 <p className="text-[12.5px] font-medium text-foreground/85">Export workspace</p>
                 <p className="mt-0.5 max-w-md text-[11.5px] leading-relaxed text-muted-foreground">
-                  Download a backup of the current workspace as a file. Keep it somewhere safe — it
-                  contains your projects, spaces, tasks and notes.
+                  Download the current workspace as a file.
                 </p>
               </div>
               <Button
@@ -480,11 +429,11 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[12.5px] font-medium text-foreground/85">Restore from backup</p>
+                <p className="text-[12.5px] font-medium text-foreground/85">Restore workspace</p>
                 <p className="mt-0.5 max-w-md text-[11.5px] leading-relaxed text-muted-foreground">
                   {connected
-                    ? "Replace your cloud workspace and this device with the contents of a backup file."
-                    : "Replace this device's local workspace with the contents of a backup file."}
+                    ? "Replace your cloud workspace and this device with the contents of an export file."
+                    : "Replace this device's local workspace with the contents of an export file."}
                 </p>
               </div>
               <Button
@@ -495,7 +444,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
                 disabled={busy !== null}
               >
                 {busy === "inspect" ? <Loader2 className="animate-spin" /> : <Upload />}
-                Restore from backup…
+                Restore workspace…
               </Button>
               {!bridge && (
                 <input
@@ -509,58 +458,6 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
                 />
               )}
             </div>
-
-            {recoverySnapshot && (
-              <>
-                <Separator />
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[12.5px] font-medium text-foreground/85">
-                      Recovery copy available
-                    </p>
-                    <p className="mt-0.5 max-w-md text-[11.5px] leading-relaxed text-muted-foreground">
-                      Automatic copy saved before the last restore (
-                      {formatExportedAt(recoverySnapshot.createdAt)}). Restoring it first saves a
-                      recovery copy of your current workspace too.
-                    </p>
-                  </div>
-                  {confirmRecovery ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setConfirmRecovery(false)}
-                        disabled={recovering}
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => void recoverPrevious()}
-                        disabled={recovering}
-                      >
-                        {recovering ? <Loader2 className="animate-spin" /> : <RotateCcw />}
-                        {recovering ? "Restoring…" : "Confirm restore"}
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setConfirmRecovery(true)}
-                      disabled={recovering}
-                    >
-                      <RotateCcw />
-                      Restore previous workspace
-                    </Button>
-                  )}
-                </div>
-              </>
-            )}
           </>
         )}
       </CardContent>

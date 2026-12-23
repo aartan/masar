@@ -113,7 +113,7 @@ test("deletion view explains browser-only and disconnected account states", asyn
   ).toBeVisible();
   await expect(page.getByLabel(/type DELETE to confirm/i)).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Back to account settings" }).click();
+  await page.getByRole("link", { name: "Back to settings" }).click();
   await expect(page).toHaveURL(/\/account$/);
 
   await installDesktopBridge(page);
@@ -121,7 +121,7 @@ test("deletion view explains browser-only and disconnected account states", asyn
 
   await expect(page.getByText(/No premium account is connected/)).toBeVisible();
   await expect(page.getByLabel(/type DELETE to confirm/i)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Back to account settings" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to settings" })).toBeVisible();
 });
 
 test("deletion shows progress and a cleanup warning after succeeding", async ({ page }) => {
@@ -161,5 +161,5 @@ test("deletion shows progress and a cleanup warning after succeeding", async ({ 
     page.getByRole("main").locator('[data-slot="card-title"]', { hasText: /^Account deleted$/ }),
   ).toBeVisible();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(warning);
-  await expect(page.getByRole("link", { name: "Back to account settings" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to settings" })).toBeVisible();
 });

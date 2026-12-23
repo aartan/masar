@@ -31,6 +31,7 @@ test("create folder dialog clears the name after cancel and reopen", async ({ pa
     await expect(dialog(page).getByRole("heading", { name: "New folder" })).toBeVisible();
     await dialog(page).getByLabel("Folder name").fill(name);
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog(page)).toHaveCount(0);
 
     await sidebar
       .getByRole("button", { name: project.name, exact: true })
@@ -59,6 +60,7 @@ test("create project dialog clears its fields after cancel and reopen", async ({
       .getByLabel(/Description/)
       .fill("A description typed before cancelling");
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog(page)).toHaveCount(0);
 
     await page.getByRole("button", { name: "Create project" }).click();
     await expect(dialog(page).getByLabel("Name")).toHaveValue("");
@@ -93,6 +95,7 @@ test("move space dialog re-derives the destination after cancel and reopen", asy
     await dialog(page).getByRole("combobox", { name: "Project" }).click();
     await page.getByRole("option", { name: target.name, exact: true }).click();
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog(page)).toHaveCount(0);
 
     await sidebar.getByRole("link", { name: boardName, exact: true }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move to" }).click();
@@ -132,6 +135,7 @@ test("delete project dialog clears the confirmation after cancel and reopen", as
       .getByLabel(/Type .* to confirm/)
       .fill(project.name);
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog(page)).toHaveCount(0);
 
     await sidebar
       .getByRole("button", { name: project.name, exact: true })
@@ -164,6 +168,7 @@ test("folder settings dialog re-prefills the saved name after cancel and reopen"
     await expect(dialog(page).getByLabel("Name")).toHaveValue(folderName);
     await dialog(page).getByLabel("Name").fill("Renamed but cancelled");
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog(page)).toHaveCount(0);
 
     await page.getByRole("button", { name: `Folder actions for ${folderName}` }).click();
     await page.getByRole("menuitem", { name: "Rename or move" }).click();

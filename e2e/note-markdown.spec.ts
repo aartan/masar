@@ -114,6 +114,7 @@ test.describe("note markdown mode", () => {
       await expect(dialog.getByText("Switch to Markdown?")).toBeVisible();
       await expect(dialog.getByText("Highlight colors")).toBeVisible();
       await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
       await expect(page.locator(".masar-note .bn-editor")).toBeVisible();
 
       // Confirming switches the surface, but the stored rich document stays

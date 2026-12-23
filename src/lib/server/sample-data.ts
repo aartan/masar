@@ -570,7 +570,7 @@ export function buildLaunchRoadmapScene(): string {
       viewBackgroundColor: "#ffffff",
       scrollX: 0,
       scrollY: 0,
-      zoom: { value: 1 },
+      zoom: { value: 0.9 },
     },
     files: {},
   });

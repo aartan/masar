@@ -44,9 +44,7 @@ export function NoteEditorContent({
       // itself, including text selection, links and embedded blocks.
       if (target.closest(".bn-editor")) return;
       if (
-        target.closest(
-          "a, button, input, textarea, select, [role='button'], [role='checkbox']",
-        )
+        target.closest("a, button, input, textarea, select, [role='button'], [role='checkbox']")
       ) {
         return;
       }
@@ -92,11 +90,7 @@ export function NoteEditorContent({
           <BlockNoteViewEditor />
         </div>
       </div>
-      <NoteOutline
-        editor={editor}
-        open={outlineOpen}
-        onClose={onOutlineClose}
-      />
+      <NoteOutline editor={editor} open={outlineOpen} onClose={onOutlineClose} />
     </div>
   );
 }
@@ -114,9 +108,7 @@ function collectNoteCaretBlocks(editor: BlockNoteEditor): NoteCaretBlock[] {
   for (const element of elements) {
     if (!element.querySelector(".bn-inline-content")) continue;
 
-    const container = element.closest<HTMLElement>(
-      '[data-node-type="blockContainer"][data-id]',
-    );
+    const container = element.closest<HTMLElement>('[data-node-type="blockContainer"][data-id]');
     const blockId = container?.dataset.id;
     if (!blockId || !editor.getBlock(blockId)) continue;
 

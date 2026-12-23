@@ -2,11 +2,7 @@ import * as React from "react";
 
 import { api } from "@/lib/client-api";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
-import type {
-  BoardSummary,
-  FolderSummary,
-  ProjectSummary,
-} from "@/lib/types";
+import type { BoardSummary, FolderSummary, ProjectSummary } from "@/lib/types";
 
 interface WorkspaceUser {
   name: string;
@@ -31,16 +27,8 @@ interface WorkspaceContextValue {
    * dragged in from another project or folder. Pass `folderId = null` for the
    * project root.
    */
-  moveBoards(
-    projectId: string,
-    folderId: string | null,
-    boardIds: string[],
-  ): Promise<void>;
-  moveFolder(
-    folderId: string,
-    parentId: string | null,
-    index: number,
-  ): Promise<void>;
+  moveBoards(projectId: string, folderId: string | null, boardIds: string[]): Promise<void>;
+  moveFolder(folderId: string, parentId: string | null, index: number): Promise<void>;
 }
 
 const FALLBACK_USER: WorkspaceUser = {
@@ -68,9 +56,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         api<{ projects: ProjectSummary[] }>("/api/projects"),
         api<{ folders: FolderSummary[] }>("/api/folders"),
         api<{ boards: BoardSummary[] }>("/api/boards"),
-        api<{ state: { conflictCount: number } }>("/api/sync/state").catch(
-          () => ({ state: { conflictCount: 0 } }),
-        ),
+        api<{ state: { conflictCount: number } }>("/api/sync/state").catch(() => ({
+          state: { conflictCount: 0 },
+        })),
       ]);
       if (request !== requestRef.current) return;
       setProjects(projectData.projects);
@@ -80,9 +68,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setError(null);
     } catch (caught) {
       if (request !== requestRef.current) return;
-      setError(
-        caught instanceof Error ? caught.message : "Could not load the workspace.",
-      );
+      setError(caught instanceof Error ? caught.message : "Could not load the workspace.");
     }
   }, []);
 
@@ -102,10 +88,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const previous = projects;
       setProjects(next.map((project, index) => ({ ...project, position: index })));
       try {
-        const data = await api<{ projects: ProjectSummary[] }>(
-          "/api/projects/reorder",
-          { method: "POST", body: JSON.stringify({ projectIds }) },
-        );
+        const data = await api<{ projects: ProjectSummary[] }>("/api/projects/reorder", {
+          method: "POST",
+          body: JSON.stringify({ projectIds }),
+        });
         if (request !== requestRef.current) return;
         setProjects(data.projects);
         setError(null);
@@ -157,18 +143,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       // Optimistically re-parent so the dragged subtree follows the cursor.
       // Sibling positions are reconciled from the server response.
       setFolders((current) =>
-        current.map((folder) =>
-          folder.id === folderId ? { ...folder, parentId } : folder,
-        ),
+        current.map((folder) => (folder.id === folderId ? { ...folder, parentId } : folder)),
       );
       try {
-        const data = await api<{ folders: FolderSummary[] }>(
-          `/api/folders/${folderId}/move`,
-          {
-            method: "POST",
-            body: JSON.stringify({ parentId, index }),
-          },
-        );
+        const data = await api<{ folders: FolderSummary[] }>(`/api/folders/${folderId}/move`, {
+          method: "POST",
+          body: JSON.stringify({ parentId, index }),
+        });
         if (request !== requestRef.current) return;
         setFolders(data.folders);
         setError(null);
@@ -184,16 +165,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     void (async () => {
       try {
-        const [me, projectData, folderData, boardData, syncData] =
-          await Promise.all([
-            api<{ user: WorkspaceUser }>("/api/me"),
-            api<{ projects: ProjectSummary[] }>("/api/projects"),
-            api<{ folders: FolderSummary[] }>("/api/folders"),
-            api<{ boards: BoardSummary[] }>("/api/boards"),
-            api<{ state: { conflictCount: number } }>("/api/sync/state").catch(
-              () => ({ state: { conflictCount: 0 } }),
-            ),
-          ]);
+        const [me, projectData, folderData, boardData, syncData] = await Promise.all([
+          api<{ user: WorkspaceUser }>("/api/me"),
+          api<{ projects: ProjectSummary[] }>("/api/projects"),
+          api<{ folders: FolderSummary[] }>("/api/folders"),
+          api<{ boards: BoardSummary[] }>("/api/boards"),
+          api<{ state: { conflictCount: number } }>("/api/sync/state").catch(() => ({
+            state: { conflictCount: 0 },
+          })),
+        ]);
         if (!active) return;
         setUser({
           name: me.user.name,
@@ -207,11 +187,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         setError(null);
       } catch (caught) {
         if (!active) return;
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Could not load the workspace.",
-        );
+        setError(caught instanceof Error ? caught.message : "Could not load the workspace.");
       } finally {
         if (active) setLoading(false);
       }
@@ -260,11 +236,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return (
-    <WorkspaceContext.Provider value={value}>
-      {children}
-    </WorkspaceContext.Provider>
-  );
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 
 export function useWorkspace(): WorkspaceContextValue {

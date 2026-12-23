@@ -40,11 +40,7 @@ export async function createLabel(
     throw error;
   }
 
-  const [row] = await database
-    .select()
-    .from(labels)
-    .where(eq(labels.id, id))
-    .limit(1);
+  const [row] = await database.select().from(labels).where(eq(labels.id, id)).limit(1);
   if (!row) throw new ApiError("Label could not be created.", 500);
   return serializeLabel(row);
 }
@@ -74,11 +70,7 @@ export async function updateLabel(
     throw error;
   }
 
-  const [row] = await database
-    .select()
-    .from(labels)
-    .where(eq(labels.id, labelId))
-    .limit(1);
+  const [row] = await database.select().from(labels).where(eq(labels.id, labelId)).limit(1);
   if (!row) throw new ApiError("Label not found.", 404);
   return serializeLabel(row);
 }

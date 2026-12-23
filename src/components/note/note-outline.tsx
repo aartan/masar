@@ -5,10 +5,7 @@ import { type BlockNoteEditor } from "@blocknote/core";
 import { useEditorChange } from "@blocknote/react";
 
 import { Button } from "@/components/ui/button";
-import {
-  collectNoteHeadings,
-  type NoteHeading,
-} from "@/lib/note-document";
+import { collectNoteHeadings, type NoteHeading } from "@/lib/note-document";
 import { cn } from "@/lib/utils";
 
 export function NoteOutline({
@@ -20,14 +17,13 @@ export function NoteOutline({
   open: boolean;
   onClose: () => void;
 }) {
-  const [headings, setHeadings] = React.useState<NoteHeading[]>([]);
+  const [headings, setHeadings] = React.useState<NoteHeading[]>(() =>
+    collectNoteHeadings(JSON.stringify(editor.document)),
+  );
 
-  const refresh = React.useCallback(() => {
+  useEditorChange(() => {
     setHeadings(collectNoteHeadings(JSON.stringify(editor.document)));
-  }, [editor]);
-
-  React.useEffect(refresh, [refresh]);
-  useEditorChange(refresh, editor);
+  }, editor);
 
   const jumpToHeading = React.useCallback(
     (id: string) => {
@@ -35,9 +31,7 @@ export function NoteOutline({
       if (!target) return;
       editor.setTextCursorPosition(target, "start");
       editor.focus();
-      const element = editor.domElement?.querySelector(
-        `[data-id="${CSS.escape(id)}"]`,
-      );
+      const element = editor.domElement?.querySelector(`[data-id="${CSS.escape(id)}"]`);
       element?.scrollIntoView({ block: "start", behavior: "smooth" });
     },
     [editor],
@@ -67,8 +61,7 @@ export function NoteOutline({
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-1.5">
         {headings.length === 0 ? (
           <p className="px-2.5 py-3 text-[12px] leading-relaxed text-muted-foreground">
-            No headings yet. Headings you add appear here for quick
-            navigation.
+            No headings yet. Headings you add appear here for quick navigation.
           </p>
         ) : (
           <ul className="space-y-0.5">

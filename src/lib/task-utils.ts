@@ -13,10 +13,7 @@ export function getOrderedTasks(tasks: Task[], columnId: string): Task[] {
     );
 }
 
-export function groupTasksByColumn(
-  tasks: Task[],
-  columns: BoardColumn[],
-): Record<string, Task[]> {
+export function groupTasksByColumn(tasks: Task[], columns: BoardColumn[]): Record<string, Task[]> {
   const grouped: Record<string, Task[]> = {};
   for (const column of columns) {
     grouped[column.id] = getOrderedTasks(tasks, column.id);
@@ -61,20 +58,14 @@ export function moveTaskToIndex(
   return result;
 }
 
-export function moveTaskToColumnEnd(
-  tasks: Task[],
-  taskId: string,
-  targetColumnId: string,
-): Task[] {
+export function moveTaskToColumnEnd(tasks: Task[], taskId: string, targetColumnId: string): Task[] {
   const active = tasks.find((task) => task.id === taskId);
   if (!active) return tasks;
   if (active.columnId === targetColumnId) {
     const targetTasks = getOrderedTasks(tasks, targetColumnId);
     if (targetTasks[targetTasks.length - 1]?.id === taskId) return tasks;
   }
-  const targetCount = tasks.filter(
-    (task) => task.columnId === targetColumnId,
-  ).length;
+  const targetCount = tasks.filter((task) => task.columnId === targetColumnId).length;
   return moveTaskToIndex(tasks, taskId, targetColumnId, targetCount);
 }
 
@@ -166,16 +157,10 @@ export function matchesFilters(
     const haystack = `${task.title}\n${task.description ?? ""}`.toLowerCase();
     if (!haystack.includes(query)) return false;
   }
-  if (
-    filters.priorities.length > 0 &&
-    !filters.priorities.includes(task.priority)
-  ) {
+  if (filters.priorities.length > 0 && !filters.priorities.includes(task.priority)) {
     return false;
   }
-  if (
-    filters.labelIds.length > 0 &&
-    !filters.labelIds.some((id) => task.labelIds.includes(id))
-  ) {
+  if (filters.labelIds.length > 0 && !filters.labelIds.some((id) => task.labelIds.includes(id))) {
     return false;
   }
   if (filters.columnId && task.columnId !== filters.columnId) return false;
@@ -204,9 +189,7 @@ export function sortTasks(tasks: Task[], sort: TaskFilters["sort"]): Task[] {
   if (sort === "due") {
     sorted.sort((a, b) => {
       if (a.dueDate === b.dueDate) {
-        return (
-          PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank
-        );
+        return PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank;
       }
       if (!a.dueDate) return 1;
       if (!b.dueDate) return -1;
@@ -245,9 +228,7 @@ export function getFilteredColumnTasks(
 ): Task[] {
   return sortTasks(
     tasks.filter(
-      (task) =>
-        task.columnId === columnId &&
-        matchesFilters(task, filters, referenceIso),
+      (task) => task.columnId === columnId && matchesFilters(task, filters, referenceIso),
     ),
     filters.sort,
   );

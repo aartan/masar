@@ -50,9 +50,7 @@ describe("PremiumApiClient.deleteAccount", () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe("http://127.0.0.1:8787/v1/auth/account");
     expect(init?.method).toBe("DELETE");
-    expect((init?.headers as Record<string, string>).Authorization).toBe(
-      "Bearer session-token",
-    );
+    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer session-token");
     expect(JSON.parse(String(init?.body))).toEqual({
       confirmation: DELETE_ACCOUNT_PHRASE,
     });
@@ -61,20 +59,21 @@ describe("PremiumApiClient.deleteAccount", () => {
   it("surfaces the server's confirmation field error", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        new Response(
-          JSON.stringify({
-            error: "Please check the submitted values.",
-            code: "validation_failed",
-            fieldErrors: {
-              confirmation: 'Type "DELETE" exactly to confirm.',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: "Please check the submitted values.",
+              code: "validation_failed",
+              fieldErrors: {
+                confirmation: 'Type "DELETE" exactly to confirm.',
+              },
+            }),
+            {
+              status: 422,
+              headers: { "content-type": "application/json" },
             },
-          }),
-          {
-            status: 422,
-            headers: { "content-type": "application/json" },
-          },
-        ),
+          ),
       ),
     );
 

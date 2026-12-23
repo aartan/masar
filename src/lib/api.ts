@@ -41,10 +41,7 @@ export function handleRouteError(error: unknown): Response {
   );
 }
 
-export async function parseJsonBody<T>(
-  request: Request,
-  schema: z.ZodType<T>,
-): Promise<T> {
+export async function parseJsonBody<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
   let raw: unknown;
   try {
     raw = await request.json();

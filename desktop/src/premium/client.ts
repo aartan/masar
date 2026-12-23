@@ -142,10 +142,7 @@ interface ErrorBody {
   fieldErrors?: Record<string, string>;
 }
 
-export function rateLimitMessage(
-  retryAfter: string | null,
-  now = Date.now(),
-): string {
+export function rateLimitMessage(retryAfter: string | null, now = Date.now()): string {
   const header = retryAfter?.trim() ?? "";
   let seconds = Number.NaN;
   if (/^\d+$/.test(header)) {
@@ -230,13 +227,9 @@ export class PremiumApiClient {
           body?.code ?? "rate_limited",
         );
       }
-      const firstFieldError = body?.fieldErrors
-        ? Object.values(body.fieldErrors)[0]
-        : undefined;
+      const firstFieldError = body?.fieldErrors ? Object.values(body.fieldErrors)[0] : undefined;
       throw new PremiumApiError(
-        firstFieldError ??
-          body?.error ??
-          `The sync server returned ${response.status}.`,
+        firstFieldError ?? body?.error ?? `The sync server returned ${response.status}.`,
         response.status,
         body?.code ?? null,
         body?.fieldErrors ?? null,
@@ -326,20 +319,15 @@ export class PremiumApiClient {
   }
 
   conflict(conflictId: string): Promise<ConflictDetailResponse> {
-    return this.request(
-      "GET",
-      `/v1/sync/conflicts/${encodeURIComponent(conflictId)}`,
-    );
+    return this.request("GET", `/v1/sync/conflicts/${encodeURIComponent(conflictId)}`);
   }
 
   resolveConflict(
     conflictId: string,
     resolution: "cloud" | "local",
   ): Promise<ConflictDetailResponse> {
-    return this.request(
-      "POST",
-      `/v1/sync/conflicts/${encodeURIComponent(conflictId)}/resolve`,
-      { body: { resolution } },
-    );
+    return this.request("POST", `/v1/sync/conflicts/${encodeURIComponent(conflictId)}/resolve`, {
+      body: { resolution },
+    });
   }
 }

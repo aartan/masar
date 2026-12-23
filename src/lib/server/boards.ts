@@ -3,26 +3,12 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
-import {
-  boards,
-  columns,
-  images as imagesTable,
-  notes,
-  projects,
-  whiteboards,
-} from "@/db/schema";
+import { boards, columns, images as imagesTable, notes, projects, whiteboards } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import { DEFAULT_COLUMNS, type BoardType } from "@/lib/constants";
-import {
-  collectNoteImageIds,
-  collectNoteMarkdownImageIds,
-} from "@/lib/note-document";
+import { collectNoteImageIds, collectNoteMarkdownImageIds } from "@/lib/note-document";
 import type { BoardDetail, BoardSummary } from "@/lib/types";
-import type {
-  BoardCreateInput,
-  BoardUpdateInput,
-  MoveBoardInput,
-} from "@/lib/validation";
+import type { BoardCreateInput, BoardUpdateInput, MoveBoardInput } from "@/lib/validation";
 import {
   assertBoardWritable,
   assertProjectWritable,
@@ -72,10 +58,7 @@ export async function reorderBoards(
     existing.size !== incoming.size ||
     boardIds.some((id) => !existing.has(id))
   ) {
-    throw new ApiError(
-      "Space order must include every space in the workspace exactly once.",
-      400,
-    );
+    throw new ApiError("Space order must include every space in the workspace exactly once.", 400);
   }
 
   const archived = await database
@@ -84,10 +67,7 @@ export async function reorderBoards(
     .innerJoin(projects, eq(boards.projectId, projects.id))
     .where(and(eq(boards.ownerId, ownerId), eq(projects.archived, true)));
   if (archived.length > 0) {
-    throw new ApiError(
-      "Restore archived projects before reordering their spaces.",
-      409,
-    );
+    throw new ApiError("Restore archived projects before reordering their spaces.", 409);
   }
 
   const now = new Date();
@@ -126,14 +106,8 @@ export async function moveBoard(
   const ownedById = new Map(owned.map((row) => [row.id, row.projectId]));
 
   const incoming = new Set(input.boardIds);
-  if (
-    input.boardIds.length !== incoming.size ||
-    input.boardIds.some((id) => !ownedById.has(id))
-  ) {
-    throw new ApiError(
-      "Space order must list owned spaces exactly once.",
-      400,
-    );
+  if (input.boardIds.length !== incoming.size || input.boardIds.some((id) => !ownedById.has(id))) {
+    throw new ApiError("Space order must list owned spaces exactly once.", 400);
   }
 
   const sourceProjectIds = new Set(
@@ -215,11 +189,7 @@ export async function createBoard(
   }
 
   const type: BoardType = input.type ?? "kanban";
-  const position = await nextBoardPositionInProject(
-    database,
-    projectId,
-    folderId,
-  );
+  const position = await nextBoardPositionInProject(database, projectId, folderId);
   const boardId = randomUUID();
   const now = new Date();
 
@@ -278,8 +248,7 @@ export async function updateBoard(
   const existing = await assertBoardWritable(database, boardId, ownerId);
 
   let targetProjectId = input.projectId ?? existing.projectId;
-  let targetFolderId =
-    input.folderId !== undefined ? (input.folderId ?? null) : existing.folderId;
+  let targetFolderId = input.folderId !== undefined ? (input.folderId ?? null) : existing.folderId;
 
   if (input.folderId) {
     const folder = await requireFolder(database, input.folderId, ownerId);
@@ -303,27 +272,17 @@ export async function updateBoard(
     const target = await requireProject(database, targetProjectId, ownerId);
     assertProjectWritable(target);
     if (targetFolderId) {
-      await requireFolderInProject(
-        database,
-        targetFolderId,
-        targetProjectId,
-        ownerId,
-      );
+      await requireFolderInProject(database, targetFolderId, targetProjectId, ownerId);
     }
   } else if (targetFolderId) {
     throw new ApiError("A folder requires a project.", 400);
   }
 
   const containerChanged =
-    targetProjectId !== existing.projectId ||
-    targetFolderId !== existing.folderId;
+    targetProjectId !== existing.projectId || targetFolderId !== existing.folderId;
   const position =
     containerChanged && targetProjectId
-      ? await nextBoardPositionInProject(
-          database,
-          targetProjectId,
-          targetFolderId,
-        )
+      ? await nextBoardPositionInProject(database, targetProjectId, targetFolderId)
       : undefined;
 
   await database
@@ -391,13 +350,9 @@ export async function deleteBoard(
   // foreign keys are not always enforced on every connection).
   await deleteBoardCache(boardId, database);
 
-  await database
-    .delete(boards)
-    .where(and(eq(boards.id, boardId), eq(boards.ownerId, ownerId)));
+  await database.delete(boards).where(and(eq(boards.id, boardId), eq(boards.ownerId, ownerId)));
 
-  const shared = await imageIdsReferencedElsewhere(database, imageIds, [
-    boardId,
-  ]);
+  const shared = await imageIdsReferencedElsewhere(database, imageIds, [boardId]);
   await removeSceneImages(
     images,
     [...imageIds].filter((imageId) => !shared.has(imageId)),

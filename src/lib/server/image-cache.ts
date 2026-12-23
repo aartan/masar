@@ -121,15 +121,11 @@ export async function pruneBoardCache(
     .select({ fileId: imageCache.fileId })
     .from(imageCache)
     .where(eq(imageCache.boardId, boardId));
-  const removed = rows
-    .map((row) => row.fileId)
-    .filter((fileId) => !liveFileIds.has(fileId));
+  const removed = rows.map((row) => row.fileId).filter((fileId) => !liveFileIds.has(fileId));
   if (removed.length === 0) return;
   await database
     .delete(imageCache)
-    .where(
-      and(eq(imageCache.boardId, boardId), inArray(imageCache.fileId, removed)),
-    );
+    .where(and(eq(imageCache.boardId, boardId), inArray(imageCache.fileId, removed)));
 }
 
 export async function deleteBoardCache(
@@ -177,12 +173,7 @@ export async function pruneCache(
       for (const row of rows) {
         await database
           .delete(imageCache)
-          .where(
-            and(
-              eq(imageCache.boardId, row.boardId),
-              eq(imageCache.fileId, row.fileId),
-            ),
-          );
+          .where(and(eq(imageCache.boardId, row.boardId), eq(imageCache.fileId, row.fileId)));
         total -= row.byteSize;
         if (total <= keepBytes) return;
       }

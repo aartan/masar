@@ -11,10 +11,7 @@ import {
 } from "@/lib/constants";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { initials } from "@/lib/utils";
-import {
-  SIZE_BADGE_CLASS,
-  LABEL_COLOR_CLASS,
-} from "@/components/shared/colors";
+import { SIZE_BADGE_CLASS, LABEL_COLOR_CLASS } from "@/components/shared/colors";
 
 const AVATAR_STYLES = [
   "bg-[oklch(0.9_0.045_150)] text-[oklch(0.35_0.06_152)] dark:bg-[oklch(0.3_0.04_152)] dark:text-[oklch(0.85_0.07_152)]",
@@ -33,13 +30,7 @@ function hashString(value: string): number {
   return Math.abs(hash);
 }
 
-export function AuthorAvatar({
-  name,
-  className,
-}: {
-  name: string | null;
-  className?: string;
-}) {
+export function AuthorAvatar({ name, className }: { name: string | null; className?: string }) {
   if (!name) return null;
   const style = AVATAR_STYLES[hashString(name) % AVATAR_STYLES.length];
   return (
@@ -48,9 +39,7 @@ export function AuthorAvatar({
       title={name}
       aria-label={`Comment by ${name}`}
     >
-      <AvatarFallback className={cn("text-[9px]", style)}>
-        {initials(name)}
-      </AvatarFallback>
+      <AvatarFallback className={cn("text-[9px]", style)}>{initials(name)}</AvatarFallback>
     </Avatar>
   );
 }
@@ -87,8 +76,7 @@ export function SizeBadge({
   if (!size) return null;
   const meta = TASK_COMPLEXITY_META[size];
   if (!meta) return null;
-  const effortLabel =
-    meta.effortPoints === 1 ? "Point" : "Points";
+  const effortLabel = meta.effortPoints === 1 ? "Point" : "Points";
   return (
     <span
       className={cn(
@@ -104,13 +92,7 @@ export function SizeBadge({
   );
 }
 
-export function PriorityBars({
-  priority,
-  className,
-}: {
-  priority: Priority;
-  className?: string;
-}) {
+export function PriorityBars({ priority, className }: { priority: Priority; className?: string }) {
   const meta = PRIORITY_META[priority];
   if (priority === "none") {
     return (
@@ -121,13 +103,7 @@ export function PriorityBars({
     );
   }
   const filled =
-    priority === "urgent"
-      ? 3
-      : priority === "high"
-        ? 3
-        : priority === "medium"
-          ? 2
-          : 1;
+    priority === "urgent" ? 3 : priority === "high" ? 3 : priority === "medium" ? 2 : 1;
   const color =
     priority === "urgent"
       ? "bg-rose-500"
@@ -146,10 +122,7 @@ export function PriorityBars({
       {[0, 1, 2].map((index) => (
         <span
           key={index}
-          className={cn(
-            "w-[3px] rounded-[1px]",
-            index < filled ? color : "bg-muted-foreground/20",
-          )}
+          className={cn("w-[3px] rounded-[1px]", index < filled ? color : "bg-muted-foreground/20")}
           style={{ height: `${5 + index * 3.5}px` }}
         />
       ))}

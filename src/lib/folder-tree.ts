@@ -30,16 +30,11 @@ export function buildProjectHierarchy(
   const projectFolders = folders
     .filter((folder) => folder.projectId === projectId)
     .sort(comparePosition);
-  const foldersById = new Map(
-    projectFolders.map((folder) => [folder.id, folder]),
-  );
+  const foldersById = new Map(projectFolders.map((folder) => [folder.id, folder]));
 
   const childFolders = new Map<string | null, FolderSummary[]>();
   for (const folder of projectFolders) {
-    const parentId =
-      folder.parentId && foldersById.has(folder.parentId)
-        ? folder.parentId
-        : null;
+    const parentId = folder.parentId && foldersById.has(folder.parentId) ? folder.parentId : null;
     const list = childFolders.get(parentId) ?? [];
     list.push(folder);
     childFolders.set(parentId, list);
@@ -50,10 +45,7 @@ export function buildProjectHierarchy(
     .sort(comparePosition);
   const boardsByFolder = new Map<string | null, BoardSummary[]>();
   for (const board of projectBoards) {
-    const container =
-      board.folderId && foldersById.has(board.folderId)
-        ? board.folderId
-        : null;
+    const container = board.folderId && foldersById.has(board.folderId) ? board.folderId : null;
     const list = boardsByFolder.get(container) ?? [];
     list.push(board);
     boardsByFolder.set(container, list);
@@ -65,9 +57,7 @@ export function buildProjectHierarchy(
     const children = childFolders.get(folder.id) ?? [];
     return {
       folder,
-      folders: children
-        .filter((child) => !visited.has(child.id))
-        .map((child) => buildNode(child)),
+      folders: children.filter((child) => !visited.has(child.id)).map((child) => buildNode(child)),
       boards: boardsByFolder.get(folder.id) ?? [],
     };
   }
@@ -109,10 +99,7 @@ export function folderAncestors(
 }
 
 /** Human-readable path such as `Marketing / Q3 / Launch`. */
-export function folderPathLabel(
-  folders: FolderSummary[],
-  folderId: string | null,
-): string {
+export function folderPathLabel(folders: FolderSummary[], folderId: string | null): string {
   if (!folderId) return "Project root";
   const folder = folders.find((item) => item.id === folderId);
   if (!folder) return "Project root";
@@ -124,10 +111,7 @@ export function folderPathLabel(
 }
 
 /** Includes the folder itself. */
-export function folderSubtreeIds(
-  folders: FolderSummary[],
-  folderId: string,
-): Set<string> {
+export function folderSubtreeIds(folders: FolderSummary[], folderId: string): Set<string> {
   const children = new Map<string | null, FolderSummary[]>();
   for (const folder of folders) {
     const list = children.get(folder.parentId) ?? [];

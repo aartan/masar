@@ -27,8 +27,7 @@ export function shouldApplyRemoteDocument(input: RemoteDocumentDecision): boolea
     return false;
   }
   const isEquivalent =
-    input.isEquivalent ??
-    ((a, b, boardId) => noteDocumentsEquivalent(a, b, boardId));
+    input.isEquivalent ?? ((a, b, boardId) => noteDocumentsEquivalent(a, b, boardId));
   if (isEquivalent(input.remote, input.lastSavedDocument, input.boardId)) {
     return false;
   }

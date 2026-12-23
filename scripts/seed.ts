@@ -83,8 +83,7 @@ const seedBoards: SeedBoard[] = [
       },
       {
         title: "Research calendar integrations",
-        description:
-          "Compare Google Calendar, Outlook, and Cron. Focus on two-way due-date sync.",
+        description: "Compare Google Calendar, Outlook, and Cron. Focus on two-way due-date sync.",
         column: "Backlog",
         priority: "medium",
         dueInDays: 14,
@@ -136,10 +135,7 @@ const seedBoards: SeedBoard[] = [
         priority: "high",
         dueInDays: 3,
         labels: ["Engineering"],
-        subtasks: [
-          { title: "Pick an event taxonomy" },
-          { title: "Add server-side events" },
-        ],
+        subtasks: [{ title: "Pick an event taxonomy" }, { title: "Add server-side events" }],
       },
       {
         title: "Build command palette",
@@ -245,8 +241,7 @@ const seedBoards: SeedBoard[] = [
       },
       {
         title: "Ship marketing site",
-        description:
-          "A fast landing page with a live product tour and clear pricing.",
+        description: "A fast landing page with a live product tour and clear pricing.",
         column: "Done",
         priority: "medium",
         dueInDays: -1,
@@ -268,8 +263,7 @@ const seedBoards: SeedBoard[] = [
     tasks: [
       {
         title: "Rewrite homepage copy",
-        description:
-          "Lead with the product, not a feature list. Three short sections, one CTA.",
+        description: "Lead with the product, not a feature list. Three short sections, one CTA.",
         column: "To Do",
         priority: "high",
         dueInDays: 3,
@@ -286,8 +280,7 @@ const seedBoards: SeedBoard[] = [
       },
       {
         title: "Lighthouse performance pass",
-        description:
-          "Target 98+ on mobile. Audit fonts, image loading, and third-party scripts.",
+        description: "Target 98+ on mobile. Audit fonts, image loading, and third-party scripts.",
         column: "In Progress",
         priority: "urgent",
         dueInDays: -1,
@@ -300,8 +293,7 @@ const seedBoards: SeedBoard[] = [
       },
       {
         title: "Set up CMS previews",
-        description:
-          "Every content change gets a preview URL in the pull request.",
+        description: "Every content change gets a preview URL in the pull request.",
         column: "To Do",
         priority: "medium",
         dueInDays: 5,
@@ -335,8 +327,7 @@ function daysAgo(days: number): Date {
 async function main() {
   const force = process.argv.includes("--force");
   const emailArg = process.argv.findIndex((value) => value === "--email");
-  const email =
-    emailArg >= 0 ? process.argv[emailArg + 1]?.trim().toLowerCase() : undefined;
+  const email = emailArg >= 0 ? process.argv[emailArg + 1]?.trim().toLowerCase() : undefined;
 
   if (!email) {
     console.error(
@@ -463,16 +454,11 @@ async function main() {
           title: task.title,
           description: task.description ?? null,
           priority: task.priority,
-          dueDate:
-            task.dueInDays === undefined
-              ? null
-              : isoDateFromNow(task.dueInDays),
+          dueDate: task.dueInDays === undefined ? null : isoDateFromNow(task.dueInDays),
           position,
           completedAt,
           createdAt: taskCreatedAt,
-          updatedAt: task.completedDaysAgo
-            ? daysAgo(task.completedDaysAgo)
-            : hoursAgo(index + 1),
+          updatedAt: task.completedDaysAgo ? daysAgo(task.completedDaysAgo) : hoursAgo(index + 1),
         });
 
         for (const labelName of task.labels ?? []) {
@@ -511,12 +497,9 @@ async function main() {
       if (columnRows.length > 0) await tx.insert(columns).values(columnRows);
       if (labelRows.length > 0) await tx.insert(labels).values(labelRows);
       if (taskRows.length > 0) await tx.insert(tasks).values(taskRows);
-      if (taskLabelRows.length > 0)
-        await tx.insert(taskLabels).values(taskLabelRows);
-      if (subtaskRows.length > 0)
-        await tx.insert(subtasks).values(subtaskRows);
-      if (commentRows.length > 0)
-        await tx.insert(comments).values(commentRows);
+      if (taskLabelRows.length > 0) await tx.insert(taskLabels).values(taskLabelRows);
+      if (subtaskRows.length > 0) await tx.insert(subtasks).values(subtaskRows);
+      if (commentRows.length > 0) await tx.insert(comments).values(commentRows);
     });
 
     console.log(

@@ -8,11 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  TASK_COMPLEXITIES,
-  TASK_COMPLEXITY_META,
-  type TaskComplexity,
-} from "@/lib/constants";
+import { TASK_COMPLEXITIES, TASK_COMPLEXITY_META, type TaskComplexity } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 const NO_SIZE = "none";
@@ -31,9 +27,7 @@ export function SizeSelect({
   return (
     <Select
       value={value ?? NO_SIZE}
-      onValueChange={(next) =>
-        onChange(next === NO_SIZE ? null : (next as TaskComplexity))
-      }
+      onValueChange={(next) => onChange(next === NO_SIZE ? null : (next as TaskComplexity))}
       disabled={disabled}
     >
       <SelectTrigger className={cn("h-8 text-[12.5px]", className)}>

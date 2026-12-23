@@ -3,9 +3,7 @@
  * https links. Everything else (`javascript:`, `data:`, `file:`) is rejected.
  */
 
-export type NoteLinkValidation =
-  | { ok: true; url: string }
-  | { ok: false; message: string };
+export type NoteLinkValidation = { ok: true; url: string } | { ok: false; message: string };
 
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
 
@@ -32,9 +30,7 @@ export function validateNoteLinkUrl(input: string): NoteLinkValidation {
   // `localhost:3000` and `example.com:8080` parse as a scheme; a colon
   // followed only by a port number means a bare host instead.
   const isBareHostWithPort = /^[^/:]+:\d{1,5}(?:[/?#]|$)/.test(value);
-  const schemeMatch = isBareHostWithPort
-    ? null
-    : /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(value);
+  const schemeMatch = isBareHostWithPort ? null : /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(value);
   if (!schemeMatch) {
     if (/\s/.test(value)) {
       return { ok: false, message: "Links can’t contain spaces." };

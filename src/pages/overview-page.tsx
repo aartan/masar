@@ -32,11 +32,7 @@ import { useWorkspace } from "@/components/layout/workspace-provider";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  SizeBadge,
-  DueDateChip,
-  PriorityBars,
-} from "@/components/shared/task-meta";
+import { SizeBadge, DueDateChip, PriorityBars } from "@/components/shared/task-meta";
 import { SIZE_BAR_CLASS } from "@/components/shared/colors";
 import { EmptyState, PageSectionTitle } from "@/components/shared/empty-state";
 import { NewBoardButton } from "@/components/board/new-board-button";
@@ -107,10 +103,7 @@ export default function OverviewPage() {
 
     return (
       <PageSkeleton label="Loading overview" scroll>
-        <OverviewSkeleton
-          projectCount={projects.length}
-          boardCount={boards.length}
-        />
+        <OverviewSkeleton projectCount={projects.length} boardCount={boards.length} />
       </PageSkeleton>
     );
   }
@@ -120,10 +113,7 @@ export default function OverviewPage() {
 
 function OverviewContent({ data }: { data: DashboardData }) {
   const completion = completionPercent(data.totals.done, data.totals.tasks);
-  const maxPriority = Math.max(
-    1,
-    ...Object.values(data.priorityCounts),
-  );
+  const maxPriority = Math.max(1, ...Object.values(data.priorityCounts));
 
   return (
     <PageSurface scroll>
@@ -156,9 +146,8 @@ function OverviewContent({ data }: { data: DashboardData }) {
                   A clear path from backlog to done.
                 </h2>
                 <p className="mx-auto mt-2 max-w-md text-[13.5px] leading-relaxed text-muted-foreground">
-                  Create a space, add your first tasks, and move work through
-                  the columns as it progresses. Start with five and shape them
-                  as you go.
+                  Create a space, add your first tasks, and move work through the columns as it
+                  progresses. Start with five and shape them as you go.
                 </p>
                 <div className="mt-6 flex justify-center">
                   <NewBoardButton label="Create your first space" size="lg" />
@@ -176,9 +165,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
                       <p className="text-[11px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
                         {title}
                       </p>
-                      <p className="mt-1 text-[12.5px] text-foreground">
-                        {subtitle}
-                      </p>
+                      <p className="mt-1 text-[12.5px] text-foreground">{subtitle}</p>
                     </div>
                   ))}
                 </div>
@@ -239,10 +226,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {data.projects.map((project) => {
-                    const percent = completionPercent(
-                      project.doneCount,
-                      project.taskCount,
-                    );
+                    const percent = completionPercent(project.doneCount, project.taskCount);
                     return (
                       <Link
                         key={project.id}
@@ -254,9 +238,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
                             <FolderKanban className="size-4" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-[13.5px] font-semibold">
-                              {project.name}
-                            </p>
+                            <p className="truncate text-[13.5px] font-semibold">{project.name}</p>
                             <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                               {project.description || "Project"}
                             </p>
@@ -327,17 +309,12 @@ function OverviewContent({ data }: { data: DashboardData }) {
                               </p>
                               <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
                                 {task.boardName}
-                                <span className="text-muted-foreground">
-                                  /
-                                </span>
+                                <span className="text-muted-foreground">/</span>
                                 {task.columnName}
                               </p>
                             </div>
                             <div className="flex shrink-0 items-center gap-2.5">
-                              <DueDateChip
-                                task={task}
-                                columnDone={task.columnIsDone}
-                              />
+                              <DueDateChip task={task} columnDone={task.columnIsDone} />
                               <PriorityBars priority={task.priority} />
                               <ArrowRight className="size-3.5 text-muted-foreground/0 transition-all group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
                             </div>
@@ -412,34 +389,29 @@ function OverviewContent({ data }: { data: DashboardData }) {
                   </p>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-3">
-                  {(["urgent", "high", "medium", "low", "none"] as Priority[]).map(
-                    (priority) => {
-                      const count = data.priorityCounts[priority];
-                      const width = Math.max(
-                        count > 0 ? 6 : 0,
-                        Math.round((count / maxPriority) * 100),
-                      );
-                      return (
-                        <div key={priority} className="flex items-center gap-3">
-                          <span className="w-16 shrink-0 text-[11.5px] text-muted-foreground">
-                            {PRIORITY_META[priority].label}
-                          </span>
-                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                            <div
-                              className={cn(
-                                "h-full rounded-full",
-                                PRIORITY_COLORS[priority],
-                              )}
-                              style={{ width: `${width}%` }}
-                            />
-                          </div>
-                          <span className="w-6 text-right text-[11px] tabular-nums text-muted-foreground">
-                            {count}
-                          </span>
+                  {(["urgent", "high", "medium", "low", "none"] as Priority[]).map((priority) => {
+                    const count = data.priorityCounts[priority];
+                    const width = Math.max(
+                      count > 0 ? 6 : 0,
+                      Math.round((count / maxPriority) * 100),
+                    );
+                    return (
+                      <div key={priority} className="flex items-center gap-3">
+                        <span className="w-16 shrink-0 text-[11.5px] text-muted-foreground">
+                          {PRIORITY_META[priority].label}
+                        </span>
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={cn("h-full rounded-full", PRIORITY_COLORS[priority])}
+                            style={{ width: `${width}%` }}
+                          />
                         </div>
-                      );
-                    },
-                  )}
+                        <span className="w-6 text-right text-[11px] tabular-nums text-muted-foreground">
+                          {count}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </CardContent>
               </Card>
 
@@ -478,13 +450,9 @@ function OverviewContent({ data }: { data: DashboardData }) {
                               <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground" />
                             )}
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[12.5px]">
-                                {item.title}
-                              </span>
+                              <span className="block truncate text-[12.5px]">{item.title}</span>
                               <span className="block truncate text-[10.5px] text-muted-foreground">
-                                {[item.projectName, item.boardName]
-                                  .filter(Boolean)
-                                  .join(" / ")}
+                                {[item.projectName, item.boardName].filter(Boolean).join(" / ")}
                                 {item.detail ? ` · ${item.detail}` : ""}
                               </span>
                             </span>
@@ -508,10 +476,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
 
 function EffortBreakdownCard({ data }: { data: DashboardData }) {
   const totalEffort = data.totals.totalEffort;
-  const estimatedTasks = TASK_COMPLEXITIES.reduce(
-    (sum, size) => sum + data.sizeCounts[size],
-    0,
-  );
+  const estimatedTasks = TASK_COMPLEXITIES.reduce((sum, size) => sum + data.sizeCounts[size], 0);
 
   return (
     <section className="mt-5 animate-rise" style={{ animationDelay: "80ms" }}>
@@ -525,8 +490,7 @@ function EffortBreakdownCard({ data }: { data: DashboardData }) {
               </p>
             </div>
             <Badge variant="muted" className="shrink-0 tabular-nums">
-              {totalEffort}{" "}
-              {totalEffort === 1 ? "Point" : "Points"}
+              {totalEffort} {totalEffort === 1 ? "Point" : "Points"}
             </Badge>
           </div>
         </CardHeader>
@@ -535,12 +499,9 @@ function EffortBreakdownCard({ data }: { data: DashboardData }) {
             <p className="font-display text-[34px] leading-none font-semibold tabular-nums">
               {totalEffort}
             </p>
-            <p className="mt-1.5 text-[11.5px] text-muted-foreground">
-              Total Effort
-            </p>
+            <p className="mt-1.5 text-[11.5px] text-muted-foreground">Total Effort</p>
             <p className="mt-3 text-[11px] text-muted-foreground">
-              {estimatedTasks} estimated · {data.totals.unestimatedTasks}{" "}
-              unestimated
+              {estimatedTasks} estimated · {data.totals.unestimatedTasks} unestimated
             </p>
           </div>
 
@@ -588,8 +549,7 @@ function EffortBreakdownCard({ data }: { data: DashboardData }) {
                       {count} {count === 1 ? "task" : "tasks"}
                     </p>
                     <p className="mt-0.5 text-[10px] leading-tight tabular-nums text-muted-foreground">
-                      {effortPoints}{" "}
-                      {effortPoints === 1 ? "Point" : "Points"}
+                      {effortPoints} {effortPoints === 1 ? "Point" : "Points"}
                     </p>
                   </div>
                 );
@@ -776,9 +736,7 @@ function MetricCard({
         <Icon className="size-3.5" />
       </div>
       <CardContent className="px-5 pt-5 pb-4">
-        <p className="text-[11px] font-medium tracking-[0.01em] text-muted-foreground">
-          {label}
-        </p>
+        <p className="text-[11px] font-medium tracking-[0.01em] text-muted-foreground">{label}</p>
         <p className="font-display mt-2 text-[27px] leading-none font-semibold tabular-nums">
           {value}
         </p>

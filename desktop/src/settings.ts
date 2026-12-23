@@ -52,12 +52,7 @@ export function resolveApiUrl(): string {
   if (app.isPackaged) {
     try {
       // The address is packaged inside the app archive by `desktop:prepare`.
-      const file = path.join(
-        app.getAppPath(),
-        "desktop",
-        "dist",
-        "api-config.json",
-      );
+      const file = path.join(app.getAppPath(), "desktop", "dist", "api-config.json");
       if (existsSync(file)) {
         const config = JSON.parse(readFileSync(file, "utf8")) as RuntimeConfig;
         if (typeof config.apiUrl === "string" && config.apiUrl.trim()) {

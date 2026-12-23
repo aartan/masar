@@ -8,11 +8,7 @@ import { LabelColorPicker } from "@/components/shared/label-color-picker";
 import { LABEL_COLOR_SWATCH } from "@/components/shared/colors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { errorMessage } from "@/lib/client-api";
 import type { LabelColor } from "@/lib/constants";
 import type { LabelDraft } from "@/lib/labels";
@@ -181,11 +177,7 @@ export function LabelManagerPopover({
                         <X className="size-3" />
                       </Button>
                     </div>
-                    <LabelColorPicker
-                      value={editColor}
-                      onChange={setEditColor}
-                      disabled={saving}
-                    />
+                    <LabelColorPicker value={editColor} onChange={setEditColor} disabled={saving} />
                   </div>
                 );
               }
@@ -208,16 +200,9 @@ export function LabelManagerPopover({
                           : "border-border",
                       )}
                     >
-                      {selected && (
-                        <Check className="size-2.5" strokeWidth={3} />
-                      )}
+                      {selected && <Check className="size-2.5" strokeWidth={3} />}
                     </span>
-                    <span
-                      className={cn(
-                        "size-2 rounded-full",
-                        LABEL_COLOR_SWATCH[label.color],
-                      )}
-                    />
+                    <span className={cn("size-2 rounded-full", LABEL_COLOR_SWATCH[label.color])} />
                     <span className="truncate">{label.name}</span>
                   </button>
                 );
@@ -229,10 +214,7 @@ export function LabelManagerPopover({
                   className="group/label flex items-center gap-2 rounded-md px-1.5 py-1.5 text-[12px] transition-colors hover:bg-accent/60"
                 >
                   <span
-                    className={cn(
-                      "size-2 shrink-0 rounded-full",
-                      LABEL_COLOR_SWATCH[label.color],
-                    )}
+                    className={cn("size-2 shrink-0 rounded-full", LABEL_COLOR_SWATCH[label.color])}
                   />
                   <span className="min-w-0 flex-1 truncate">{label.name}</span>
                   <div className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover/label:opacity-100 sm:group-focus-within/label:opacity-100">
@@ -266,10 +248,7 @@ export function LabelManagerPopover({
             })}
           </div>
         )}
-        <form
-          onSubmit={handleCreate}
-          className="mt-2 border-t border-border/70 pt-2"
-        >
+        <form onSubmit={handleCreate} className="mt-2 border-t border-border/70 pt-2">
           <Input
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -280,22 +259,14 @@ export function LabelManagerPopover({
             disabled={creating}
           />
           <div className="mt-1.5 flex items-center gap-1.5">
-            <LabelColorPicker
-              value={color}
-              onChange={setColor}
-              disabled={creating}
-            />
+            <LabelColorPicker value={color} onChange={setColor} disabled={creating} />
             <Button
               type="submit"
               size="xs"
               className="ml-auto h-6"
               disabled={!name.trim() || creating}
             >
-              {creating ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <Plus className="size-3" />
-              )}
+              {creating ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
               Add
             </Button>
           </div>

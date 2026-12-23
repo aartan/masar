@@ -1,12 +1,7 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/core";
-import {
-  CalendarCheck2,
-  CalendarOff,
-  ChevronDown,
-  ChevronUp,
-} from "lucide-react";
+import { CalendarCheck2, CalendarOff, ChevronDown, ChevronUp } from "lucide-react";
 
 import { CalendarTaskChip } from "@/components/calendar/calendar-task-chip";
 import { Badge } from "@/components/ui/badge";
@@ -48,12 +43,8 @@ export function UnscheduledPanel({
           <CalendarOff className="size-3.5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[12px] font-semibold tracking-[-0.01em]">
-            Unscheduled
-          </h2>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
-            Tasks without a due date
-          </p>
+          <h2 className="text-[12px] font-semibold tracking-[-0.01em]">Unscheduled</h2>
+          <p className="mt-0.5 text-[10px] text-muted-foreground">Tasks without a due date</p>
         </div>
         <Badge
           variant="muted"
@@ -65,19 +56,11 @@ export function UnscheduledPanel({
         <button
           type="button"
           onClick={onToggle}
-          aria-label={
-            open
-              ? "Collapse unscheduled tasks"
-              : "Expand unscheduled tasks"
-          }
+          aria-label={open ? "Collapse unscheduled tasks" : "Expand unscheduled tasks"}
           aria-expanded={open}
           className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {open ? (
-            <ChevronUp className="size-3.5" />
-          ) : (
-            <ChevronDown className="size-3.5" />
-          )}
+          {open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
         </button>
       </div>
 

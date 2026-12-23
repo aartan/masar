@@ -72,14 +72,14 @@ Plan scheduled work in month, week, and day views. Drag tasks onto a date to sch
 
 Press `Cmd/Ctrl+K` to search tasks and spaces and jump straight to them. Press `N` on a Kanban space to create a task and `?` to open the shortcut guide.
 
-| Shortcut | Action |
-| --- | --- |
-| `Cmd/Ctrl+K` | Search tasks and spaces |
-| `N` | Create a task on the current Kanban space |
-| `?` | Show the shortcut guide |
-| `Space` | Pick up a task with its drag handle |
-| `Esc` | Close a panel or dialog |
-| `Tab` | Move through controls and fields |
+| Shortcut     | Action                                    |
+| ------------ | ----------------------------------------- |
+| `Cmd/Ctrl+K` | Search tasks and spaces                   |
+| `N`          | Create a task on the current Kanban space |
+| `?`          | Show the shortcut guide                   |
+| `Space`      | Pick up a task with its drag handle       |
+| `Esc`        | Close a panel or dialog                   |
+| `Tab`        | Move through controls and fields          |
 
 ## Get Masar
 

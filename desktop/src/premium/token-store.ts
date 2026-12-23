@@ -58,11 +58,7 @@ export function savePremiumSession(session: StoredPremiumSession): void {
       "OS secure storage is unavailable. Install a system keyring (for example GNOME Keyring or KWallet) and try again.",
     );
   }
-  writeFileSync(
-    sessionFile(),
-    safeStorage.encryptString(JSON.stringify(session)),
-    { mode: 0o600 },
-  );
+  writeFileSync(sessionFile(), safeStorage.encryptString(JSON.stringify(session)), { mode: 0o600 });
 }
 
 export function clearPremiumSession(): void {

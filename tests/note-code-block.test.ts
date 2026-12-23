@@ -21,9 +21,7 @@ describe("note code block languages", () => {
     for (const language of languages) {
       await highlighter.loadLanguage(language as never);
     }
-    expect(highlighter.getLoadedLanguages()).toEqual(
-      expect.arrayContaining(languages),
-    );
+    expect(highlighter.getLoadedLanguages()).toEqual(expect.arrayContaining(languages));
   });
 
   it("keeps supported languages unchanged", () => {
@@ -87,9 +85,7 @@ describe("note code block languages", () => {
     ];
     const [normalized] = normalizeNoteCodeLanguages(blocks);
     expect(normalized).toMatchObject({
-      children: [
-        { children: [{ props: { language: NOTE_CODE_DEFAULT_LANGUAGE } }] },
-      ],
+      children: [{ children: [{ props: { language: NOTE_CODE_DEFAULT_LANGUAGE } }] }],
     });
   });
 
@@ -143,34 +139,23 @@ describe("note code highlighter colors", () => {
     const highlighter = await createNoteCodeHighlighter();
     await highlighter.loadLanguage("javascript");
     const tokens = highlighter
-      .codeToTokens(
-        `const value = 42;\nvalue + value;\nconst missing = undefined;`,
-        {
-          lang: "javascript",
-          themes: { light: "github-light", dark: "github-dark" },
-        },
-      )
+      .codeToTokens(`const value = 42;\nvalue + value;\nconst missing = undefined;`, {
+        lang: "javascript",
+        themes: { light: "github-light", dark: "github-dark" },
+      })
       .tokens.flat();
 
     // Shiki merges same-styled runs, so "value" may share a token with
     // surrounding whitespace — match by content instead. Styles are
     // objects; compare their serialized form.
-    const variableTokens = tokens.filter((token) =>
-      token.content.includes("value"),
-    );
+    const variableTokens = tokens.filter((token) => token.content.includes("value"));
     expect(variableTokens.length).toBeGreaterThanOrEqual(2);
-    const variableStyles = new Set(
-      variableTokens.map((token) => JSON.stringify(token.htmlStyle)),
-    );
+    const variableStyles = new Set(variableTokens.map((token) => JSON.stringify(token.htmlStyle)));
     expect(variableStyles.size).toBe(1);
 
-    const constantToken = tokens.find(
-      (token) => token.content === "undefined",
-    );
+    const constantToken = tokens.find((token) => token.content === "undefined");
     expect(constantToken?.htmlStyle).toBeDefined();
-    expect(JSON.stringify(constantToken?.htmlStyle)).not.toBe(
-      [...variableStyles][0],
-    );
+    expect(JSON.stringify(constantToken?.htmlStyle)).not.toBe([...variableStyles][0]);
   });
 
   it("highlights representative snippets across supported languages", async () => {
@@ -190,9 +175,7 @@ describe("note code highlighter colors", () => {
           themes: { light: "github-light", dark: "github-dark" },
         })
         .tokens.flat();
-      const styles = new Set(
-        tokens.map((token) => token.htmlStyle).filter(Boolean),
-      );
+      const styles = new Set(tokens.map((token) => token.htmlStyle).filter(Boolean));
       expect(styles.size, language).toBeGreaterThan(1);
     }
   });

@@ -9,12 +9,7 @@ import {
   type TaskComplexity,
 } from "@/lib/constants";
 import { addDaysIso, todayIso } from "@/lib/dates";
-import type {
-  ActivityItem,
-  BoardStats,
-  DashboardData,
-  DashboardTask,
-} from "@/lib/types";
+import type { ActivityItem, BoardStats, DashboardData, DashboardTask } from "@/lib/types";
 import { fetchBoardSummaries, fetchProjectSummaries, fetchTasks } from "./queries";
 
 export async function getDashboardData(
@@ -27,9 +22,7 @@ export async function getDashboardData(
     fetchProjectSummaries(database, ownerId),
   ]);
   const activeProjectIds = new Set(
-    allProjectSummaries
-      .filter((project) => !project.archived)
-      .map((project) => project.id),
+    allProjectSummaries.filter((project) => !project.archived).map((project) => project.id),
   );
   const boardSummaries = projectId
     ? allBoardSummaries.filter((board) => board.projectId === projectId)
@@ -74,32 +67,23 @@ export async function getDashboardData(
       : Promise.resolve([]),
   ]);
 
-  const allTasks = allOwnerTasks.filter((task) =>
-    boardIds.includes(task.boardId),
-  );
+  const allTasks = allOwnerTasks.filter((task) => boardIds.includes(task.boardId));
   const today = todayIso();
   const weekAhead = addDaysIso(today, 7);
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const columnMap = new Map(allColumns.map((column) => [column.id, column]));
   const boardMap = new Map(boardSummaries.map((board) => [board.id, board]));
-  const projectMap = new Map(
-    projectSummaries.map((project) => [project.id, project]),
-  );
+  const projectMap = new Map(projectSummaries.map((project) => [project.id, project]));
 
   const isDone = (columnId: string) => columnMap.get(columnId)?.isDone ?? false;
   const doneTasks = allTasks.filter((task) => isDone(task.columnId));
   const openTasks = allTasks.filter((task) => !isDone(task.columnId));
-  const overdueTasks = openTasks.filter(
-    (task) => task.dueDate && task.dueDate < today,
-  );
+  const overdueTasks = openTasks.filter((task) => task.dueDate && task.dueDate < today);
   const dueSoonTasks = openTasks.filter(
-    (task) =>
-      task.dueDate && task.dueDate >= today && task.dueDate <= weekAhead,
+    (task) => task.dueDate && task.dueDate >= today && task.dueDate <= weekAhead,
   );
   const completedLast7Days = doneTasks.filter(
-    (task) =>
-      task.completedAt &&
-      new Date(task.completedAt).getTime() >= sevenDaysAgo.getTime(),
+    (task) => task.completedAt && new Date(task.completedAt).getTime() >= sevenDaysAgo.getTime(),
   );
 
   const priorityCounts: Record<Priority, number> = {
@@ -141,8 +125,7 @@ export async function getDashboardData(
       done: boardTasks.filter((task) => isDone(task.columnId)).length,
       open: boardTasks.filter((task) => !isDone(task.columnId)).length,
       overdue: boardTasks.filter(
-        (task) =>
-          !isDone(task.columnId) && task.dueDate && task.dueDate < today,
+        (task) => !isDone(task.columnId) && task.dueDate && task.dueDate < today,
       ).length,
     };
   });
@@ -150,9 +133,7 @@ export async function getDashboardData(
   const enrich = (task: (typeof allTasks)[number]): DashboardTask => {
     const column = columnMap.get(task.columnId);
     const board = boardMap.get(task.boardId);
-    const project = board?.projectId
-      ? projectMap.get(board.projectId)
-      : undefined;
+    const project = board?.projectId ? projectMap.get(board.projectId) : undefined;
     return {
       ...task,
       boardName: board?.name ?? "Unknown board",
@@ -166,9 +147,7 @@ export async function getDashboardData(
   const upcoming = openTasks
     .filter((task) => task.dueDate !== null)
     .sort(
-      (a, b) =>
-        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") ||
-        a.position - b.position,
+      (a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.position - b.position,
     )
     .slice(0, 6)
     .map(enrich);
@@ -192,7 +171,7 @@ export async function getDashboardData(
       detail:
         columnMap.get(task.columnId)?.isDone === true
           ? "Completed"
-          : columnMap.get(task.columnId)?.name ?? null,
+          : (columnMap.get(task.columnId)?.name ?? null),
       boardId: board.id,
       boardName: board.name,
       boardType: board.type,
@@ -247,9 +226,7 @@ export async function getDashboardData(
       completedLast7Days: completedLast7Days.length,
       boards: boardSummaries.length,
       projects: projectSummaries.length,
-      whiteboards: boardSummaries.filter(
-        (board) => board.type === "whiteboard",
-      ).length,
+      whiteboards: boardSummaries.filter((board) => board.type === "whiteboard").length,
       notes: boardSummaries.filter((board) => board.type === "note").length,
       totalEffort,
       unestimatedTasks,

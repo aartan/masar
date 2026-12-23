@@ -23,17 +23,13 @@ export const SAMPLE_MARKER_KEY = "sample-workspace-seeded";
  * Premium sync mirrors (`MASAR_SYNC_SCOPE`) never get the sample, so it never
  * enters sync. `MASAR_NO_SAMPLE_SEED=1` opts tests out.
  */
-export function isSampleSeedingEnabled(
-  env: NodeJS.ProcessEnv = process.env,
-): boolean {
+export function isSampleSeedingEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.MASAR_SYNC_SCOPE?.trim()) return false;
   if (env.MASAR_NO_SAMPLE_SEED?.trim()) return false;
   return true;
 }
 
-export async function isSampleSeeded(
-  database: AppDatabase = getDb(),
-): Promise<boolean> {
+export async function isSampleSeeded(database: AppDatabase = getDb()): Promise<boolean> {
   const [row] = await database
     .select({ key: workspaceMeta.key })
     .from(workspaceMeta)
@@ -47,23 +43,11 @@ export async function workspaceHasContent(
   database: AppDatabase = getDb(),
 ): Promise<boolean> {
   const [[projectRow], [boardRow], [folderRow]] = await Promise.all([
-    database
-      .select({ value: count() })
-      .from(projects)
-      .where(eq(projects.ownerId, ownerId)),
-    database
-      .select({ value: count() })
-      .from(boards)
-      .where(eq(boards.ownerId, ownerId)),
-    database
-      .select({ value: count() })
-      .from(folders)
-      .where(eq(folders.ownerId, ownerId)),
+    database.select({ value: count() }).from(projects).where(eq(projects.ownerId, ownerId)),
+    database.select({ value: count() }).from(boards).where(eq(boards.ownerId, ownerId)),
+    database.select({ value: count() }).from(folders).where(eq(folders.ownerId, ownerId)),
   ]);
-  return (
-    (projectRow?.value ?? 0) + (boardRow?.value ?? 0) + (folderRow?.value ?? 0) >
-    0
-  );
+  return (projectRow?.value ?? 0) + (boardRow?.value ?? 0) + (folderRow?.value ?? 0) > 0;
 }
 
 /**

@@ -14,9 +14,7 @@ export type ImageFileValidation =
 
 const INSPECTION_BYTES = 256 * 1024;
 
-export async function validateImageFile(
-  file: File,
-): Promise<ImageFileValidation> {
+export async function validateImageFile(file: File): Promise<ImageFileValidation> {
   if (file.size === 0) {
     return { ok: false, message: "The selected file is empty.", status: 422 };
   }
@@ -30,9 +28,7 @@ export async function validateImageFile(
 
   let head: Uint8Array;
   try {
-    head = new Uint8Array(
-      await file.slice(0, INSPECTION_BYTES).arrayBuffer(),
-    );
+    head = new Uint8Array(await file.slice(0, INSPECTION_BYTES).arrayBuffer());
   } catch {
     return {
       ok: false,
@@ -115,10 +111,7 @@ function sendImageUpload(
         payload: parseUploadPayload(await response.text()),
       }))
       .catch(() => {
-        throw new ClientApiError(
-          "Could not reach image storage. Check your connection.",
-          502,
-        );
+        throw new ClientApiError("Could not reach image storage. Check your connection.", 502);
       });
   }
 
@@ -141,12 +134,7 @@ function sendImageUpload(
       onProgress?.({ phase: "processing", fraction: null });
     };
     xhr.onerror = () => {
-      reject(
-        new ClientApiError(
-          "Could not reach image storage. Check your connection.",
-          502,
-        ),
-      );
+      reject(new ClientApiError("Could not reach image storage. Check your connection.", 502));
     };
     xhr.ontimeout = () => {
       reject(new ClientApiError("Image upload took too long to finish.", 502));
@@ -197,10 +185,7 @@ export async function uploadImageFile(
 }
 
 /** Client-side so retries never send the data URL through JSON endpoints. */
-export async function dataUrlToFile(
-  dataUrl: string,
-  name = "embedded-image",
-): Promise<File> {
+export async function dataUrlToFile(dataUrl: string, name = "embedded-image"): Promise<File> {
   let blob: Blob;
   try {
     const response = await fetch(dataUrl);

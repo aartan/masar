@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import {
   formatCalendarPeriod,
   getCalendarTaskStatus,
+  getTaskStatusDotClass,
   groupTasksByDueDate,
   monthGridDates,
   sortCalendarTasks,
@@ -34,9 +35,7 @@ function task(overrides: Partial<Task> & Pick<Task, "id">): Task {
   };
 }
 
-function calendarTask(
-  overrides: Partial<CalendarTask> & Pick<CalendarTask, "id">,
-): CalendarTask {
+function calendarTask(overrides: Partial<CalendarTask> & Pick<CalendarTask, "id">): CalendarTask {
   return {
     ...task(overrides),
     boardName: "Board",
@@ -54,9 +53,7 @@ describe("monthGridDates", () => {
     expect(format(days[0]!, "yyyy-MM-dd")).toBe("2026-06-01");
     expect(format(days[41]!, "yyyy-MM-dd")).toBe("2026-07-12");
     expect(days[0]!.getDay()).toBe(1);
-    expect(
-      days.some((date) => format(date, "yyyy-MM-dd") === "2026-06-30"),
-    ).toBe(true);
+    expect(days.some((date) => format(date, "yyyy-MM-dd") === "2026-06-30")).toBe(true);
   });
 
   it("pads months that start mid-week", () => {
@@ -87,19 +84,13 @@ describe("getCalendarTaskStatus", () => {
   const reference = "2026-06-15";
 
   it("classifies overdue, today, and upcoming tasks", () => {
-    expect(getCalendarTaskStatus("2026-06-14", false, reference)).toBe(
-      "overdue",
-    );
+    expect(getCalendarTaskStatus("2026-06-14", false, reference)).toBe("overdue");
     expect(getCalendarTaskStatus("2026-06-15", false, reference)).toBe("today");
-    expect(getCalendarTaskStatus("2026-06-16", false, reference)).toBe(
-      "upcoming",
-    );
+    expect(getCalendarTaskStatus("2026-06-16", false, reference)).toBe("upcoming");
   });
 
   it("marks completed tasks as completed even when overdue", () => {
-    expect(getCalendarTaskStatus("2026-06-14", true, reference)).toBe(
-      "completed",
-    );
+    expect(getCalendarTaskStatus("2026-06-14", true, reference)).toBe("completed");
   });
 });
 
@@ -112,10 +103,7 @@ describe("groupTasksByDueDate", () => {
       task({ id: "d", dueDate: null }),
     ]);
 
-    expect(grouped.get("2026-06-15")?.map((item) => item.id)).toEqual([
-      "a",
-      "b",
-    ]);
+    expect(grouped.get("2026-06-15")?.map((item) => item.id)).toEqual(["a", "b"]);
     expect(grouped.get("2026-06-16")?.map((item) => item.id)).toEqual(["c"]);
     expect(grouped.has("")).toBe(false);
   });
@@ -144,11 +132,36 @@ describe("formatCalendarPeriod", () => {
 
   it("formats month, week, and day periods", () => {
     expect(formatCalendarPeriod("month", cursor)).toBe("June 2026");
-    expect(formatCalendarPeriod("week", cursor)).toBe(
-      "Jun 15 – Jun 21, 2026",
+    expect(formatCalendarPeriod("week", cursor)).toBe("Jun 15 – Jun 21, 2026");
+    expect(formatCalendarPeriod("day", cursor)).toBe("Thursday, June 18, 2026");
+  });
+});
+
+describe("getTaskStatusDotClass", () => {
+  it("marks unscheduled tasks as muted", () => {
+    const dot = getTaskStatusDotClass(calendarTask({ id: "t1", dueDate: null }));
+    expect(dot).toBe("bg-muted-foreground/30");
+  });
+
+  it("colours overdue tasks rose", () => {
+    const dot = getTaskStatusDotClass(
+      calendarTask({ id: "t1", dueDate: "2026-01-01", columnDone: false }),
     );
-    expect(formatCalendarPeriod("day", cursor)).toBe(
-      "Thursday, June 18, 2026",
+    expect(dot).toBe("bg-rose-500");
+  });
+
+  it("colours due-today tasks amber", () => {
+    const today = format(new Date(), "yyyy-MM-dd");
+    const dot = getTaskStatusDotClass(
+      calendarTask({ id: "t1", dueDate: today, columnDone: false }),
     );
+    expect(dot).toBe("bg-amber-500");
+  });
+
+  it("colours completed tasks emerald regardless of the due date", () => {
+    const dot = getTaskStatusDotClass(
+      calendarTask({ id: "t1", dueDate: "2026-01-01", columnDone: true }),
+    );
+    expect(dot).toBe("bg-emerald-500");
   });
 });

@@ -125,9 +125,7 @@ function asNullableString(value: unknown): string | null {
 }
 
 function asNumber(value: unknown, fallback = 0): number {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.trunc(value)
-    : fallback;
+  return typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : fallback;
 }
 
 function asBoolean(value: unknown): boolean {
@@ -147,8 +145,7 @@ export async function prepareSync(
     });
     const row = existing.rows[0];
     const deviceId = typeof row?.device_id === "string" ? row.device_id : randomUUID();
-    const previousRemoteUser =
-      typeof row?.remote_user_id === "string" ? row.remote_user_id : null;
+    const previousRemoteUser = typeof row?.remote_user_id === "string" ? row.remote_user_id : null;
 
     // A mirror file belongs to exactly one premium account. Re-bootstrapping
     // for another account would queue the previous account's data into the
@@ -177,9 +174,7 @@ export async function prepareSync(
       );
     }
 
-    const bootstrapped = await tx.execute(
-      "select bootstrapped from sync_state where id = 1",
-    );
+    const bootstrapped = await tx.execute("select bootstrapped from sync_state where id = 1");
     if (Number(bootstrapped.rows[0]?.bootstrapped ?? 0) === 0) {
       await tx.execute("delete from sync_changes");
       await bootstrapChanges(tx);
@@ -204,9 +199,7 @@ export async function prepareSync(
         const revisionCount = await tx.execute(
           "select count(*) as count from sync_entity_revisions",
         );
-        const state = await tx.execute(
-          "select last_revision from sync_state where id = 1",
-        );
+        const state = await tx.execute("select last_revision from sync_state where id = 1");
         const hasRevisions = Number(revisionCount.rows[0]?.count ?? 0) > 0;
         const lastRevision = Number(state.rows[0]?.last_revision ?? 0);
         if (!hasRevisions && lastRevision > 0) {
@@ -350,9 +343,7 @@ export async function getSyncState(): Promise<SyncStateView> {
     remoteUserId: typeof row?.remote_user_id === "string" ? row.remote_user_id : null,
     lastRevision: Number(row?.last_revision ?? 0),
     lastSyncedAt:
-      typeof row?.last_synced_at === "number"
-        ? new Date(row.last_synced_at).toISOString()
-        : null,
+      typeof row?.last_synced_at === "number" ? new Date(row.last_synced_at).toISOString() : null,
     bootstrapped: Number(row?.bootstrapped ?? 0) === 1,
     pendingChanges: Number(pending.rows[0]?.count ?? 0),
     conflictCount: Number(conflicts.rows[0]?.count ?? 0),
@@ -473,14 +464,10 @@ export async function applyRemoteChanges(
     const upserts = changes
       .filter((change) => !change.deleted)
       .sort((a, b) => {
-        const rank =
-          dependencyRank(a.entityType) - dependencyRank(b.entityType);
+        const rank = dependencyRank(a.entityType) - dependencyRank(b.entityType);
         if (rank !== 0) return rank;
         if (a.entityType === "folder" && b.entityType === "folder") {
-          return (
-            (folderDepths.get(a.entityId) ?? 0) -
-            (folderDepths.get(b.entityId) ?? 0)
-          );
+          return (folderDepths.get(a.entityId) ?? 0) - (folderDepths.get(b.entityId) ?? 0);
         }
         return 0;
       });
@@ -591,8 +578,7 @@ export async function listSyncConflicts(): Promise<LocalConflictView[]> {
     projectName: typeof row.project_name === "string" ? row.project_name : null,
     boardId: typeof row.board_id === "string" ? row.board_id : null,
     boardName: typeof row.board_name === "string" ? row.board_name : null,
-    entityLabel:
-      typeof row.entity_label === "string" ? row.entity_label : null,
+    entityLabel: typeof row.entity_label === "string" ? row.entity_label : null,
   }));
 }
 
@@ -631,8 +617,7 @@ async function conflictContext(
       boardId: typeof row?.board_id === "string" ? row.board_id : boardId,
       boardName: typeof row?.board_name === "string" ? row.board_name : null,
       projectId: typeof row?.project_id === "string" ? row.project_id : null,
-      projectName:
-        typeof row?.project_name === "string" ? row.project_name : null,
+      projectName: typeof row?.project_name === "string" ? row.project_name : null,
     };
   };
   const taskContext = async (taskId: string): Promise<ConflictContext> => {
@@ -641,9 +626,7 @@ async function conflictContext(
       args: [taskId],
     });
     const boardId = result.rows[0]?.board_id;
-    return typeof boardId === "string"
-      ? boardContext(boardId)
-      : empty;
+    return typeof boardId === "string" ? boardContext(boardId) : empty;
   };
 
   switch (entityType) {
@@ -674,15 +657,9 @@ async function conflictContext(
       return {
         ...empty,
         projectId:
-          typeof row?.project_id === "string"
-            ? row.project_id
-            : asNullableString(data.project_id),
-        projectName:
-          typeof row?.project_name === "string" ? row.project_name : null,
-        entityLabel:
-          typeof row?.name === "string"
-            ? row.name
-            : asNullableString(data.name),
+          typeof row?.project_id === "string" ? row.project_id : asNullableString(data.project_id),
+        projectName: typeof row?.project_name === "string" ? row.project_name : null,
+        entityLabel: typeof row?.name === "string" ? row.name : asNullableString(data.name),
       };
     }
     case "board": {
@@ -693,18 +670,14 @@ async function conflictContext(
       };
     }
     case "whiteboard": {
-      const context = await boardContext(
-        asString(data.board_id, entityId),
-      );
+      const context = await boardContext(asString(data.board_id, entityId));
       return {
         ...context,
         entityLabel: context.boardName ?? "Whiteboard",
       };
     }
     case "note": {
-      const context = await boardContext(
-        asString(data.board_id, entityId),
-      );
+      const context = await boardContext(asString(data.board_id, entityId));
       return {
         ...context,
         entityLabel: context.boardName ?? "Note",
@@ -724,20 +697,14 @@ async function conflictContext(
     }
     case "task_label": {
       const context = await taskContext(asString(data.task_id));
-      const labelId = asString(
-        data.label_id,
-        entityId.split(":", 2)[1] ?? "",
-      );
+      const labelId = asString(data.label_id, entityId.split(":", 2)[1] ?? "");
       const label = labelId
         ? await tx.execute({
             sql: "select name from labels where id = ? limit 1",
             args: [labelId],
           })
         : null;
-      const name =
-        typeof label?.rows[0]?.name === "string"
-          ? label.rows[0].name
-          : "Task label";
+      const name = typeof label?.rows[0]?.name === "string" ? label.rows[0].name : "Task label";
       return { ...context, entityLabel: name };
     }
     case "subtask": {
@@ -762,8 +729,7 @@ async function conflictContext(
         args: [entityId],
       });
       const fallback = result.rows[0]?.task_id;
-      const context =
-        typeof fallback === "string" ? await taskContext(fallback) : empty;
+      const context = typeof fallback === "string" ? await taskContext(fallback) : empty;
       return { ...context, entityLabel: "Task image" };
     }
   }
@@ -774,9 +740,7 @@ async function conflictContext(
  * by the normal ack after this succeeds; pull then leaves the entity alone
  * until the user chooses a version.
  */
-export async function recordSyncConflicts(
-  conflicts: RemoteConflict[],
-): Promise<number> {
+export async function recordSyncConflicts(conflicts: RemoteConflict[]): Promise<number> {
   if (conflicts.length === 0) return 0;
   const client = getClient();
   const tx = await client.transaction("write");
@@ -854,10 +818,8 @@ export async function applyCloudConflict(
     const entityId = String(row.entity_id);
     const deleted = latest?.deleted ?? Number(row.cloud_deleted) === 1;
     const data = latest?.data ?? parseJsonObject(row.cloud_data);
-    const revision =
-      latest?.revision ?? Number(row.winning_revision);
-    const updatedAt = latest?.updatedAt ??
-      new Date(Number(row.cloud_updated_at)).toISOString();
+    const revision = latest?.revision ?? Number(row.winning_revision);
+    const updatedAt = latest?.updatedAt ?? new Date(Number(row.cloud_updated_at)).toISOString();
 
     await tx.execute("update sync_state set applying = 1 where id = 1");
     await tx.execute({
@@ -911,10 +873,7 @@ export async function applyCloudConflict(
 }
 
 /** Requeue the local conflicting snapshot against the latest cloud revision. */
-export async function keepLocalConflict(
-  conflictId: string,
-  latestRevision: number,
-): Promise<void> {
+export async function keepLocalConflict(conflictId: string, latestRevision: number): Promise<void> {
   if (!Number.isInteger(latestRevision) || latestRevision < 0) {
     throw new Error("latestRevision must be a non-negative integer.");
   }
@@ -969,10 +928,7 @@ export async function keepLocalConflict(
   }
 }
 
-async function storeEntityRevision(
-  tx: Transaction,
-  change: RemoteSyncChange,
-): Promise<void> {
+async function storeEntityRevision(tx: Transaction, change: RemoteSyncChange): Promise<void> {
   if (typeof change.revision !== "number" || !Number.isFinite(change.revision)) {
     return;
   }
@@ -985,10 +941,7 @@ async function storeEntityRevision(
 }
 
 /** The entity no longer exists on the server, so a recreation is a creation. */
-async function deleteEntityRevision(
-  tx: Transaction,
-  change: RemoteSyncChange,
-): Promise<void> {
+async function deleteEntityRevision(tx: Transaction, change: RemoteSyncChange): Promise<void> {
   await tx.execute({
     sql: "delete from sync_entity_revisions where entity_type = ? and entity_id = ?",
     args: [change.entityType, change.entityId],
@@ -1013,17 +966,12 @@ async function hasUnresolvedConflict(
  * is not part of the batch is assumed to already exist, so it contributes no
  * extra depth. Cyclic data is treated as a root rather than recursing forever.
  */
-function folderUpsertDepths(
-  changes: RemoteSyncChange[],
-): Map<string, number> {
+function folderUpsertDepths(changes: RemoteSyncChange[]): Map<string, number> {
   const parents = new Map<string, string | null>();
   for (const change of changes) {
     if (change.entityType !== "folder" || change.deleted) continue;
     const parentId = change.data.parent_id;
-    parents.set(
-      change.entityId,
-      typeof parentId === "string" ? parentId : null,
-    );
+    parents.set(change.entityId, typeof parentId === "string" ? parentId : null);
   }
 
   const depths = new Map<string, number>();
@@ -1033,8 +981,7 @@ function folderUpsertDepths(
     if (trail.has(id)) return 0;
     trail.add(id);
     const parentId = parents.get(id);
-    const depth =
-      parentId && parents.has(parentId) ? 1 + visit(parentId, trail) : 0;
+    const depth = parentId && parents.has(parentId) ? 1 + visit(parentId, trail) : 0;
     depths.set(id, depth);
     return depth;
   };
@@ -1102,10 +1049,7 @@ async function localTimestamp(
  * leave its immutable base revision untouched, and report it so the next push
  * can either prove same-device continuity or surface a real conflict.
  */
-async function keepLocalIfNewer(
-  tx: Transaction,
-  change: RemoteSyncChange,
-): Promise<boolean> {
+async function keepLocalIfNewer(tx: Transaction, change: RemoteSyncChange): Promise<boolean> {
   // Any pending outbox row is an unsynced local edit, regardless of whether the
   // entity has round-tripped the cloud yet. Clock comparison is not involved.
   const pending = await tx.execute({
@@ -1295,9 +1239,7 @@ async function deleteEntity(tx: Transaction, change: RemoteSyncChange): Promise<
         args: [change.entityId],
       });
       const parentId =
-        typeof result.rows[0]?.parent_id === "string"
-          ? result.rows[0].parent_id
-          : null;
+        typeof result.rows[0]?.parent_id === "string" ? result.rows[0].parent_id : null;
       await tx.execute({
         sql: "update boards set folder_id = ? where folder_id = ?",
         args: [parentId, change.entityId],
@@ -1361,10 +1303,7 @@ async function deleteEntity(tx: Transaction, change: RemoteSyncChange): Promise<
   }
 }
 
-async function applyUpsert(
-  tx: Transaction,
-  change: RemoteSyncChange,
-): Promise<string | null> {
+async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<string | null> {
   const data = change.data;
   const now = nowMs();
 
@@ -1603,11 +1542,7 @@ async function applyUpsert(
               values (?, ?, ?)
               on conflict(board_id) do update set
                 scene = excluded.scene, updated_at = excluded.updated_at`,
-        args: [
-          boardId,
-          asString(data.scene, "{}"),
-          toMs(data.updated_at, now),
-        ],
+        args: [boardId, asString(data.scene, "{}"), toMs(data.updated_at, now)],
       });
       return null;
     }
@@ -1653,4 +1588,3 @@ async function applyUpsert(
     }
   }
 }
-

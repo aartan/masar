@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ClientApiError } from "@/lib/client-api";
-import {
-  WhiteboardSaveLoop,
-  type WhiteboardSaveStatus,
-} from "@/lib/whiteboard-save-loop";
+import { WhiteboardSaveLoop, type WhiteboardSaveStatus } from "@/lib/whiteboard-save-loop";
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -120,10 +117,7 @@ describe("WhiteboardSaveLoop", () => {
     requests.get(0)!.resolve("canonical-1");
     await settle();
 
-    expect(statuses.map((status) => status.phase)).toEqual([
-      "saving",
-      "saving",
-    ]);
+    expect(statuses.map((status) => status.phase)).toEqual(["saving", "saving"]);
 
     requests.get(1)!.resolve("canonical-2");
     await settle();

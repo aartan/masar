@@ -8,9 +8,7 @@ export function DeleteAccountLink() {
     <div className="mt-8 border-t border-border/60 pt-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[12.5px] font-medium text-foreground/80">
-            Delete account
-          </p>
+          <p className="text-[12.5px] font-medium text-foreground/80">Delete account</p>
           <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
             Permanently remove your account and synced data.
           </p>

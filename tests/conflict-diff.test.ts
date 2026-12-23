@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  buildConflictDiff,
-  diffText,
-  type ConflictLookup,
-} from "@/lib/conflict-diff";
+import { buildConflictDiff, diffText, type ConflictLookup } from "@/lib/conflict-diff";
 import type { SyncConflictView } from "@/lib/types";
 
 const lookup: ConflictLookup = {
@@ -153,7 +149,12 @@ describe("conflict diff", () => {
     });
     const cloudDocument = JSON.stringify([
       paragraph("kept", "Same"),
-      { id: "list", type: "bulletListItem", content: [], children: [paragraph("nested-removed", "Old")] },
+      {
+        id: "list",
+        type: "bulletListItem",
+        content: [],
+        children: [paragraph("nested-removed", "Old")],
+      },
     ]);
     const localDocument = JSON.stringify([
       paragraph("kept", "Same"),
@@ -223,9 +224,7 @@ describe("conflict diff", () => {
       local: "#1",
       cloud: "#3",
     });
-    expect(
-      [...diff.changed, ...diff.unchanged].some((row) => row.key === "url"),
-    ).toBe(false);
+    expect([...diff.changed, ...diff.unchanged].some((row) => row.key === "url")).toBe(false);
     expect(diff.summary).toBe("Changed: File name, Order");
   });
 

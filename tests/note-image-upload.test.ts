@@ -41,17 +41,15 @@ describe("uploadNoteImage", () => {
   it("uploads through shared storage, caches the bytes and returns the canonical URL", async () => {
     const onProgress = vi.fn();
     const onStoredInCloud = vi.fn();
-    vi.mocked(uploadImageFile).mockImplementation(
-      async (_file, _kind, options) => {
-        options?.onProgress?.({ phase: "uploading", fraction: 0.5 });
-        options?.onProgress?.({ phase: "processing", fraction: null });
-        return {
-          imageId: "image-1",
-          file: FILE,
-          contentType: "image/png",
-        };
-      },
-    );
+    vi.mocked(uploadImageFile).mockImplementation(async (_file, _kind, options) => {
+      options?.onProgress?.({ phase: "uploading", fraction: 0.5 });
+      options?.onProgress?.({ phase: "processing", fraction: null });
+      return {
+        imageId: "image-1",
+        file: FILE,
+        contentType: "image/png",
+      };
+    });
 
     const url = await uploadNoteImage("board-1", FILE, {
       onProgress,
@@ -139,9 +137,7 @@ describe("uploadNoteImage", () => {
       status: 422,
     });
 
-    await expect(uploadNoteImage("board-1", FILE)).rejects.toThrow(
-      "This file could not be read.",
-    );
+    await expect(uploadNoteImage("board-1", FILE)).rejects.toThrow("This file could not be read.");
     expect(uploadImageFile).not.toHaveBeenCalled();
     expect(blobToDataUrl).not.toHaveBeenCalled();
   });

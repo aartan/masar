@@ -1,9 +1,4 @@
-import {
-  addDays,
-  format,
-  startOfMonth,
-  startOfWeek,
-} from "date-fns";
+import { addDays, format, startOfMonth, startOfWeek } from "date-fns";
 
 import { PRIORITY_META } from "@/lib/constants";
 import { todayIso } from "@/lib/dates";
@@ -12,11 +7,7 @@ import type { Task } from "@/lib/types";
 export const CALENDAR_VIEWS = ["month", "week", "day"] as const;
 export type CalendarViewMode = (typeof CALENDAR_VIEWS)[number];
 
-export type CalendarTaskStatus =
-  | "completed"
-  | "overdue"
-  | "today"
-  | "upcoming";
+export type CalendarTaskStatus = "completed" | "overdue" | "today" | "upcoming";
 
 export interface CalendarTask extends Task {
   boardName: string;
@@ -38,10 +29,7 @@ export function weekDates(cursor: Date): Date[] {
 }
 
 export function isSameCalendarMonth(left: Date, right: Date): boolean {
-  return (
-    left.getFullYear() === right.getFullYear() &&
-    left.getMonth() === right.getMonth()
-  );
+  return left.getFullYear() === right.getFullYear() && left.getMonth() === right.getMonth();
 }
 
 export function getCalendarTaskStatus(
@@ -55,9 +43,7 @@ export function getCalendarTaskStatus(
   return "upcoming";
 }
 
-export function groupTasksByDueDate<T extends Pick<Task, "dueDate">>(
-  tasks: T[],
-): Map<string, T[]> {
+export function groupTasksByDueDate<T extends Pick<Task, "dueDate">>(tasks: T[]): Map<string, T[]> {
   const grouped = new Map<string, T[]>();
   for (const task of tasks) {
     if (!task.dueDate) continue;
@@ -71,17 +57,13 @@ export function groupTasksByDueDate<T extends Pick<Task, "dueDate">>(
 export function sortCalendarTasks<T extends CalendarTask>(tasks: T[]): T[] {
   return [...tasks].sort((a, b) => {
     if (a.columnDone !== b.columnDone) return a.columnDone ? 1 : -1;
-    const priority =
-      PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank;
+    const priority = PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank;
     if (priority !== 0) return priority;
     return a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
   });
 }
 
-export function formatCalendarPeriod(
-  view: CalendarViewMode,
-  cursor: Date,
-): string {
+export function formatCalendarPeriod(view: CalendarViewMode, cursor: Date): string {
   if (view === "month") return format(cursor, "MMMM yyyy");
   if (view === "week") {
     const start = startOfWeek(cursor, WEEK_OPTIONS);
@@ -89,4 +71,17 @@ export function formatCalendarPeriod(
     return `${format(start, "MMM d")} – ${format(end, "MMM d, yyyy")}`;
   }
   return format(cursor, "EEEE, MMMM d, yyyy");
+}
+
+const STATUS_DOT: Record<CalendarTaskStatus, string> = {
+  completed: "bg-emerald-500",
+  overdue: "bg-rose-500",
+  today: "bg-amber-500",
+  upcoming: "bg-sky-500",
+};
+
+/** Dot colour for a calendar task, shared by the chip and the month view. */
+export function getTaskStatusDotClass(task: CalendarTask): string {
+  if (!task.dueDate) return "bg-muted-foreground/30";
+  return STATUS_DOT[getCalendarTaskStatus(task.dueDate, task.columnDone)];
 }

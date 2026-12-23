@@ -1,9 +1,4 @@
-import {
-  createClient,
-  type Client,
-  type Row,
-  type Transaction,
-} from "@libsql/client";
+import { createClient, type Client, type Row, type Transaction } from "@libsql/client";
 
 import { getClient } from "@/db";
 import { ApiError } from "@/lib/api";
@@ -22,13 +17,11 @@ export interface ImportLocalResult {
 const TABLES = [
   {
     table: "projects",
-    columns:
-      "id, owner_id, name, position, archived, archived_at, created_at, updated_at",
+    columns: "id, owner_id, name, position, archived, archived_at, created_at, updated_at",
   },
   {
     table: "folders",
-    columns:
-      "id, owner_id, project_id, parent_id, name, position, created_at, updated_at",
+    columns: "id, owner_id, project_id, parent_id, name, position, created_at, updated_at",
   },
   {
     table: "boards",
@@ -129,9 +122,7 @@ async function copyTable(
  * database. Rows keep their ids so a repeated import is a no-op, and the sync
  * triggers queue them for the next push.
  */
-export async function importLocalWorkspace(
-  localDatabaseUrl: string,
-): Promise<ImportLocalResult> {
+export async function importLocalWorkspace(localDatabaseUrl: string): Promise<ImportLocalResult> {
   const target = getClient();
   let source: Client;
   try {

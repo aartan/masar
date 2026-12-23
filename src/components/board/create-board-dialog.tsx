@@ -101,9 +101,7 @@ function CreateBoardForm({
   const { projects, folders } = useWorkspace();
   const activeProjects = React.useMemo(
     () =>
-      [...projects]
-        .filter((project) => !project.archived)
-        .sort((a, b) => a.position - b.position),
+      [...projects].filter((project) => !project.archived).sort((a, b) => a.position - b.position),
     [projects],
   );
   const [type, setType] = React.useState<BoardType>("kanban");
@@ -112,9 +110,7 @@ function CreateBoardForm({
   const [selectedProjectId, setSelectedProjectId] = React.useState(
     projectId ?? activeProjects[0]?.id ?? "",
   );
-  const [selectedFolderId, setSelectedFolderId] = React.useState<string | null>(
-    folderId,
-  );
+  const [selectedFolderId, setSelectedFolderId] = React.useState<string | null>(folderId);
   const [loading, setLoading] = React.useState(false);
 
   const projectFolders = React.useMemo(
@@ -179,39 +175,35 @@ function CreateBoardForm({
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div
-          className="grid grid-cols-3 gap-2"
-          role="radiogroup"
-          aria-label="Space type"
-        >
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Space type">
           {TYPE_OPTIONS.map((option) => {
             const Icon = option.icon;
             const selected = type === option.value;
-    return (
-      <button
-        key={option.value}
-        type="button"
-        role="radio"
-        aria-checked={selected}
-        onClick={() => setType(option.value)}
-        disabled={loading}
-        className={cn(
-          "flex min-w-0 flex-col gap-2 rounded-lg border p-3 text-left transition-colors",
-          selected
-            ? "border-primary/50 bg-primary/5 ring-1 ring-primary/30"
-            : "border-border hover:bg-accent/60",
-        )}
-      >
-        <span className="flex items-center gap-1.5 text-[13px] font-medium">
-          <Icon className="size-4 shrink-0 opacity-80" />
-          {option.label}
-        </span>
-        <span className="text-[11px] leading-snug text-muted-foreground">
-          {option.hint}
-        </span>
-      </button>
-    );
-  })}
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => setType(option.value)}
+                disabled={loading}
+                className={cn(
+                  "flex min-w-0 flex-col gap-2 rounded-lg border p-3 text-left transition-colors",
+                  selected
+                    ? "border-primary/50 bg-primary/5 ring-1 ring-primary/30"
+                    : "border-border hover:bg-accent/60",
+                )}
+              >
+                <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                  <Icon className="size-4 shrink-0 opacity-80" />
+                  {option.label}
+                </span>
+                <span className="text-[11px] leading-snug text-muted-foreground">
+                  {option.hint}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="space-y-2">
@@ -244,9 +236,7 @@ function CreateBoardForm({
             <Label>Folder</Label>
             <Select
               value={selectedFolderId ?? "__root__"}
-              onValueChange={(value) =>
-                setSelectedFolderId(value === "__root__" ? null : value)
-              }
+              onValueChange={(value) => setSelectedFolderId(value === "__root__" ? null : value)}
               disabled={loading}
             >
               <SelectTrigger>
@@ -284,8 +274,7 @@ function CreateBoardForm({
         </div>
         <div className="space-y-2">
           <Label htmlFor="board-description">
-            Description{" "}
-            <span className="font-normal text-muted-foreground">optional</span>
+            Description <span className="font-normal text-muted-foreground">optional</span>
           </Label>
           <Textarea
             id="board-description"
@@ -298,20 +287,11 @@ function CreateBoardForm({
           />
         </div>
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={loading}
-          >
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
           <Button type="submit" disabled={!name.trim() || loading}>
-            {loading ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Plus className="size-4" />
-            )}
+            {loading ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
             Create space
             <ArrowRight className="size-3.5 opacity-60" />
           </Button>

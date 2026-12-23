@@ -14,9 +14,7 @@ function main() {
   }
 
   const filePath = config.url.slice("file:".length);
-  const absolutePath = isAbsolute(filePath)
-    ? filePath
-    : resolve(process.cwd(), filePath);
+  const absolutePath = isAbsolute(filePath) ? filePath : resolve(process.cwd(), filePath);
 
   for (const suffix of ["", "-wal", "-shm"]) {
     const target = `${absolutePath}${suffix}`;

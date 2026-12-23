@@ -25,18 +25,20 @@ import {
 } from "@/components/project/folder-dialogs";
 import {
   BoardCard,
-  FOLDER_TONE,
   FolderSection,
   IconTile,
   ProjectRootRow,
-  SPACE_TYPE_META,
   SpaceGrid,
   StatTile,
   TreeChildren,
+} from "@/components/project/project-overview-parts";
+import {
+  FOLDER_TONE,
+  SPACE_TYPE_META,
   collectFolderIds,
   plural,
   spaceMeta,
-} from "@/components/project/project-overview-parts";
+} from "@/components/project/project-overview-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -73,11 +75,8 @@ export function ProjectView({
     parentId: string | null;
     parentName?: string;
   }>({ open: false, parentId: null });
-  const [folderSettings, setFolderSettings] =
-    React.useState<FolderSummary | null>(null);
-  const [deleteFolder, setDeleteFolder] = React.useState<FolderSummary | null>(
-    null,
-  );
+  const [folderSettings, setFolderSettings] = React.useState<FolderSummary | null>(null);
+  const [deleteFolder, setDeleteFolder] = React.useState<FolderSummary | null>(null);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const project = initialData.project;
   const boards = initialData.boards;
@@ -92,15 +91,10 @@ export function ProjectView({
     [hierarchy.folders],
   );
   const collapse = useCollapsedFolders(project.id);
-  const allCollapsed =
-    allFolderIds.length > 0 && allFolderIds.every(collapse.isCollapsed);
-  const completion =
-    totals.tasks > 0 ? Math.round((totals.done / totals.tasks) * 100) : 0;
-  const spaceTotal =
-    project.kanbanCount + project.whiteboardCount + project.noteCount;
-  const projectBoardCount = boards.filter(
-    (board) => board.projectId === project.id,
-  ).length;
+  const allCollapsed = allFolderIds.length > 0 && allFolderIds.every(collapse.isCollapsed);
+  const completion = totals.tasks > 0 ? Math.round((totals.done / totals.tasks) * 100) : 0;
+  const spaceTotal = project.kanbanCount + project.whiteboardCount + project.noteCount;
+  const projectBoardCount = boards.filter((board) => board.projectId === project.id).length;
   const today = todayIso();
 
   function openCreateFolder(parentId: string | null, parentName?: string) {
@@ -109,10 +103,9 @@ export function ProjectView({
 
   async function handleArchiveToggle() {
     try {
-      await api(
-        `/api/projects/${project.id}/${project.archived ? "restore" : "archive"}`,
-        { method: "POST" },
-      );
+      await api(`/api/projects/${project.id}/${project.archived ? "restore" : "archive"}`, {
+        method: "POST",
+      });
       onChanged?.();
       toast.success(project.archived ? "Project restored" : "Project archived");
     } catch (error) {
@@ -120,8 +113,7 @@ export function ProjectView({
     }
   }
 
-  const isEmpty =
-    hierarchy.folders.length === 0 && hierarchy.boards.length === 0;
+  const isEmpty = hierarchy.folders.length === 0 && hierarchy.boards.length === 0;
 
   return (
     <PageSurface scroll>
@@ -148,11 +140,7 @@ export function ProjectView({
             <div className="flex items-center gap-2">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label="Project actions"
-                  >
+                  <Button variant="outline" size="icon-sm" aria-label="Project actions">
                     <MoreHorizontal className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -237,9 +225,7 @@ export function ProjectView({
                       >
                         <Icon className="size-3" aria-hidden />
                         {count}
-                        <span className="sr-only">
-                          {SPACE_TYPE_META[type].label}
-                        </span>
+                        <span className="sr-only">{SPACE_TYPE_META[type].label}</span>
                       </span>
                     );
                   })}
@@ -258,11 +244,7 @@ export function ProjectView({
                 />
               </div>
             </StatTile>
-            <StatTile
-              label="Total effort"
-              value={totals.totalEffort}
-              hint="Across all tasks"
-            />
+            <StatTile label="Total effort" value={totals.totalEffort} hint="Across all tasks" />
             <StatTile
               label="Overdue"
               value={totals.overdue}
@@ -275,10 +257,7 @@ export function ProjectView({
         <section className="mt-8" aria-labelledby="project-contents-heading">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2
-                id="project-contents-heading"
-                className="text-[14px] font-semibold"
-              >
+              <h2 id="project-contents-heading" className="text-[14px] font-semibold">
                 Contents
               </h2>
             </div>
@@ -287,9 +266,7 @@ export function ProjectView({
                 variant="ghost"
                 size="xs"
                 onClick={() =>
-                  allCollapsed
-                    ? collapse.expandAll()
-                    : collapse.collapseAll(allFolderIds)
+                  allCollapsed ? collapse.expandAll() : collapse.collapseAll(allFolderIds)
                 }
               >
                 {allCollapsed ? (
@@ -322,9 +299,7 @@ export function ProjectView({
                       isCollapsed={collapse.isCollapsed}
                       onToggle={collapse.toggle}
                       onOpenBoard={(boardId) => navigate(`/boards/${boardId}`)}
-                      onCreateSpace={(folderId) =>
-                        setCreateBoard({ open: true, folderId })
-                      }
+                      onCreateSpace={(folderId) => setCreateBoard({ open: true, folderId })}
                       onCreateFolder={openCreateFolder}
                       onSettings={setFolderSettings}
                       onDelete={setDeleteFolder}
@@ -355,12 +330,9 @@ export function ProjectView({
                     ))}
                   </div>
                   <div className="px-4">
-                    <p className="text-[14px] font-medium">
-                      No spaces in this project yet
-                    </p>
+                    <p className="text-[14px] font-medium">No spaces in this project yet</p>
                     <p className="mt-1 text-[12.5px] text-muted-foreground">
-                      Add a Kanban space, a whiteboard or a note, or organise them
-                      in folders.
+                      Add a Kanban space, a whiteboard or a note, or organise them in folders.
                     </p>
                   </div>
                   {!project.archived && (
@@ -372,11 +344,7 @@ export function ProjectView({
                         <Plus className="size-4" />
                         New space
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openCreateFolder(null)}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => openCreateFolder(null)}>
                         <FolderPlus className="size-4" />
                         New folder
                       </Button>

@@ -11,10 +11,7 @@ export interface ServerHandle {
   kill(): void;
 }
 
-export function startServer(
-  env: Record<string, string>,
-  log: Logger,
-): ServerHandle {
+export function startServer(env: Record<string, string>, log: Logger): ServerHandle {
   const dir = runtimeDir();
   const child = utilityProcess.fork(serverEntry(), [], {
     cwd: dir,

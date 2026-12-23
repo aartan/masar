@@ -1,9 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import {
-  DISCONNECTED_PREMIUM_STATUS,
-  installDesktopBridge,
-} from "./helpers";
+import { DISCONNECTED_PREMIUM_STATUS, installDesktopBridge } from "./helpers";
 
 const ACTIVE_STATUS = {
   connected: true,
@@ -83,9 +80,7 @@ function cardTitle(page: Page, name: string | RegExp) {
   return page.locator('[data-slot="card-title"]', { hasText: name });
 }
 
-test("validates sign in, signs in through the bridge and signs out", async ({
-  page,
-}) => {
+test("validates sign in, signs in through the bridge and signs out", async ({ page }) => {
   await installDesktopBridge(page);
   await page.addInitScript(
     ({ connected, disconnected }) => {
@@ -101,10 +96,7 @@ test("validates sign in, signs in through the bridge and signs out", async ({
         portalCount: 0,
       };
       testWindow.__accountCalls = calls;
-      testWindow.masarDesktop!.login = async (credentials: {
-        email: string;
-        password: string;
-      }) => {
+      testWindow.masarDesktop!.login = async (credentials: { email: string; password: string }) => {
         calls.login.push(credentials);
         return connected;
       };
@@ -130,10 +122,7 @@ test("validates sign in, signs in through the bridge and signs out", async ({
   await expect(page.getByRole("alert")).toContainText(
     "Enter a valid email and a password of at least 8 characters.",
   );
-  expect(
-    (await page.evaluate(() => (window as TestWindow).__accountCalls?.login))
-      ?.length,
-  ).toBe(0);
+  expect((await page.evaluate(() => (window as TestWindow).__accountCalls?.login))?.length).toBe(0);
 
   await page.getByLabel("Email").fill("ada@example.test");
   await page.getByLabel("Password").fill("short");
@@ -149,57 +138,46 @@ test("validates sign in, signs in through the bridge and signs out", async ({
   await expect(page.getByText("ada@example.test", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Delete account" })).toBeVisible();
   await expect
-    .poll(() =>
-      page.evaluate(() => (window as TestWindow).__accountCalls?.sync ?? 0),
-    )
+    .poll(() => page.evaluate(() => (window as TestWindow).__accountCalls?.sync ?? 0))
     .toBe(1);
 
   const calls = await page.evaluate(() => (window as TestWindow).__accountCalls);
-  expect(calls?.login).toEqual([
-    { email: "ada@example.test", password: "correct-horse" },
-  ]);
+  expect(calls?.login).toEqual([{ email: "ada@example.test", password: "correct-horse" }]);
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(cardTitle(page, "Cloud Sync")).toBeVisible();
   await expect(page.getByRole("link", { name: "Delete account" })).toHaveCount(0);
-  expect(
-    await page.evaluate(() => (window as TestWindow).__accountCalls?.logout),
-  ).toBe(1);
+  expect(await page.evaluate(() => (window as TestWindow).__accountCalls?.logout)).toBe(1);
 });
 
-test("registers a new account after validating name and password", async ({
-  page,
-}) => {
+test("registers a new account after validating name and password", async ({ page }) => {
   await installDesktopBridge(page);
-  await page.addInitScript(
-    (registered) => {
-      const testWindow = window as TestWindow;
-      const calls = {
-        login: [] as Array<{ email: string; password: string }>,
-        register: [] as Array<{ name: string; email: string; password: string }>,
-        logout: 0,
-        sync: 0,
-        importCount: 0,
-        refreshCount: 0,
-        checkoutCount: 0,
-        portalCount: 0,
-      };
-      testWindow.__accountCalls = calls;
-      testWindow.masarDesktop!.register = async (credentials: {
-        name: string;
-        email: string;
-        password: string;
-      }) => {
-        calls.register.push(credentials);
-        return registered;
-      };
-      testWindow.masarDesktop!.syncNow = async () => {
-        calls.sync += 1;
-        return { phase: "idle" };
-      };
-    },
-    REGISTERED_STATUS,
-  );
+  await page.addInitScript((registered) => {
+    const testWindow = window as TestWindow;
+    const calls = {
+      login: [] as Array<{ email: string; password: string }>,
+      register: [] as Array<{ name: string; email: string; password: string }>,
+      logout: 0,
+      sync: 0,
+      importCount: 0,
+      refreshCount: 0,
+      checkoutCount: 0,
+      portalCount: 0,
+    };
+    testWindow.__accountCalls = calls;
+    testWindow.masarDesktop!.register = async (credentials: {
+      name: string;
+      email: string;
+      password: string;
+    }) => {
+      calls.register.push(credentials);
+      return registered;
+    };
+    testWindow.masarDesktop!.syncNow = async () => {
+      calls.sync += 1;
+      return { phase: "idle" };
+    };
+  }, REGISTERED_STATUS);
 
   await page.goto("/account");
   await page.getByRole("button", { name: "Register", exact: true }).click();
@@ -222,10 +200,9 @@ test("registers a new account after validating name and password", async ({
   await expect(page.getByRole("alert")).toContainText(
     "Enter a valid email and a password of at least 8 characters.",
   );
-  expect(
-    (await page.evaluate(() => (window as TestWindow).__accountCalls?.register))
-      ?.length,
-  ).toBe(0);
+  expect((await page.evaluate(() => (window as TestWindow).__accountCalls?.register))?.length).toBe(
+    0,
+  );
 
   await page.getByLabel("Password").fill("long-enough");
   await submit.click();
@@ -233,15 +210,9 @@ test("registers a new account after validating name and password", async ({
   await expect(cardTitle(page, "New Person")).toBeVisible();
   await expect(page.getByText("new@example.test", { exact: true })).toBeVisible();
   await expect
-    .poll(() =>
-      page.evaluate(() => (window as TestWindow).__accountCalls?.sync ?? 0),
-    )
+    .poll(() => page.evaluate(() => (window as TestWindow).__accountCalls?.sync ?? 0))
     .toBe(1);
-  expect(
-    await page.evaluate(
-      () => (window as TestWindow).__accountCalls?.register,
-    ),
-  ).toEqual([
+  expect(await page.evaluate(() => (window as TestWindow).__accountCalls?.register)).toEqual([
     {
       name: "New Person",
       email: "new@example.test",
@@ -250,9 +221,7 @@ test("registers a new account after validating name and password", async ({
   ]);
 });
 
-test("imports local work, refreshes status and opens billing actions", async ({
-  page,
-}) => {
+test("imports local work, refreshes status and opens billing actions", async ({ page }) => {
   await installDesktopBridge(page, { premiumStatus: EXPIRED_STATUS });
   await page.addInitScript((expired) => {
     const testWindow = window as TestWindow;
@@ -269,9 +238,7 @@ test("imports local work, refreshes status and opens billing actions", async ({
     testWindow.__accountCalls = calls;
     testWindow.masarDesktop!.importLocalWorkspace = async () => {
       calls.importCount += 1;
-      return calls.importCount === 1
-        ? { boards: 0, tasks: 0 }
-        : { boards: 2, tasks: 5 };
+      return calls.importCount === 1 ? { boards: 0, tasks: 0 } : { boards: 2, tasks: 5 };
     };
     testWindow.masarDesktop!.refreshBilling = async () => {
       calls.refreshCount += 1;
@@ -289,15 +256,11 @@ test("imports local work, refreshes status and opens billing actions", async ({
 
   await page.goto("/account");
   await expect(cardTitle(page, "Grace Hopper")).toBeVisible();
-  await expect(
-    page.getByText("Your subscription ended on October 1, 2026."),
-  ).toBeVisible();
+  await expect(page.getByText("Your subscription ended on October 1, 2026.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Manage billing" })).toBeVisible();
 
   await page.getByRole("button", { name: "Import local workspace" }).click();
-  await expect(page.getByRole("status")).toContainText(
-    "There is no local workspace to import",
-  );
+  await expect(page.getByRole("status")).toContainText("There is no local workspace to import");
 
   await page.getByRole("button", { name: "Import local workspace" }).click();
   await expect(page.getByText("Local workspace imported")).toBeVisible();
@@ -307,15 +270,11 @@ test("imports local work, refreshes status and opens billing actions", async ({
   await expect(page.getByText("Account status refreshed")).toBeVisible();
 
   await page.getByRole("button", { name: "Manage billing" }).click();
-  await expect(page.getByRole("status")).toContainText(
-    "Complete the secure Stripe step",
-  );
+  await expect(page.getByRole("status")).toContainText("Complete the secure Stripe step");
 
   await page.getByRole("button", { name: "Subscribe" }).click();
   await expect
-    .poll(() =>
-      page.evaluate(() => (window as TestWindow).__accountCalls),
-    )
+    .poll(() => page.evaluate(() => (window as TestWindow).__accountCalls))
     .toMatchObject({
       importCount: 2,
       refreshCount: 1,
@@ -325,9 +284,7 @@ test("imports local work, refreshes status and opens billing actions", async ({
   await expect(cardTitle(page, "Grace Hopper")).toBeVisible();
 });
 
-test("shows the deleted notice and removes the query string", async ({
-  page,
-}) => {
+test("shows the deleted notice and removes the query string", async ({ page }) => {
   await installDesktopBridge(page);
   await page.goto("/account?deleted=1");
 

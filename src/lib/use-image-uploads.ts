@@ -1,14 +1,7 @@
 import * as React from "react";
 
-
 export type ImageUploadPhase =
-  | "queued"
-  | "uploading"
-  | "processing"
-  | "saving"
-  | "done"
-  | "local"
-  | "failed";
+  "queued" | "uploading" | "processing" | "saving" | "done" | "local" | "failed";
 
 export interface ImageUploadItem {
   id: string;
@@ -46,29 +39,20 @@ export interface ImageUploads {
   items: ImageUploadItem[];
   start(input: StartImageUploadInput): void;
   update(id: string, patch: UpdateImageUploadPatch): void;
-  finish(
-    id: string,
-    phase: "done" | "local" | "failed",
-    options?: FinishImageUploadOptions,
-  ): void;
+  finish(id: string, phase: "done" | "local" | "failed", options?: FinishImageUploadOptions): void;
   dismiss(id: string): void;
   clear(): void;
 }
 
 export function isActiveImageUpload(phase: ImageUploadPhase): boolean {
   return (
-    phase === "queued" ||
-    phase === "uploading" ||
-    phase === "processing" ||
-    phase === "saving"
+    phase === "queued" || phase === "uploading" || phase === "processing" || phase === "saving"
   );
 }
 
 export function useImageUploads(): ImageUploads {
   const [items, setItems] = React.useState<ImageUploadItem[]>([]);
-  const timers = React.useRef(
-    new Map<string, ReturnType<typeof setTimeout>>(),
-  );
+  const timers = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   const clearTimer = React.useCallback((id: string) => {
     const timer = timers.current.get(id);
@@ -119,8 +103,7 @@ export function useImageUploads(): ImageUploads {
           ...item,
           ...rest,
           phase,
-          message:
-            message === undefined ? item.message : (message ?? undefined),
+          message: message === undefined ? item.message : (message ?? undefined),
           ...(active ? { finishedAt: undefined } : {}),
         };
       }),
@@ -142,11 +125,7 @@ export function useImageUploads(): ImageUploads {
   }, []);
 
   const finish = React.useCallback(
-    (
-      id: string,
-      phase: "done" | "local" | "failed",
-      options: FinishImageUploadOptions = {},
-    ) => {
+    (id: string, phase: "done" | "local" | "failed", options: FinishImageUploadOptions = {}) => {
       clearTimer(id);
       setItems((current) =>
         current.map((item) =>

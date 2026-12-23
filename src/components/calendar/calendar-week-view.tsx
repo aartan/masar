@@ -85,9 +85,7 @@ function WeekDayColumn({
           <span
             className={cn(
               "grid size-5 place-items-center rounded-full text-[11px] font-medium tabular-nums",
-              today
-                ? "bg-primary text-primary-foreground"
-                : "text-foreground/75",
+              today ? "bg-primary text-primary-foreground" : "text-foreground/75",
             )}
           >
             {format(date, "d")}

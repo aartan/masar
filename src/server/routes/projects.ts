@@ -93,9 +93,7 @@ projectRoutes.post("/projects/:projectId/restore", async (c) => {
 projectRoutes.get("/projects/:projectId/deletion-summary", async (c) => {
   try {
     const user = await requireApiUser();
-    return jsonOk(
-      await getProjectDeletionSummary(c.req.param("projectId"), user.id),
-    );
+    return jsonOk(await getProjectDeletionSummary(c.req.param("projectId"), user.id));
   } catch (error) {
     return handleRouteError(error);
   }
@@ -106,11 +104,7 @@ projectRoutes.delete("/projects/:projectId", async (c) => {
     const user = await requireApiUser();
     // The archived project's exact name is required, checked server-side too.
     const input = await parseJsonBody(c.req.raw, deleteProjectSchema);
-    await deleteProject(
-      c.req.param("projectId"),
-      user.id,
-      input.confirmation,
-    );
+    await deleteProject(c.req.param("projectId"), user.id, input.confirmation);
     return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);

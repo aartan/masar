@@ -29,11 +29,7 @@ import {
 import { buildSampleWorkspace } from "@/lib/server/sample-data";
 import { getDashboardData } from "@/lib/server/stats";
 import { parseSceneDocument } from "@/lib/whiteboard-scene";
-import {
-  createTestDatabase,
-  createTestUser,
-  type TestDatabase,
-} from "./helpers/test-db";
+import { createTestDatabase, createTestUser, type TestDatabase } from "./helpers/test-db";
 
 const OWNER_ID = "sample-owner";
 
@@ -71,9 +67,7 @@ describe("sample workspace seeding", () => {
     expect(await count(notes, test.db)).toBe(1);
     expect(await count(workspaceMeta, test.db)).toBe(1);
 
-    const boardTypes = new Set(
-      (await test.db.select().from(boards)).map((board) => board.type),
-    );
+    const boardTypes = new Set((await test.db.select().from(boards)).map((board) => board.type));
     expect(boardTypes).toEqual(new Set(["kanban", "whiteboard", "note"]));
 
     const [folder] = await test.db.select().from(folders);
@@ -134,13 +128,9 @@ describe("sample workspace seeding", () => {
     const dueByTitle = new Map(rows.map((row) => [row.title, row.dueDate]));
     const today = todayIso();
 
-    expect(dueByTitle.get("Explore offline-first mode")).toBe(
-      addDaysIso(today, 21),
-    );
+    expect(dueByTitle.get("Explore offline-first mode")).toBe(addDaysIso(today, 21));
     expect(dueByTitle.get("Build command palette")).toBe(addDaysIso(today, 1));
-    expect(dueByTitle.get("Accessibility pass on board")).toBe(
-      addDaysIso(today, -1),
-    );
+    expect(dueByTitle.get("Accessibility pass on board")).toBe(addDaysIso(today, -1));
     expect(dueByTitle.get("Ship marketing site")).toBe(addDaysIso(today, -1));
   });
 
@@ -148,8 +138,7 @@ describe("sample workspace seeding", () => {
     await ensureSampleWorkspace(OWNER_ID, test.db);
 
     const [sceneRow] = await test.db.select().from(whiteboards);
-    const elements = (parseSceneDocument(sceneRow?.scene ?? "{}")?.root
-      .elements ?? []) as Array<{
+    const elements = (parseSceneDocument(sceneRow?.scene ?? "{}")?.root.elements ?? []) as Array<{
       id: string;
       type: string;
       x: number;
@@ -263,9 +252,7 @@ describe("sample seeding environment gate", () => {
   });
 
   it("is disabled for premium sync mirrors", () => {
-    expect(
-      isSampleSeedingEnabled({ MASAR_SYNC_SCOPE: "remote-user-1" }),
-    ).toBe(false);
+    expect(isSampleSeedingEnabled({ MASAR_SYNC_SCOPE: "remote-user-1" })).toBe(false);
   });
 
   it("is disabled when the harness opts out", () => {

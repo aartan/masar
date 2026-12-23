@@ -17,9 +17,7 @@ export interface NoteDropBlock {
 }
 
 export function hasFileDrag(dataTransfer: DataTransfer | null): boolean {
-  return Boolean(
-    dataTransfer && Array.from(dataTransfer.types).includes("Files"),
-  );
+  return Boolean(dataTransfer && Array.from(dataTransfer.types).includes("Files"));
 }
 
 /**
@@ -27,14 +25,9 @@ export function hasFileDrag(dataTransfer: DataTransfer | null): boolean {
  * The surrounding note margins belong to ancestors, so those drops never reach
  * it. Detect them here and leave in-editor drops to BlockNote.
  */
-export function isNoteEditorTarget(
-  editor: BlockNoteEditor,
-  target: EventTarget | null,
-): boolean {
+export function isNoteEditorTarget(editor: BlockNoteEditor, target: EventTarget | null): boolean {
   const editorElement = editor.domElement;
-  return Boolean(
-    editorElement && target instanceof Node && editorElement.contains(target),
-  );
+  return Boolean(editorElement && target instanceof Node && editorElement.contains(target));
 }
 
 export function pickNoteDropAnchor(
@@ -68,10 +61,7 @@ export function pickNoteDropAnchor(
   return { blockId: last.blockId, placement: "after" };
 }
 
-function findNoteDropAnchor(
-  editor: BlockNoteEditor,
-  point: NoteDropPoint,
-): NoteDropAnchor | null {
+function findNoteDropAnchor(editor: BlockNoteEditor, point: NoteDropPoint): NoteDropAnchor | null {
   const editorElement = editor.domElement;
   const blocks: NoteDropBlock[] = [];
 

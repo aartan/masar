@@ -12,7 +12,6 @@ export function resolveDatabaseConfig(
   env: Record<string, string | undefined> = process.env,
 ): DatabaseConfig {
   const url = env.DATABASE_URL?.trim() || "file:./data/app.db";
-  const authToken =
-    env.DATABASE_AUTH_TOKEN?.trim() || undefined;
+  const authToken = env.DATABASE_AUTH_TOKEN?.trim() || undefined;
   return { url, authToken };
 }

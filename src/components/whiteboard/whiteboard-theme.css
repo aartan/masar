@@ -11,33 +11,13 @@
 .excalidraw.excalidraw-modal-container,
 .excalidraw.excalidraw-eye-dropper-container {
   --color-primary: var(--primary);
-  --color-primary-darker: color-mix(
-    in oklab,
-    var(--primary) 88%,
-    var(--foreground)
-  );
-  --color-primary-darkest: color-mix(
-    in oklab,
-    var(--primary) 76%,
-    var(--foreground)
-  );
-  --color-primary-hover: color-mix(
-    in oklab,
-    var(--primary) 90%,
-    var(--foreground)
-  );
+  --color-primary-darker: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+  --color-primary-darkest: color-mix(in oklab, var(--primary) 76%, var(--foreground));
+  --color-primary-hover: color-mix(in oklab, var(--primary) 90%, var(--foreground));
   --color-primary-light: var(--accent);
   --color-primary-light-darker: var(--secondary);
-  --color-brand-hover: color-mix(
-    in oklab,
-    var(--primary) 90%,
-    var(--foreground)
-  );
-  --color-brand-active: color-mix(
-    in oklab,
-    var(--primary) 78%,
-    var(--foreground)
-  );
+  --color-brand-hover: color-mix(in oklab, var(--primary) 90%, var(--foreground));
+  --color-brand-active: color-mix(in oklab, var(--primary) 78%, var(--foreground));
   --color-promo: var(--primary);
   --color-logo-icon: var(--primary);
   --color-logo-text: var(--foreground);
@@ -67,11 +47,7 @@
   --color-surface-lowest: var(--card);
   --button-hover-bg: var(--accent);
   --button-active-bg: var(--accent);
-  --overlay-bg-color: color-mix(
-    in oklab,
-    var(--background) 88%,
-    transparent
-  );
+  --overlay-bg-color: color-mix(in oklab, var(--background) 88%, transparent);
 
   --shadow-island: var(--shadow-soft);
   --modal-shadow: var(--shadow-float);
@@ -118,44 +94,16 @@
   /* Danger: accessible red derived from --destructive. Filled danger buttons
      use --destructive-foreground, and the dark theme darkens their fill so
      the label stays above AA. */
-  --wb-danger: color-mix(
-    in oklab,
-    var(--destructive) 80%,
-    var(--foreground)
-  );
-  --wb-danger-surface: color-mix(
-    in oklab,
-    var(--destructive) 10%,
-    transparent
-  );
-  --wb-danger-surface-strong: color-mix(
-    in oklab,
-    var(--destructive) 16%,
-    transparent
-  );
+  --wb-danger: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+  --wb-danger-surface: color-mix(in oklab, var(--destructive) 10%, transparent);
+  --wb-danger-surface-strong: color-mix(in oklab, var(--destructive) 16%, transparent);
   --color-danger: var(--wb-danger);
   --color-danger-dark: var(--destructive);
-  --color-danger-darker: color-mix(
-    in oklab,
-    var(--destructive) 88%,
-    var(--foreground)
-  );
-  --color-danger-darkest: color-mix(
-    in oklab,
-    var(--destructive) 78%,
-    var(--foreground)
-  );
+  --color-danger-darker: color-mix(in oklab, var(--destructive) 88%, var(--foreground));
+  --color-danger-darkest: color-mix(in oklab, var(--destructive) 78%, var(--foreground));
   --color-danger-text: var(--destructive-foreground);
-  --color-danger-background: color-mix(
-    in oklab,
-    var(--destructive) 10%,
-    var(--popover)
-  );
-  --color-danger-icon-background: color-mix(
-    in oklab,
-    var(--destructive) 18%,
-    var(--popover)
-  );
+  --color-danger-background: color-mix(in oklab, var(--destructive) 10%, var(--popover));
+  --color-danger-icon-background: color-mix(in oklab, var(--destructive) 18%, var(--popover));
   --color-danger-color: var(--wb-danger);
   --color-danger-icon-color: var(--wb-danger);
   --button-destructive-bg-color: var(--wb-danger-surface-strong);
@@ -168,22 +116,14 @@
   --ExcTextField--readonly--color: var(--foreground);
   --ExcTextField--border: var(--input);
   --ExcTextField--readonly--border: var(--border);
-  --ExcTextField--border-hover: color-mix(
-    in oklab,
-    var(--ring) 70%,
-    var(--input)
-  );
+  --ExcTextField--border-hover: color-mix(in oklab, var(--ring) 70%, var(--input));
   --ExcTextField--border-active: var(--ring);
   --ExcTextField--placeholder: var(--muted-foreground);
 
   --RadioGroup-background: var(--card);
   --RadioGroup-border: var(--border);
   --RadioGroup-choice-color-off: var(--primary);
-  --RadioGroup-choice-color-off-hover: color-mix(
-    in oklab,
-    var(--primary) 90%,
-    var(--foreground)
-  );
+  --RadioGroup-choice-color-off-hover: color-mix(in oklab, var(--primary) 90%, var(--foreground));
   --RadioGroup-choice-background-off: var(--card);
   --RadioGroup-choice-background-off-active: var(--accent);
   --RadioGroup-choice-color-on: var(--primary-foreground);
@@ -211,31 +151,11 @@
 .excalidraw.excalidraw-eye-dropper-container.theme--dark {
   /* Filled danger buttons need a deeper fill in dark mode so light labels
      retain AA contrast. Outlined/icon danger text uses --wb-danger above. */
-  --color-danger-dark: color-mix(
-    in oklab,
-    var(--destructive) 55%,
-    var(--background)
-  );
-  --color-danger-darker: color-mix(
-    in oklab,
-    var(--destructive) 48%,
-    var(--background)
-  );
-  --color-danger-darkest: color-mix(
-    in oklab,
-    var(--destructive) 42%,
-    var(--background)
-  );
-  --color-danger-background: color-mix(
-    in oklab,
-    var(--destructive) 16%,
-    var(--popover)
-  );
-  --color-danger-icon-background: color-mix(
-    in oklab,
-    var(--destructive) 24%,
-    var(--popover)
-  );
+  --color-danger-dark: color-mix(in oklab, var(--destructive) 55%, var(--background));
+  --color-danger-darker: color-mix(in oklab, var(--destructive) 48%, var(--background));
+  --color-danger-darkest: color-mix(in oklab, var(--destructive) 42%, var(--background));
+  --color-danger-background: color-mix(in oklab, var(--destructive) 16%, var(--popover));
+  --color-danger-icon-background: color-mix(in oklab, var(--destructive) 24%, var(--popover));
 }
 
 /*
@@ -277,8 +197,7 @@
   .context-menu-item__shortcut {
   opacity: 1;
   color: var(--secondary-foreground);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco,
-      Consolas, monospace);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
   font-size: 10px;
   letter-spacing: 0.02em;
 }
@@ -502,8 +421,7 @@
   .dropdown-menu-item__shortcut {
   opacity: 1;
   color: var(--secondary-foreground);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco,
-      Consolas, monospace);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
   font-size: 10px;
   letter-spacing: 0.02em;
 }
@@ -657,9 +575,7 @@
     .excalidraw.excalidraw-modal-container,
     .excalidraw.excalidraw-eye-dropper-container
   )
-  .ExcTextField__input:not(.ExcTextField__input--readonly):not(
-    :focus-within
-  ):hover {
+  .ExcTextField__input:not(.ExcTextField__input--readonly):not(:focus-within):hover {
   border-color: var(--input);
   background-color: var(--secondary);
 }

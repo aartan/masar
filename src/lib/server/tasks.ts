@@ -3,21 +3,10 @@ import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
-import {
-  columns,
-  comments,
-  subtasks,
-  taskImages,
-  taskLabels,
-  tasks,
-} from "@/db/schema";
+import { columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { Comment, Subtask, Task, TaskDetail } from "@/lib/types";
-import type {
-  ReorderTasksInput,
-  TaskCreateInput,
-  TaskUpdateInput,
-} from "@/lib/validation";
+import type { ReorderTasksInput, TaskCreateInput, TaskUpdateInput } from "@/lib/validation";
 import {
   assertBoardWritable,
   assertLabelsBelongToBoard,
@@ -27,10 +16,7 @@ import {
   requireColumn,
 } from "./queries";
 import { cleanupDeletedTaskImages, fetchTaskImages } from "./task-images";
-import {
-  premiumImageClient,
-  type SceneImageStorage,
-} from "./images";
+import { premiumImageClient, type SceneImageStorage } from "./images";
 
 export function serializeSubtask(row: {
   id: string;
@@ -108,11 +94,7 @@ export async function createTask(
     throw new ApiError("That column does not belong to this space.", 400);
   }
 
-  const labelIds = await assertLabelsBelongToBoard(
-    database,
-    boardId,
-    input.labelIds ?? [],
-  );
+  const labelIds = await assertLabelsBelongToBoard(database, boardId, input.labelIds ?? []);
   const position = await nextTaskPosition(database, input.columnId);
   const id = randomUUID();
   const now = new Date();
@@ -134,9 +116,7 @@ export async function createTask(
     });
 
     if (labelIds.length > 0) {
-      await tx
-        .insert(taskLabels)
-        .values(labelIds.map((labelId) => ({ taskId: id, labelId })));
+      await tx.insert(taskLabels).values(labelIds.map((labelId) => ({ taskId: id, labelId })));
     }
   });
 
@@ -170,11 +150,7 @@ export async function updateTask(
 
   const labelIds =
     input.labelIds !== undefined
-      ? await assertLabelsBelongToBoard(
-          database,
-          existing.boardId,
-          input.labelIds,
-        )
+      ? await assertLabelsBelongToBoard(database, existing.boardId, input.labelIds)
       : undefined;
 
   await database.transaction(async (tx) => {
@@ -186,9 +162,7 @@ export async function updateTask(
           ? { description: input.description?.trim() || null }
           : {}),
         ...(input.priority !== undefined ? { priority: input.priority } : {}),
-        ...(input.complexity !== undefined
-          ? { complexity: input.complexity }
-          : {}),
+        ...(input.complexity !== undefined ? { complexity: input.complexity } : {}),
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
         columnId: nextColumnId,
         position: nextPosition,
@@ -200,9 +174,7 @@ export async function updateTask(
     if (labelIds !== undefined) {
       await tx.delete(taskLabels).where(eq(taskLabels.taskId, taskId));
       if (labelIds.length > 0) {
-        await tx
-          .insert(taskLabels)
-          .values(labelIds.map((labelId) => ({ taskId, labelId })));
+        await tx.insert(taskLabels).values(labelIds.map((labelId) => ({ taskId, labelId })));
       }
     }
   });
@@ -282,9 +254,7 @@ export async function duplicateTask(
     if (sourceLabels.length > 0) {
       await tx
         .insert(taskLabels)
-        .values(
-          sourceLabels.map((row) => ({ taskId: newId, labelId: row.labelId })),
-        );
+        .values(sourceLabels.map((row) => ({ taskId: newId, labelId: row.labelId })));
     }
 
     if (sourceSubtasks.length > 0) {
@@ -329,10 +299,7 @@ export async function reorderTasks(
 ): Promise<Task[]> {
   await assertBoardWritable(database, boardId, ownerId);
   const [boardColumns, boardTasks] = await Promise.all([
-    database
-      .select()
-      .from(columns)
-      .where(eq(columns.boardId, boardId)),
+    database.select().from(columns).where(eq(columns.boardId, boardId)),
     database.select().from(tasks).where(eq(tasks.boardId, boardId)),
   ]);
   if (boardColumns.length === 0) throw new ApiError("Space not found.", 404);
@@ -345,10 +312,7 @@ export async function reorderTasks(
     incomingColumns.size !== boardColumns.length ||
     input.columns.some((column) => !columnMap.has(column.columnId))
   ) {
-    throw new ApiError(
-      "Task order must include every column on the space.",
-      400,
-    );
+    throw new ApiError("Task order must include every column on the space.", 400);
   }
 
   const seen = new Set<string>();
@@ -358,20 +322,14 @@ export async function reorderTasks(
         throw new ApiError("A task in the order payload does not exist.", 400);
       }
       if (seen.has(taskId)) {
-        throw new ApiError(
-          "A task can only appear once in the order payload.",
-          400,
-        );
+        throw new ApiError("A task can only appear once in the order payload.", 400);
       }
       seen.add(taskId);
     }
   }
 
   if (seen.size !== boardTasks.length) {
-    throw new ApiError(
-      "Task order must include every task on the space exactly once.",
-      400,
-    );
+    throw new ApiError("Task order must include every task on the space exactly once.", 400);
   }
 
   const now = new Date();
@@ -384,17 +342,14 @@ export async function reorderTasks(
         const existing = taskMap.get(taskId);
         if (!existing) continue;
 
-        const completedAt = targetColumn.isDone
-          ? existing.completedAt ?? now
-          : null;
+        const completedAt = targetColumn.isDone ? (existing.completedAt ?? now) : null;
         // A task drag rewrites the whole order payload, but only the moved
         // task and tasks whose positions genuinely shifted need a local write
         // (and therefore a sync change).
         if (
           existing.columnId === targetColumn.id &&
           existing.position === index &&
-          (existing.completedAt?.getTime() ?? null) ===
-            (completedAt?.getTime() ?? null)
+          (existing.completedAt?.getTime() ?? null) === (completedAt?.getTime() ?? null)
         ) {
           continue;
         }

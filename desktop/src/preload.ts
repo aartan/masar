@@ -23,19 +23,13 @@ const initialTheme = ipcRenderer.sendSync("masar:get-theme") as ThemePreference;
 
 contextBridge.exposeInMainWorld("masarDesktop", {
   initialTheme,
-  setTheme: (theme: ThemePreference) =>
-    invoke<ThemePreference>("masar:set-theme", theme),
+  setTheme: (theme: ThemePreference) => invoke<ThemePreference>("masar:set-theme", theme),
   getState: () => invoke<DesktopState>("masar:get-state"),
   getPremiumStatus: () => invoke<PremiumStatus>("masar:get-premium-status"),
-  login: (input: PremiumCredentials) =>
-    invoke<PremiumStatus>("masar:premium-login", input),
-  register: (input: PremiumRegistration) =>
-    invoke<PremiumStatus>("masar:premium-register", input),
+  login: (input: PremiumCredentials) => invoke<PremiumStatus>("masar:premium-login", input),
+  register: (input: PremiumRegistration) => invoke<PremiumStatus>("masar:premium-register", input),
   requestPasswordReset: (email: string) =>
-    invoke<PasswordResetRequestResult>(
-      "masar:premium-request-password-reset",
-      email,
-    ),
+    invoke<PasswordResetRequestResult>("masar:premium-request-password-reset", email),
   logout: () => invoke<PremiumStatus>("masar:premium-logout"),
   deleteAccount: (confirmation: string) =>
     invoke<AccountDeletionResult>("masar:premium-delete-account", confirmation),
@@ -46,8 +40,7 @@ contextBridge.exposeInMainWorld("masarDesktop", {
   getSyncStatus: () => invoke<SyncStatus>("masar:get-sync-status"),
   resolveSyncConflict: (conflictId: string, choice: "cloud" | "local") =>
     invoke<void>("masar:resolve-sync-conflict", { conflictId, choice }),
-  importLocalWorkspace: () =>
-    invoke<{ boards: number; tasks: number }>("masar:import-local"),
+  importLocalWorkspace: () => invoke<{ boards: number; tasks: number }>("masar:import-local"),
   notifyDataChanged: () => invoke<void>("masar:notify-data-change"),
   onSyncStatus: (listener: (status: SyncStatus) => void) => {
     const handler = (_event: unknown, status: SyncStatus) => listener(status);

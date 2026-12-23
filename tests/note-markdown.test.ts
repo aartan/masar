@@ -27,17 +27,12 @@ function block(
   };
 }
 
-function text(
-  value: string,
-  styles: Record<string, boolean | string> = {},
-): NoteBlockRecord {
+function text(value: string, styles: Record<string, boolean | string> = {}): NoteBlockRecord {
   return { type: "text", text: value, styles };
 }
 
-const paragraph = (nodes: NoteBlockRecord[]) =>
-  block("paragraph", nodes, {});
-const heading = (level: number, nodes: NoteBlockRecord[]) =>
-  block("heading", nodes, { level });
+const paragraph = (nodes: NoteBlockRecord[]) => block("paragraph", nodes, {});
+const heading = (level: number, nodes: NoteBlockRecord[]) => block("heading", nodes, { level });
 const bullet = (nodes: NoteBlockRecord[], children: NoteBlockRecord[] = []) =>
   block("bulletListItem", nodes, {}, children);
 const numbered = (nodes: NoteBlockRecord[], children: NoteBlockRecord[] = []) =>
@@ -48,8 +43,7 @@ const quote = (nodes: NoteBlockRecord[]) => block("quote", nodes, {});
 const codeBlock = (language: string, code: string) =>
   block("codeBlock", [text(code)], { language });
 const divider = () => block("divider", [], {});
-const image = (url: string, caption = "") =>
-  block("image", [], { url, caption });
+const image = (url: string, caption = "") => block("image", [], { url, caption });
 
 function table(header: string[], alignments: string[], rows: string[][]): NoteBlockRecord {
   const cell = (value: string, alignment: string): NoteBlockRecord => ({
@@ -98,9 +92,7 @@ function roundTrip(blocks: NoteBlockRecord[]): NoteBlockRecord[] {
 
 describe("note markdown serialization", () => {
   it("round-trips headings at every level", () => {
-    const blocks = [1, 2, 3, 4, 5, 6].map((level) =>
-      heading(level, [text(`Heading ${level}`)]),
-    );
+    const blocks = [1, 2, 3, 4, 5, 6].map((level) => heading(level, [text(`Heading ${level}`)]));
     expect(stripIds(roundTrip(blocks))).toEqual(stripIds(blocks));
     expect(noteBlocksToMarkdown(blocks)).toBe(
       "# Heading 1\n## Heading 2\n### Heading 3\n#### Heading 4\n##### Heading 5\n###### Heading 6\n",
@@ -144,10 +136,7 @@ describe("note markdown serialization", () => {
     const blocks = [
       bullet(
         [text("one")],
-        [
-          bullet([text("one-a")]),
-          bullet([text("one-b")], [numbered([text("deep")])]),
-        ],
+        [bullet([text("one-a")]), bullet([text("one-b")], [numbered([text("deep")])])],
       ),
       bullet([text("two")]),
       numbered([text("first")]),
@@ -165,7 +154,7 @@ describe("note markdown serialization", () => {
   });
 
   it("round-trips fenced code blocks with a language", () => {
-    const blocks = [codeBlock("javascript", 'const a = 1;\nif (a) {\n  run();\n}')];
+    const blocks = [codeBlock("javascript", "const a = 1;\nif (a) {\n  run();\n}")];
     const source = noteBlocksToMarkdown(blocks);
     expect(source).toBe("```javascript\nconst a = 1;\nif (a) {\n  run();\n}\n```\n");
     expect(stripIds(roundTrip(blocks))).toEqual(stripIds(blocks));
@@ -180,7 +169,14 @@ describe("note markdown serialization", () => {
 
   it("round-trips tables with cell alignment", () => {
     const blocks = [
-      table(["Name", "Value"], ["left", "center"], [["alpha", "1"], ["beta", "2"]]),
+      table(
+        ["Name", "Value"],
+        ["left", "center"],
+        [
+          ["alpha", "1"],
+          ["beta", "2"],
+        ],
+      ),
     ];
     const source = noteBlocksToMarkdown(blocks);
     expect(source).toBe("| Name | Value |\n| --- | :---: |\n| alpha | 1 |\n| beta | 2 |\n");
@@ -188,13 +184,8 @@ describe("note markdown serialization", () => {
   });
 
   it("round-trips images and dividers", () => {
-    const blocks = [
-      image("https://example.test/pic.png", "A picture"),
-      divider(),
-    ];
-    expect(noteBlocksToMarkdown(blocks)).toBe(
-      "![A picture](https://example.test/pic.png)\n---\n",
-    );
+    const blocks = [image("https://example.test/pic.png", "A picture"), divider()];
+    expect(noteBlocksToMarkdown(blocks)).toBe("![A picture](https://example.test/pic.png)\n---\n");
     expect(stripIds(roundTrip(blocks))).toEqual(stripIds(blocks));
   });
 
@@ -258,15 +249,11 @@ describe("note markdown parsing", () => {
 
   it("parses fenced code blocks preserving content and language", () => {
     const blocks = noteMarkdownToBlocks("```ts\nconst x: number = 1;\n```");
-    expect(stripIds(blocks)).toEqual(
-      stripIds([codeBlock("ts", "const x: number = 1;")]),
-    );
+    expect(stripIds(blocks)).toEqual(stripIds([codeBlock("ts", "const x: number = 1;")]));
   });
 
   it("parses tables with alignment and escaped pipes", () => {
-    const blocks = noteMarkdownToBlocks(
-      "| A | B |\n| :---: | ---: |\n| a \\| b | c |",
-    );
+    const blocks = noteMarkdownToBlocks("| A | B |\n| :---: | ---: |\n| a \\| b | c |");
     expect(stripIds(blocks)).toEqual(
       stripIds([table(["A", "B"], ["center", "right"], [["a | b", "c"]])]),
     );
@@ -274,16 +261,12 @@ describe("note markdown parsing", () => {
 
   it("parses standalone images as image blocks", () => {
     const blocks = noteMarkdownToBlocks("![alt](https://example.test/x.png)");
-    expect(stripIds(blocks)).toEqual(
-      stripIds([image("https://example.test/x.png", "alt")]),
-    );
+    expect(stripIds(blocks)).toEqual(stripIds([image("https://example.test/x.png", "alt")]));
   });
 
   it("keeps unparseable-looking input as literal text", () => {
     const blocks = noteMarkdownToBlocks("\\*literal\\* and unmatched *");
-    expect(stripIds(blocks)).toEqual(
-      stripIds([paragraph([text("*literal* and unmatched *")])]),
-    );
+    expect(stripIds(blocks)).toEqual(stripIds([paragraph([text("*literal* and unmatched *")])]));
   });
 
   it("returns no blocks for empty or blank sources", () => {
@@ -380,13 +363,9 @@ describe("note markdown loss detection", () => {
 
 describe("safeNoteImageSource", () => {
   it("allows only renderable image sources", () => {
-    expect(safeNoteImageSource("https://example.test/a.png")).toBe(
-      "https://example.test/a.png",
-    );
+    expect(safeNoteImageSource("https://example.test/a.png")).toBe("https://example.test/a.png");
     expect(safeNoteImageSource("/api/images/image-1")).toBe("/api/images/image-1");
-    expect(safeNoteImageSource("data:image/png;base64,abc")).toBe(
-      "data:image/png;base64,abc",
-    );
+    expect(safeNoteImageSource("data:image/png;base64,abc")).toBe("data:image/png;base64,abc");
     expect(safeNoteImageSource("javascript:alert(1)")).toBeNull();
     expect(safeNoteImageSource("file:///etc/passwd")).toBeNull();
     expect(safeNoteImageSource("data:image/svg+xml,<svg></svg>")).toBeNull();
@@ -410,8 +389,6 @@ describe("noteMarkdownImageLine", () => {
   it("round-trips through the block parser", () => {
     const line = noteMarkdownImageLine("shot.png", "https://example.test/a.png");
     const blocks = noteMarkdownToBlocks(line);
-    expect(stripIds(blocks)).toEqual(
-      stripIds([image("https://example.test/a.png", "shot.png")]),
-    );
+    expect(stripIds(blocks)).toEqual(stripIds([image("https://example.test/a.png", "shot.png")]));
   });
 });

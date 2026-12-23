@@ -37,10 +37,7 @@ export function MoveSpaceDialog({
   board: BoardSummary | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onMoved?: (destination: {
-    projectId: string;
-    folderId: string | null;
-  }) => void;
+  onMoved?: (destination: { projectId: string; folderId: string | null }) => void;
 }) {
   const { projects, folders } = useWorkspace();
   const [projectId, setProjectId] = React.useState("");
@@ -48,15 +45,17 @@ export function MoveSpaceDialog({
   const [loading, setLoading] = React.useState(false);
   const activeProjects = projects.filter((project) => !project.archived);
 
-  React.useEffect(() => {
-    if (!open || !board) return;
-    const fallbackProject = projects.find((project) => !project.archived);
-    setProjectId(board.projectId ?? fallbackProject?.id ?? "");
-    setFolderId(board.folderId);
-    setLoading(false);
-    // Reset only when the dialog opens for a board. Workspace refreshes while
-    // the dialog is open must not clobber the user's destination selection.
-  }, [open, board]);
+  // Reset only when the dialog opens for a board. Workspace refreshes while
+  // the dialog is open must not clobber the user's destination selection.
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open && board) {
+      setProjectId(board.projectId ?? activeProjects[0]?.id ?? "");
+      setFolderId(board.folderId);
+      setLoading(false);
+    }
+  }
 
   const projectFolders = React.useMemo(
     () =>
@@ -78,10 +77,7 @@ export function MoveSpaceDialog({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!board || !projectId || loading) return;
-    if (
-      projectId === (board.projectId ?? "") &&
-      folderId === board.folderId
-    ) {
+    if (projectId === (board.projectId ?? "") && folderId === board.folderId) {
       onOpenChange(false);
       return;
     }
@@ -109,18 +105,14 @@ export function MoveSpaceDialog({
         <DialogHeader>
           <DialogTitle>Move space</DialogTitle>
           <DialogDescription>
-            Choose where <strong>{board?.name}</strong> should live. It will be
-            placed at the end of the destination.
+            Choose where <strong>{board?.name}</strong> should live. It will be placed at the end of
+            the destination.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="move-space-project">Project</Label>
-            <Select
-              value={projectId}
-              onValueChange={handleProjectChange}
-              disabled={loading}
-            >
+            <Select value={projectId} onValueChange={handleProjectChange} disabled={loading}>
               <SelectTrigger id="move-space-project" autoFocus>
                 <SelectValue placeholder="Select a project" />
               </SelectTrigger>
@@ -137,9 +129,7 @@ export function MoveSpaceDialog({
             <Label htmlFor="move-space-folder">Folder</Label>
             <Select
               value={folderId ?? ROOT_VALUE}
-              onValueChange={(value) =>
-                setFolderId(value === ROOT_VALUE ? null : value)
-              }
+              onValueChange={(value) => setFolderId(value === ROOT_VALUE ? null : value)}
               disabled={loading || !projectId}
             >
               <SelectTrigger id="move-space-folder">

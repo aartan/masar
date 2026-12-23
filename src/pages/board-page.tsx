@@ -7,6 +7,7 @@ import { useWorkspace } from "@/components/layout/workspace-provider";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/client-api";
+import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { BoardDetail } from "@/lib/types";
@@ -31,43 +32,22 @@ export function BoardPage() {
   const { boards, projects } = useWorkspace();
   const boardSummary = boards.find((board) => board.id === boardId);
   const [searchParams] = useSearchParams();
-  const [data, setData] = React.useState<BoardDetail | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const { data, error, loading, refresh } = useApiResource(
+    boardId,
+    React.useCallback(
+      () => api<{ board: BoardDetail }>(`/api/boards/${boardId}`).then((result) => result.board),
+      [boardId],
+    ),
+    "Could not load this space.",
+  );
   const [refreshToken, setRefreshToken] = React.useState(0);
   const showSkeleton = useDelayedLoading(loading);
 
-  React.useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    void api<{ board: BoardDetail }>(`/api/boards/${boardId}`)
-      .then((result) => {
-        if (active) setData(result.board);
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setError(caught instanceof Error ? caught.message : "Could not load this space.");
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [boardId]);
-
   useOnSyncComplete(() => {
-    void api<{ board: BoardDetail }>(`/api/boards/${boardId}`)
-      .then((result) => {
-        setData(result.board);
-        setError(null);
-        setRefreshToken((value) => value + 1);
-      })
-      .catch(() => {
-        /* A background refresh should not replace a usable board with an error. */
-      });
+    void refresh().then((result) => {
+      // A background refresh should not replace a usable board with an error.
+      if (result) setRefreshToken((value) => value + 1);
+    });
   });
 
   if (loading) {
@@ -109,8 +89,7 @@ export function BoardPage() {
       ? requestedTask
       : undefined;
   const readOnly =
-    projects.find((project) => project.id === data.board.projectId)?.archived ??
-    false;
+    projects.find((project) => project.id === data.board.projectId)?.archived ?? false;
 
   if (data.board.type === "whiteboard") {
     return (

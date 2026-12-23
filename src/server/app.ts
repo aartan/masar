@@ -26,8 +26,7 @@ export function createLocalApp(options: LocalAppOptions = {}): Hono {
     "*",
     bodyLimit({
       maxSize: 32 * 1024 * 1024,
-      onError: (c) =>
-        c.json({ error: "The request is too large." }, 413),
+      onError: (c) => c.json({ error: "The request is too large." }, 413),
     }),
   );
 
@@ -43,9 +42,7 @@ export function createLocalApp(options: LocalAppOptions = {}): Hono {
   app.route("/api", taskRoutes);
   app.route("/api", syncRoutes);
 
-  app.all("/api/*", (c) =>
-    c.json({ error: "Not found" }, 404),
-  );
+  app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
   if (options.staticDir && indexHtml) {
     app.use("*", serveStatic({ root: options.staticDir }));

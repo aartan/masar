@@ -2,11 +2,7 @@ export class ClientApiError extends Error {
   readonly status: number;
   readonly fieldErrors?: Record<string, string>;
 
-  constructor(
-    message: string,
-    status: number,
-    fieldErrors?: Record<string, string>,
-  ) {
+  constructor(message: string, status: number, fieldErrors?: Record<string, string>) {
     super(message);
     this.name = "ClientApiError";
     this.status = status;
@@ -19,10 +15,7 @@ interface ApiErrorBody {
   fieldErrors?: Record<string, string>;
 }
 
-export async function api<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -64,10 +57,7 @@ export async function api<T>(
   return payload as T;
 }
 
-export async function apiBlob(
-  path: string,
-  options: RequestInit = {},
-): Promise<Blob> {
+export async function apiBlob(path: string, options: RequestInit = {}): Promise<Blob> {
   const response = await fetch(path, { ...options, cache: "no-store" });
   if (!response.ok) {
     let payload: unknown = null;

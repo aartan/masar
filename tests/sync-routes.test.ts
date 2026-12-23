@@ -128,10 +128,7 @@ describe("sync route workspace scoping", () => {
     });
     expect(ack.status).toBe(200);
 
-    const [row] = await test.db
-      .select()
-      .from(boards)
-      .where(eq(boards.id, "remote-board-1"));
+    const [row] = await test.db.select().from(boards).where(eq(boards.id, "remote-board-1"));
     expect(row?.name).toBe("Remote board");
   });
 
@@ -197,33 +194,27 @@ describe("sync route workspace scoping", () => {
     expect(listed.conflicts).toHaveLength(1);
     expect(listed.conflicts[0]).toMatchObject({ id: "conflict-1" });
 
-    const resolved = await request(
-      "/api/sync/conflicts/conflict-1/apply-cloud",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          current: {
-            deleted: false,
-            data: {
-              id: "conflict-board",
-              name: "Cloud resolved",
-              description: null,
-              position: 0,
-              created_at: now,
-              updated_at: now + 2_000,
-            },
-            updatedAt: new Date(now + 2_000).toISOString(),
-            revision: 2,
+    const resolved = await request("/api/sync/conflicts/conflict-1/apply-cloud", {
+      method: "POST",
+      body: JSON.stringify({
+        current: {
+          deleted: false,
+          data: {
+            id: "conflict-board",
+            name: "Cloud resolved",
+            description: null,
+            position: 0,
+            created_at: now,
+            updated_at: now + 2_000,
           },
-        }),
-      },
-    );
+          updatedAt: new Date(now + 2_000).toISOString(),
+          revision: 2,
+        },
+      }),
+    });
     expect(resolved.status).toBe(200);
 
-    const [row] = await test.db
-      .select()
-      .from(boards)
-      .where(eq(boards.id, "conflict-board"));
+    const [row] = await test.db.select().from(boards).where(eq(boards.id, "conflict-board"));
     expect(row?.name).toBe("Cloud resolved");
     expect(await json<{ conflicts: unknown[] }>(await request("/api/sync/conflicts"))).toEqual({
       conflicts: [],
@@ -257,9 +248,7 @@ describe("sync route workspace scoping", () => {
     });
     expect(recorded.status).toBe(200);
 
-    const list = await json<{ conflicts: unknown[] }>(
-      await request("/api/sync/conflicts"),
-    );
+    const list = await json<{ conflicts: unknown[] }>(await request("/api/sync/conflicts"));
     expect(list.conflicts).toHaveLength(120);
   });
 
@@ -340,30 +329,23 @@ describe("import local workspace", () => {
         { id: "local-folder-root", parentId: null },
       ]);
 
-      const [board] = await test.db
-        .select()
-        .from(boards)
-        .where(eq(boards.id, "local-board-1"));
+      const [board] = await test.db.select().from(boards).where(eq(boards.id, "local-board-1"));
       expect(board?.ownerId).toBe(LOCAL_USER_ID);
       expect(board?.projectId).toBe("local-project-1");
       expect(board?.folderId).toBe("local-folder-child");
 
-      const [column] = await test.db
-        .select()
-        .from(columns)
-        .where(eq(columns.id, "local-column-1"));
+      const [column] = await test.db.select().from(columns).where(eq(columns.id, "local-column-1"));
       expect(column?.boardId).toBe("local-board-1");
 
-      const [task] = await test.db
-        .select()
-        .from(tasks)
-        .where(eq(tasks.id, "local-task-1"));
+      const [task] = await test.db.select().from(tasks).where(eq(tasks.id, "local-task-1"));
       expect(task?.title).toBe("Local task");
 
       // The triggers queue the imported rows for the next sync push.
       const pending = await listPendingChanges(0, 500);
       expect(
-        pending.some((change) => change.entityType === "board" && change.entityId === "local-board-1"),
+        pending.some(
+          (change) => change.entityType === "board" && change.entityId === "local-board-1",
+        ),
       ).toBe(true);
       expect(
         pending

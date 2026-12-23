@@ -36,9 +36,10 @@ describe("dateOnlySchema", () => {
 
 describe("task image schema", () => {
   it("accepts exactly one image source", () => {
-    expect(
-      taskImageCreateSchema.parse({ imageId: "image-1", name: "shot.png" }),
-    ).toEqual({ imageId: "image-1", name: "shot.png" });
+    expect(taskImageCreateSchema.parse({ imageId: "image-1", name: "shot.png" })).toEqual({
+      imageId: "image-1",
+      name: "shot.png",
+    });
     expect(
       taskImageCreateSchema.safeParse({
         dataURL: "data:image/png;base64,AAAA",
@@ -57,10 +58,7 @@ describe("task image schema", () => {
   });
 
   it("rejects data URLs of unsupported image types", () => {
-    for (const dataURL of [
-      "data:image/svg+xml;base64,PHN2Zz4=",
-      "data:text/plain;base64,AAAA",
-    ]) {
+    for (const dataURL of ["data:image/svg+xml;base64,PHN2Zz4=", "data:text/plain;base64,AAAA"]) {
       expect(taskImageCreateSchema.safeParse({ dataURL }).success, dataURL).toBe(false);
     }
   });
@@ -81,9 +79,10 @@ describe("update schemas", () => {
 
 describe("board schemas", () => {
   it("trims names and accepts optional fields", () => {
-    expect(
-      boardCreateSchema.parse({ name: "  Launch  ", description: "  Ship it  " }),
-    ).toEqual({ name: "Launch", description: "Ship it" });
+    expect(boardCreateSchema.parse({ name: "  Launch  ", description: "  Ship it  " })).toEqual({
+      name: "Launch",
+      description: "Ship it",
+    });
   });
 
   it("rejects empty or overlong names", () => {
@@ -109,17 +108,16 @@ describe("column schemas", () => {
 
   it("requires a non-empty reorder payload", () => {
     expect(reorderColumnsSchema.safeParse({ columnIds: [] }).success).toBe(false);
-    expect(
-      reorderColumnsSchema.safeParse({ columnIds: ["a", "b"] }).success,
-    ).toBe(true);
+    expect(reorderColumnsSchema.safeParse({ columnIds: ["a", "b"] }).success).toBe(true);
   });
 });
 
 describe("task schemas", () => {
   it("accepts a minimal task and trims its title", () => {
-    expect(
-      taskCreateSchema.parse({ columnId: "col-1", title: "  Ship  " }),
-    ).toEqual({ columnId: "col-1", title: "Ship" });
+    expect(taskCreateSchema.parse({ columnId: "col-1", title: "  Ship  " })).toEqual({
+      columnId: "col-1",
+      title: "Ship",
+    });
   });
 
   it("rejects missing columns and invalid priorities", () => {
@@ -163,9 +161,7 @@ describe("task schemas", () => {
   });
 
   it("rejects invalid due dates", () => {
-    expect(
-      taskUpdateSchema.safeParse({ dueDate: "2026-02-30" }).success,
-    ).toBe(false);
+    expect(taskUpdateSchema.safeParse({ dueDate: "2026-02-30" }).success).toBe(false);
   });
 
   it("validates reorder payload shapes", () => {
@@ -174,9 +170,7 @@ describe("task schemas", () => {
         columns: [{ columnId: "col-1", taskIds: ["task-1", "task-2"] }],
       }).success,
     ).toBe(true);
-    expect(
-      reorderTasksSchema.safeParse({ columns: [] }).success,
-    ).toBe(false);
+    expect(reorderTasksSchema.safeParse({ columns: [] }).success).toBe(false);
   });
 
   it("parses query strings with optional filters", () => {
@@ -214,12 +208,11 @@ describe("subtask and comment schemas", () => {
 
 describe("label schemas", () => {
   it("accepts known colors and rejects unknown ones", () => {
-    expect(
-      labelCreateSchema.parse({ name: "Design", color: "violet" }),
-    ).toEqual({ name: "Design", color: "violet" });
-    expect(
-      labelCreateSchema.safeParse({ name: "Design", color: "neon" }).success,
-    ).toBe(false);
+    expect(labelCreateSchema.parse({ name: "Design", color: "violet" })).toEqual({
+      name: "Design",
+      color: "violet",
+    });
+    expect(labelCreateSchema.safeParse({ name: "Design", color: "neon" }).success).toBe(false);
   });
 });
 

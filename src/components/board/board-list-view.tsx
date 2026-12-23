@@ -3,12 +3,7 @@
 import * as React from "react";
 import { ChevronRight, ListChecks, MessageSquare, SearchX } from "lucide-react";
 
-import {
-  SizeBadge,
-  DueDateChip,
-  LabelChip,
-  PriorityBars,
-} from "@/components/shared/task-meta";
+import { SizeBadge, DueDateChip, LabelChip, PriorityBars } from "@/components/shared/task-meta";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import type { BoardColumn, Label, Task } from "@/lib/types";
@@ -100,9 +95,7 @@ export function BoardListView({
                           <span
                             className={cn(
                               "size-1.5 shrink-0 rounded-full",
-                              column?.isDone
-                                ? "bg-primary/60"
-                                : "bg-muted-foreground/30",
+                              column?.isDone ? "bg-primary/60" : "bg-muted-foreground/30",
                             )}
                           />
                           <div className="min-w-0">
@@ -153,10 +146,7 @@ export function BoardListView({
                         </span>
                       </td>
                       <td className="px-3 py-3">
-                        <DueDateChip
-                          task={task}
-                          columnDone={column?.isDone}
-                        />
+                        <DueDateChip task={task} columnDone={column?.isDone} />
                       </td>
                       <td className="px-3 py-3">
                         <div className="flex max-w-[190px] flex-wrap gap-1">

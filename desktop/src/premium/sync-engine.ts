@@ -150,13 +150,11 @@ export class SyncEngine {
       // Conflicts are now surfaced to the user and must not be retried
       // automatically. A pull can still skip a locally newer row, which is a
       // normal local-wins reconciliation and should be pushed again.
-      const secondPush = pull.skipped > 0
-        ? await this.pushAll(client, localState.deviceId)
-        : { conflicts: 0, pushed: 0 };
-      const state = await this.localRequest<{ state: SyncStateView }>(
-        "GET",
-        "/api/sync/state",
-      );
+      const secondPush =
+        pull.skipped > 0
+          ? await this.pushAll(client, localState.deviceId)
+          : { conflicts: 0, pushed: 0 };
+      const state = await this.localRequest<{ state: SyncStateView }>("GET", "/api/sync/state");
 
       this.update({
         phase: "idle",
@@ -238,9 +236,7 @@ export class SyncEngine {
         const current = newestByEntity.get(key);
         if (!current || change.id > current.id) newestByEntity.set(key, change);
       }
-      const changesToPush = [...newestByEntity.values()].sort(
-        (a, b) => a.id - b.id,
-      );
+      const changesToPush = [...newestByEntity.values()].sort((a, b) => a.id - b.id);
 
       const pushChanges = changesToPush.map<PushChange>((change) => ({
         entityType: change.entityType,
@@ -274,9 +270,7 @@ export class SyncEngine {
         const conflicts: RemoteConflictView[] = [];
         for (let offset = 0; offset < response.conflicts.length; offset += 20) {
           const chunk = response.conflicts.slice(offset, offset + 20);
-          const details = await Promise.all(
-            chunk.map((conflict) => client.conflict(conflict.id)),
-          );
+          const details = await Promise.all(chunk.map((conflict) => client.conflict(conflict.id)));
           conflicts.push(...details.map((detail) => detail.conflict));
         }
         for (let offset = 0; offset < conflicts.length; offset += 50) {
@@ -377,10 +371,7 @@ export class SyncEngine {
 
   private async safePendingCount(): Promise<number> {
     try {
-      const state = await this.localRequest<{ state: SyncStateView }>(
-        "GET",
-        "/api/sync/state",
-      );
+      const state = await this.localRequest<{ state: SyncStateView }>("GET", "/api/sync/state");
       return state.state.pendingChanges;
     } catch {
       return this.status.pendingChanges;

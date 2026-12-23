@@ -7,24 +7,15 @@ export type LabelDraft = {
   color: LabelColor;
 };
 
-export async function createLabel(
-  boardId: string,
-  draft: LabelDraft,
-): Promise<Label> {
-  const { label } = await api<{ label: Label }>(
-    `/api/boards/${boardId}/labels`,
-    {
-      method: "POST",
-      body: JSON.stringify(draft),
-    },
-  );
+export async function createLabel(boardId: string, draft: LabelDraft): Promise<Label> {
+  const { label } = await api<{ label: Label }>(`/api/boards/${boardId}/labels`, {
+    method: "POST",
+    body: JSON.stringify(draft),
+  });
   return label;
 }
 
-export async function updateLabel(
-  labelId: string,
-  draft: LabelDraft,
-): Promise<Label> {
+export async function updateLabel(labelId: string, draft: LabelDraft): Promise<Label> {
   const { label } = await api<{ label: Label }>(`/api/labels/${labelId}`, {
     method: "PATCH",
     body: JSON.stringify(draft),

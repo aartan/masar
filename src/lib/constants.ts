@@ -4,27 +4,23 @@ export type Priority = (typeof PRIORITIES)[number];
 export const TASK_COMPLEXITIES = ["XS", "S", "M", "L", "XL"] as const;
 export type TaskComplexity = (typeof TASK_COMPLEXITIES)[number];
 
-export const TASK_COMPLEXITY_META: Record<
-  TaskComplexity,
-  { label: string; effortPoints: number }
-> = {
-  XS: { label: "Extra small", effortPoints: 1 },
-  S: { label: "Small", effortPoints: 2 },
-  M: { label: "Medium", effortPoints: 3 },
-  L: { label: "Large", effortPoints: 5 },
-  XL: { label: "Extra large", effortPoints: 8 },
-};
+export const TASK_COMPLEXITY_META: Record<TaskComplexity, { label: string; effortPoints: number }> =
+  {
+    XS: { label: "Extra small", effortPoints: 1 },
+    S: { label: "Small", effortPoints: 2 },
+    M: { label: "Medium", effortPoints: 3 },
+    L: { label: "Large", effortPoints: 5 },
+    XL: { label: "Extra large", effortPoints: 8 },
+  };
 
-export const PRIORITY_META: Record<
-  Priority,
-  { label: string; rank: number; description: string }
-> = {
-  urgent: { label: "Urgent", rank: 0, description: "Needs attention now" },
-  high: { label: "High", rank: 1, description: "Important this week" },
-  medium: { label: "Medium", rank: 2, description: "Normal priority" },
-  low: { label: "Low", rank: 3, description: "Nice to have" },
-  none: { label: "No priority", rank: 4, description: "Unprioritized" },
-};
+export const PRIORITY_META: Record<Priority, { label: string; rank: number; description: string }> =
+  {
+    urgent: { label: "Urgent", rank: 0, description: "Needs attention now" },
+    high: { label: "High", rank: 1, description: "Important this week" },
+    medium: { label: "Medium", rank: 2, description: "Normal priority" },
+    low: { label: "Low", rank: 3, description: "Nice to have" },
+    none: { label: "No priority", rank: 4, description: "Unprioritized" },
+  };
 
 export const BOARD_TYPES = ["kanban", "whiteboard", "note"] as const;
 export type BoardType = (typeof BOARD_TYPES)[number];
@@ -36,14 +32,7 @@ export type ImageKind = (typeof IMAGE_KINDS)[number];
  * to the first project of a brand-new workspace. Fully editable afterwards. */
 export const DEFAULT_PROJECT_NAME = "General";
 
-export const LABEL_COLORS = [
-  "sage",
-  "sky",
-  "amber",
-  "rose",
-  "violet",
-  "slate",
-] as const;
+export const LABEL_COLORS = ["sage", "sky", "amber", "rose", "violet", "slate"] as const;
 export type LabelColor = (typeof LABEL_COLORS)[number];
 
 export const DEFAULT_COLUMNS = [

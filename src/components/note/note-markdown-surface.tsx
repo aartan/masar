@@ -3,10 +3,7 @@ import * as React from "react";
 import { Eye, ImagePlus, PencilLine, Type } from "lucide-react";
 
 import { NoteMarkdownPreview } from "@/components/note/note-markdown-preview";
-import {
-  NoteToolbarButton,
-  NoteWidthIcon,
-} from "@/components/note/note-toolbar";
+import { NoteToolbarButton, NoteWidthIcon } from "@/components/note/note-toolbar";
 import { IMAGE_ACCEPT } from "@/lib/image-file";
 import { NOTE_WIDTH_CLASSES, type NoteWidth } from "@/lib/use-note-width";
 import { cn } from "@/lib/utils";
@@ -53,9 +50,7 @@ export const NoteMarkdownSurface = React.forwardRef<
   },
   ref,
 ) {
-  const [view, setView] = React.useState<"edit" | "preview">(() =>
-    readOnly ? "preview" : "edit",
-  );
+  const [view, setView] = React.useState<"edit" | "preview">(() => (readOnly ? "preview" : "edit"));
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const imageInputRef = React.useRef<HTMLInputElement | null>(null);
   const sourceRef = React.useRef(source);
@@ -71,8 +66,7 @@ export const NoteMarkdownSurface = React.forwardRef<
           // The textarea is not mounted (Preview view or not yet rendered):
           // append the reference to the source instead.
           const current = sourceRef.current;
-          const prefix =
-            current === "" || current.endsWith("\n") ? "" : "\n";
+          const prefix = current === "" || current.endsWith("\n") ? "" : "\n";
           onChange(current + prefix + text);
           return;
         }
@@ -104,11 +98,7 @@ export const NoteMarkdownSurface = React.forwardRef<
           aria-label="Markdown editing"
           aria-orientation="horizontal"
         >
-          <div
-            className="masar-note-mode-toggle"
-            role="group"
-            aria-label="Markdown view"
-          >
+          <div className="masar-note-mode-toggle" role="group" aria-label="Markdown view">
             <button
               type="button"
               className="masar-note-mode-toggle-button"
@@ -133,11 +123,7 @@ export const NoteMarkdownSurface = React.forwardRef<
 
           <span className="masar-note-toolbar-divider" aria-hidden="true" />
 
-          <div
-            className="masar-note-toolbar-group"
-            role="group"
-            aria-label="Note width"
-          >
+          <div className="masar-note-toolbar-group" role="group" aria-label="Note width">
             {(
               [
                 ["narrow", "Narrow"],
@@ -162,11 +148,7 @@ export const NoteMarkdownSurface = React.forwardRef<
           {!readOnly && onInsertImage && (
             <>
               <span className="masar-note-toolbar-divider" aria-hidden="true" />
-              <div
-                className="masar-note-toolbar-group"
-                role="group"
-                aria-label="Insert content"
-              >
+              <div className="masar-note-toolbar-group" role="group" aria-label="Insert content">
                 <button
                   type="button"
                   className="masar-note-toolbar-button"
@@ -194,15 +176,8 @@ export const NoteMarkdownSurface = React.forwardRef<
           {!readOnly && (
             <>
               <span className="masar-note-toolbar-divider" aria-hidden="true" />
-              <div
-                className="masar-note-toolbar-group"
-                role="group"
-                aria-label="Rich text"
-              >
-                <NoteToolbarButton
-                  label="Switch to rich text"
-                  onClick={onSwitchToRich}
-                >
+              <div className="masar-note-toolbar-group" role="group" aria-label="Rich text">
+                <NoteToolbarButton label="Switch to rich text" onClick={onSwitchToRich}>
                   <Type />
                 </NoteToolbarButton>
               </div>

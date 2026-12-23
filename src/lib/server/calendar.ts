@@ -3,12 +3,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, labels } from "@/db/schema";
 import type { CalendarData } from "@/lib/types";
-import {
-  fetchBoardSummaries,
-  fetchTasks,
-  serializeColumn,
-  serializeLabel,
-} from "./queries";
+import { fetchBoardSummaries, fetchTasks, serializeColumn, serializeLabel } from "./queries";
 
 export async function getCalendarData(
   ownerId: string,

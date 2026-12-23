@@ -58,21 +58,15 @@ function normalizeApiUrl(value: string): string {
   return value.trim().replace(/\/+$/, "");
 }
 
-export function imageStorageConfigured(
-  env: NodeJS.ProcessEnv = process.env,
-): boolean {
-  return Boolean(
-    env.MASAR_API_URL?.trim() && env.MASAR_SYNC_TOKEN?.trim(),
-  );
+export function imageStorageConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.MASAR_API_URL?.trim() && env.MASAR_SYNC_TOKEN?.trim());
 }
 
 /**
  * The single availability check shared by the image proxy, scene
  * externalisation and the renderer's capability flag.
  */
-export function imageStorageEnabled(
-  env: NodeJS.ProcessEnv = process.env,
-): boolean {
+export function imageStorageEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(env.MASAR_SYNC_SCOPE?.trim()) && imageStorageConfigured(env);
 }
 
@@ -97,19 +91,13 @@ export function imageStorageUnavailable(error: unknown): boolean {
   return error instanceof ApiError && retryableStatus(error.status);
 }
 
-export function createImageStorageClient(
-  config: ImageStorageConfig,
-): ImageStorageClient {
+export function createImageStorageClient(config: ImageStorageConfig): ImageStorageClient {
   const apiUrl = normalizeApiUrl(config.apiUrl);
   const fetchImpl = config.fetchImpl ?? fetch;
   const requestTimeoutMs = config.requestTimeoutMs ?? 20_000;
   const uploadTimeoutMs = config.uploadTimeoutMs ?? 60_000;
 
-  async function send(
-    path: string,
-    init: RequestInit,
-    timeoutMs: number,
-  ): Promise<Response> {
+  async function send(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
     let response: Response;
     try {
       response = await fetchImpl(`${apiUrl}${path}`, {
@@ -160,11 +148,7 @@ export function createImageStorageClient(
       );
       form.append("kind", input.kind);
 
-      const response = await send(
-        "/v1/images",
-        { method: "POST", body: form },
-        uploadTimeoutMs,
-      );
+      const response = await send("/v1/images", { method: "POST", body: form }, uploadTimeoutMs);
       const payload = (await response.json()) as { image: RemoteImage };
       return payload.image;
     },

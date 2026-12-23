@@ -34,9 +34,7 @@ export function pickNoteCaretTarget(
     return { blockId: last.blockId, placement: "end" };
   }
 
-  const containing = blocks.find(
-    (block) => point.y >= block.top && point.y <= block.bottom,
-  );
+  const containing = blocks.find((block) => point.y >= block.top && point.y <= block.bottom);
   if (containing) {
     const middle = containing.left + (containing.right - containing.left) / 2;
     return {
@@ -50,8 +48,7 @@ export function pickNoteCaretTarget(
   let nearest = first;
   let nearestDistance = Number.POSITIVE_INFINITY;
   for (const block of blocks) {
-    const distance =
-      point.y < block.top ? block.top - point.y : point.y - block.bottom;
+    const distance = point.y < block.top ? block.top - point.y : point.y - block.bottom;
     if (distance < nearestDistance) {
       nearest = block;
       nearestDistance = distance;

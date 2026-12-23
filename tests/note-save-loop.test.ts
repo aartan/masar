@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ClientApiError } from "@/lib/client-api";
-import {
-  NoteSaveLoop,
-  type NoteSaveResult,
-  type NoteSaveStatus,
-} from "@/lib/note-save-loop";
+import { NoteSaveLoop, type NoteSaveResult, type NoteSaveStatus } from "@/lib/note-save-loop";
 import { noteDocumentsEquivalent } from "@/lib/note-document";
 
 interface Deferred<T> {
@@ -276,10 +272,7 @@ describe("NoteSaveLoop", () => {
 
     requests.get(0)!.resolve({ document: "doc-1", updatedAt: "t1" });
     await settle();
-    expect(statuses.map((status) => status.phase)).toEqual([
-      "saving",
-      "saving",
-    ]);
+    expect(statuses.map((status) => status.phase)).toEqual(["saving", "saving"]);
 
     requests.get(1)!.resolve({ document: "doc-2", updatedAt: "t2" });
     await settle();

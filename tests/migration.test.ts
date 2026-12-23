@@ -31,10 +31,7 @@ import {
   tasks,
   users,
 } from "@/db/schema";
-import {
-  LEGACY_WORKSPACE_ID,
-  claimLegacyWorkspace,
-} from "@/lib/server/legacy-workspace";
+import { LEGACY_WORKSPACE_ID, claimLegacyWorkspace } from "@/lib/server/legacy-workspace";
 import { createTestUser } from "./helpers/test-db";
 
 const SOURCE_MIGRATIONS = join(process.cwd(), "drizzle");
@@ -62,13 +59,8 @@ function writeLegacyMigrationTree(target: string): void {
   const journal = JSON.parse(
     readFileSync(join(SOURCE_MIGRATIONS, "meta", "_journal.json"), "utf8"),
   ) as { entries: Array<{ tag: string }> };
-  journal.entries = journal.entries.filter((entry) =>
-    entry.tag.startsWith("0000_"),
-  );
-  writeFileSync(
-    join(target, "meta", "_journal.json"),
-    JSON.stringify(journal, null, 2),
-  );
+  journal.entries = journal.entries.filter((entry) => entry.tag.startsWith("0000_"));
+  writeFileSync(join(target, "meta", "_journal.json"), JSON.stringify(journal, null, 2));
 }
 
 async function insertLegacyRows(client: Client): Promise<void> {
@@ -143,14 +135,7 @@ async function migrateToLatest(): Promise<void> {
     sql: `INSERT INTO boards (id, name, description, position, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
           ON CONFLICT (id) DO NOTHING`,
-    args: [
-      "rollout-board",
-      "Created during rollout",
-      null,
-      2,
-      Date.now(),
-      Date.now(),
-    ],
+    args: ["rollout-board", "Created during rollout", null, 2, Date.now(), Date.now()],
   });
 }
 
@@ -184,9 +169,9 @@ describe("upgrading a legacy single-user database", () => {
       .where(eq(users.id, LEGACY_WORKSPACE_ID));
     expect(legacyUser?.email).toBe("legacy-workspace@masar.invalid");
 
-    const [foreignKeyProblem] = await fixture.client.execute(
-      "PRAGMA foreign_key_check",
-    ).then((result) => result.rows);
+    const [foreignKeyProblem] = await fixture.client
+      .execute("PRAGMA foreign_key_check")
+      .then((result) => result.rows);
     expect(foreignKeyProblem).toBeUndefined();
 
     const boardColumns = await fixture.client
@@ -229,12 +214,8 @@ describe("upgrading a legacy single-user database", () => {
       .select({ id: boards.id, projectId: boards.projectId, type: boards.type })
       .from(boards);
     const byId = new Map(boardRows.map((row) => [row.id, row]));
-    expect(byId.get("legacy-board-1")?.projectId).toBe(
-      `default-project-${LEGACY_WORKSPACE_ID}`,
-    );
-    expect(byId.get("legacy-board-2")?.projectId).toBe(
-      `default-project-${LEGACY_WORKSPACE_ID}`,
-    );
+    expect(byId.get("legacy-board-1")?.projectId).toBe(`default-project-${LEGACY_WORKSPACE_ID}`);
+    expect(byId.get("legacy-board-2")?.projectId).toBe(`default-project-${LEGACY_WORKSPACE_ID}`);
     expect(byId.get("rollout-board")?.projectId).toBeNull();
     expect(boardRows.every((row) => row.type === "kanban")).toBe(true);
 
@@ -262,9 +243,7 @@ describe("upgrading a legacy single-user database", () => {
       dryRun: true,
     });
 
-    const unclaimed = await fixture.db
-      .select({ ownerId: boards.ownerId })
-      .from(boards);
+    const unclaimed = await fixture.db.select({ ownerId: boards.ownerId }).from(boards);
     expect(unclaimed.every((row) => row.ownerId !== owner.id)).toBe(true);
 
     const result = await claimLegacyWorkspace(fixture.db, owner.email);
@@ -281,9 +260,7 @@ describe("upgrading a legacy single-user database", () => {
     expect(claimed.every((row) => row.ownerId === owner.id)).toBe(true);
     expect(claimed.every((row) => Boolean(row.projectId))).toBe(true);
 
-    const claimedProjects = await fixture.db
-      .select({ ownerId: projects.ownerId })
-      .from(projects);
+    const claimedProjects = await fixture.db.select({ ownerId: projects.ownerId }).from(projects);
     expect(claimedProjects.every((row) => row.ownerId === owner.id)).toBe(true);
 
     const [legacyUser] = await fixture.db
@@ -394,14 +371,7 @@ describe("0013 recursive folders", () => {
     await fixture.client.execute({
       sql: `INSERT INTO boards (id, name, description, position, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?)`,
-      args: [
-        randomUUID(),
-        "Inserted after folders",
-        null,
-        3,
-        Date.now(),
-        Date.now(),
-      ],
+      args: [randomUUID(), "Inserted after folders", null, 3, Date.now(), Date.now()],
     });
     const [foreignKeyProblem] = await fixture.client
       .execute("PRAGMA foreign_key_check")

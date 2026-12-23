@@ -5,11 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { comments } from "@/db/schema";
 import type { Comment } from "@/lib/types";
-import {
-  assertCommentWritable,
-  assertTaskWritable,
-  requireTask,
-} from "./queries";
+import { assertCommentWritable, assertTaskWritable, requireTask } from "./queries";
 import { serializeComment } from "./tasks";
 
 export async function createComment(

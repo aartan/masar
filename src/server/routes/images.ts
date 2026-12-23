@@ -10,10 +10,7 @@ import {
   MAX_CACHED_IMAGE_BYTES,
   putCachedImage,
 } from "@/lib/server/image-cache";
-import {
-  decodeVerifiedImageDataUrl,
-  verifyImageBytes,
-} from "@/lib/server/image-data";
+import { decodeVerifiedImageDataUrl, verifyImageBytes } from "@/lib/server/image-data";
 import { premiumImageClient } from "@/lib/server/images";
 import { MAX_IMAGE_UPLOAD_BYTES } from "@/lib/image-file";
 import { requireImageBoard } from "@/lib/server/whiteboards";
@@ -30,10 +27,7 @@ export const imageRoutes = new Hono();
 function requireImageStorage() {
   const client = premiumImageClient();
   if (!client) {
-    throw new ApiError(
-      "Sign in to premium sync to store and view images.",
-      409,
-    );
+    throw new ApiError("Sign in to premium sync to store and view images.", 409);
   }
   return client;
 }

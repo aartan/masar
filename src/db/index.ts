@@ -15,10 +15,7 @@ const globalForDatabase = globalThis as unknown as {
   __masarDatabase?: DatabaseBundle;
 };
 
-export function createDatabase(
-  url: string,
-  authToken?: string,
-): DatabaseBundle {
+export function createDatabase(url: string, authToken?: string): DatabaseBundle {
   const client = createClient({ url, authToken });
   const db = drizzle(client, { schema });
   return { db, client };
@@ -27,10 +24,7 @@ export function createDatabase(
 export function getDatabaseBundle(): DatabaseBundle {
   if (!globalForDatabase.__masarDatabase) {
     const config = resolveDatabaseConfig();
-    globalForDatabase.__masarDatabase = createDatabase(
-      config.url,
-      config.authToken,
-    );
+    globalForDatabase.__masarDatabase = createDatabase(config.url, config.authToken);
   }
   return globalForDatabase.__masarDatabase;
 }

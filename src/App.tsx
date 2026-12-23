@@ -31,9 +31,7 @@ class AppErrorBoundary extends React.Component<
       return (
         <div className="grid h-dvh place-items-center bg-background px-6">
           <div className="max-w-md text-center">
-            <h1 className="font-display text-xl font-semibold">
-              Something went wrong
-            </h1>
+            <h1 className="font-display text-xl font-semibold">Something went wrong</h1>
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
               Your local data is safe. Reload the window to try again.
             </p>

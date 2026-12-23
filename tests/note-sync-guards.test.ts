@@ -31,9 +31,7 @@ describe("shouldApplyRemoteDocument", () => {
   });
 
   it("never replaces an editor with an in-flight save", () => {
-    expect(
-      decision({ saving: true, lastSavedDocument: "older", remote: "newer" }),
-    ).toBe(false);
+    expect(decision({ saving: true, lastSavedDocument: "older", remote: "newer" })).toBe(false);
   });
 
   it("skips remote content identical to the persisted document", () => {
@@ -46,8 +44,7 @@ describe("shouldApplyRemoteDocument", () => {
   });
 
   it("skips content-equivalent documents that differ only in image serving URLs", () => {
-    const withImage = (url: string) =>
-      JSON.stringify([{ id: "b", type: "image", props: { url } }]);
+    const withImage = (url: string) => JSON.stringify([{ id: "b", type: "image", props: { url } }]);
     expect(
       decision({
         remoteUpdatedAt: "t2",

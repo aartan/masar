@@ -23,12 +23,7 @@ export function NewBoardButton({
   const { refreshBoards } = useWorkspace();
   return (
     <>
-      <Button
-        variant={variant}
-        size={size}
-        onClick={() => setOpen(true)}
-        className={cn(className)}
-      >
+      <Button variant={variant} size={size} onClick={() => setOpen(true)} className={cn(className)}>
         <Plus className="size-4" />
         {label}
       </Button>

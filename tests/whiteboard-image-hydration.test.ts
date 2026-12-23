@@ -51,29 +51,21 @@ describe("whiteboard image hydration", () => {
       ["file-b", "img-2"],
     ]);
     expect([...result.cachedFileIds]).toEqual(["file-a"]);
-    expect(
-      (result.files["file-a"] as { dataURL: string }).dataURL,
-    ).toBe("data:image/png;base64,AQIDBA==");
-    expect(
-      (result.files["file-b"] as { dataURL: string }).dataURL,
-    ).toBe("masar://img-2");
+    expect((result.files["file-a"] as { dataURL: string }).dataURL).toBe(
+      "data:image/png;base64,AQIDBA==",
+    );
+    expect((result.files["file-b"] as { dataURL: string }).dataURL).toBe("masar://img-2");
   });
 
   it("keeps references when the cache read fails", async () => {
-    const result = await hydrateSceneFiles(
-      "board-a",
-      files({ "file-a": "masar://img-1" }),
-      {
-        cached: async () => {
-          throw new Error("boom");
-        },
+    const result = await hydrateSceneFiles("board-a", files({ "file-a": "masar://img-1" }), {
+      cached: async () => {
+        throw new Error("boom");
       },
-    );
+    });
     expect([...result.references.entries()]).toEqual([["file-a", "img-1"]]);
     expect(result.cachedFileIds.size).toBe(0);
-    expect((result.files["file-a"] as { dataURL: string }).dataURL).toBe(
-      "masar://img-1",
-    );
+    expect((result.files["file-a"] as { dataURL: string }).dataURL).toBe("masar://img-1");
   });
 
   it("leaves embedded files and malformed entries untouched", async () => {
@@ -87,9 +79,7 @@ describe("whiteboard image hydration", () => {
       cachedReader({}),
     );
     expect(result.references.size).toBe(0);
-    expect((result.files["file-a"] as { dataURL: string }).dataURL).toBe(
-      embedded,
-    );
+    expect((result.files["file-a"] as { dataURL: string }).dataURL).toBe(embedded);
     expect(result.files["file-b"]).toBe("not-an-object");
   });
 });

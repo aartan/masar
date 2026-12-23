@@ -13,16 +13,13 @@ export const SUPPORTED_IMAGE_MIME_TYPES = [
 
 export type SupportedImageMime = (typeof SUPPORTED_IMAGE_MIME_TYPES)[number];
 
-export const SUPPORTED_IMAGE_FORMATS_LABEL =
-  "PNG, JPEG, GIF, WebP or AVIF";
+export const SUPPORTED_IMAGE_FORMATS_LABEL = "PNG, JPEG, GIF, WebP or AVIF";
 
 export const IMAGE_ACCEPT = SUPPORTED_IMAGE_MIME_TYPES.join(",");
 
-export const UNSUPPORTED_IMAGE_MESSAGE =
-  `Unsupported file type. Only ${SUPPORTED_IMAGE_FORMATS_LABEL} images are allowed.`;
+export const UNSUPPORTED_IMAGE_MESSAGE = `Unsupported file type. Only ${SUPPORTED_IMAGE_FORMATS_LABEL} images are allowed.`;
 
-export const INVALID_IMAGE_MESSAGE =
-  `The file is not a valid ${SUPPORTED_IMAGE_FORMATS_LABEL} image.`;
+export const INVALID_IMAGE_MESSAGE = `The file is not a valid ${SUPPORTED_IMAGE_FORMATS_LABEL} image.`;
 
 export const EMPTY_IMAGE_MESSAGE = "The selected file is empty.";
 
@@ -30,10 +27,7 @@ export const EMPTY_IMAGE_MESSAGE = "The selected file is empty.";
 export const MAX_IMAGE_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 export type ImageValidationCode =
-  | "unsupported_image_type"
-  | "invalid_image"
-  | "empty_image"
-  | "image_too_large";
+  "unsupported_image_type" | "invalid_image" | "empty_image" | "image_too_large";
 
 export type ImageCheckResult =
   | { ok: true; contentType: SupportedImageMime }
@@ -53,17 +47,12 @@ const MIME_ALIASES: Record<string, SupportedImageMime> = {
 const SUPPORTED_MIME = new Set<string>(SUPPORTED_IMAGE_MIME_TYPES);
 
 export function normalizeImageMime(value: string | null | undefined): string {
-  const normalized =
-    value?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  const normalized = value?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   return MIME_ALIASES[normalized] ?? normalized;
 }
 
-export function isSupportedImageMime(
-  value: unknown,
-): value is SupportedImageMime {
-  return (
-    typeof value === "string" && SUPPORTED_MIME.has(normalizeImageMime(value))
-  );
+export function isSupportedImageMime(value: unknown): value is SupportedImageMime {
+  return typeof value === "string" && SUPPORTED_MIME.has(normalizeImageMime(value));
 }
 
 function at(bytes: Uint8Array, index: number): number {
@@ -114,12 +103,7 @@ function hasPngHeader(bytes: Uint8Array): boolean {
 }
 
 function hasJpegHeader(bytes: Uint8Array): boolean {
-  if (
-    bytes.length < 4 ||
-    at(bytes, 0) !== 0xff ||
-    at(bytes, 1) !== 0xd8 ||
-    at(bytes, 2) !== 0xff
-  ) {
+  if (bytes.length < 4 || at(bytes, 0) !== 0xff || at(bytes, 1) !== 0xd8 || at(bytes, 2) !== 0xff) {
     return false;
   }
 
@@ -150,11 +134,7 @@ function hasJpegHeader(bytes: Uint8Array): boolean {
 
     // SOF0..SOF15, excluding DHT (C4), JPG (C8) and DAC (CC).
     const isStartOfFrame =
-      marker >= 0xc0 &&
-      marker <= 0xcf &&
-      marker !== 0xc4 &&
-      marker !== 0xc8 &&
-      marker !== 0xcc;
+      marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
     if (isStartOfFrame) {
       return length >= 7 && u16be(bytes, offset + 3) > 0 && u16be(bytes, offset + 5) > 0;
     }
@@ -167,9 +147,7 @@ function hasGifHeader(bytes: Uint8Array): boolean {
   if (bytes.length < 13) return false;
   const signature = ascii(bytes, 0, 6);
   return (
-    (signature === "GIF87a" || signature === "GIF89a") &&
-    u16le(bytes, 6) > 0 &&
-    u16le(bytes, 8) > 0
+    (signature === "GIF87a" || signature === "GIF89a") && u16le(bytes, 6) > 0 && u16le(bytes, 8) > 0
   );
 }
 
@@ -198,14 +176,10 @@ function ftypBrands(bytes: Uint8Array): string[] | null {
 
 function hasAvifHeader(bytes: Uint8Array): boolean {
   const brands = ftypBrands(bytes);
-  return Boolean(
-    brands?.some((brand) => brand === "avif" || brand === "avis"),
-  );
+  return Boolean(brands?.some((brand) => brand === "avif" || brand === "avis"));
 }
 
-export function detectImageMime(
-  bytes: Uint8Array,
-): SupportedImageMime | null {
+export function detectImageMime(bytes: Uint8Array): SupportedImageMime | null {
   if (hasPngHeader(bytes)) return "image/png";
   if (hasJpegHeader(bytes)) return "image/jpeg";
   if (hasGifHeader(bytes)) return "image/gif";
@@ -215,10 +189,11 @@ export function detectImageMime(
 }
 
 function looksLikeSvg(bytes: Uint8Array): boolean {
-  const head = new TextDecoder("utf-8", { fatal: false }).decode(
-    bytes.subarray(0, 1024),
-  );
-  const normalized = head.replace(/^\uFEFF/, "").trimStart().toLowerCase();
+  const head = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 1024));
+  const normalized = head
+    .replace(/^\uFEFF/, "")
+    .trimStart()
+    .toLowerCase();
   if (normalized.startsWith("<svg")) return true;
   if (
     normalized.startsWith("<?xml") ||
@@ -231,15 +206,10 @@ function looksLikeSvg(bytes: Uint8Array): boolean {
 }
 
 /** So known unsupported formats are rejected as unsupported, not malformed. */
-export function detectUnsupportedImageType(
-  bytes: Uint8Array,
-): string | null {
+export function detectUnsupportedImageType(bytes: Uint8Array): string | null {
   if (looksLikeSvg(bytes)) return "SVG";
   if (ascii(bytes, 0, 2) === "BM") return "BMP";
-  if (
-    ascii(bytes, 0, 4) === "II*\0" ||
-    ascii(bytes, 0, 4) === "MM\0*"
-  ) {
+  if (ascii(bytes, 0, 4) === "II*\0" || ascii(bytes, 0, 4) === "MM\0*") {
     return "TIFF";
   }
   if (
@@ -255,9 +225,7 @@ export function detectUnsupportedImageType(
   const brands = ftypBrands(bytes);
   if (
     brands?.some((brand) =>
-      ["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs"].includes(
-        brand,
-      ),
+      ["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs"].includes(brand),
     )
   ) {
     return "HEIF/HEIC";
@@ -293,11 +261,7 @@ export function checkImageBytes(
   }
 
   const declared = normalizeImageMime(declaredContentType);
-  if (
-    declared &&
-    declared !== "application/octet-stream" &&
-    !isSupportedImageMime(declared)
-  ) {
+  if (declared && declared !== "application/octet-stream" && !isSupportedImageMime(declared)) {
     return {
       ok: false,
       code: "unsupported_image_type",

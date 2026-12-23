@@ -11,16 +11,10 @@ import {
   uniqueName,
 } from "./helpers";
 
-test("reorders boards within a project by dragging and persists the order", async ({
-  page,
-}) => {
+test("reorders boards within a project by dragging and persists the order", async ({ page }) => {
   const errors = collectPageErrors(page);
   const project = await createProject(page.request, uniqueName("Sidebar project"));
-  const names = [
-    uniqueName("Sidebar A"),
-    uniqueName("Sidebar B"),
-    uniqueName("Sidebar C"),
-  ];
+  const names = [uniqueName("Sidebar A"), uniqueName("Sidebar B"), uniqueName("Sidebar C")];
   const boardIds: string[] = [];
 
   try {
@@ -39,9 +33,7 @@ test("reorders boards within a project by dragging and persists the order", asyn
     const renderedBoardIds = () =>
       sidebar
         .locator("[data-board-id]")
-        .evaluateAll((nodes) =>
-          nodes.map((node) => node.getAttribute("data-board-id")),
-        );
+        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-board-id")));
     await expect.poll(renderedBoardIds).toEqual(boardIds);
 
     const firstHandle = sidebar.getByRole("button", {
@@ -52,8 +44,7 @@ test("reorders boards within a project by dragging and persists the order", asyn
     });
     const moveResponse = page.waitForResponse(
       (response) =>
-        response.url().endsWith("/api/boards/move") &&
-        response.request().method() === "POST",
+        response.url().endsWith("/api/boards/move") && response.request().method() === "POST",
     );
     await dragWithMouse(page, firstHandle, thirdHandle);
     const response = await moveResponse;
@@ -82,8 +73,7 @@ test("collapses and expands the navigation rail", async ({ page }) => {
 
   const sidebar = page.locator("aside#workspace-sidebar");
   const main = page.getByRole("main");
-  const sidebarWidth = () =>
-    sidebar.evaluate((element) => element.getBoundingClientRect().width);
+  const sidebarWidth = () => sidebar.evaluate((element) => element.getBoundingClientRect().width);
   const mainWidth = async () => (await main.boundingBox())?.width ?? 0;
 
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
@@ -112,9 +102,7 @@ test("collapses and expands the navigation rail", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("project overview shows description, board mix, tasks, and activity", async ({
-  page,
-}) => {
+test("project overview shows description, board mix, tasks, and activity", async ({ page }) => {
   const errors = collectPageErrors(page);
   const project = await createProject(
     page.request,
@@ -141,14 +129,10 @@ test("project overview shows description, board mix, tasks, and activity", async
 
     await page.goto(`/projects/${project.id}`);
     const main = page.getByRole("main");
-    await expect(
-      main.getByRole("heading", { name: project.name }),
-    ).toBeVisible();
+    await expect(main.getByRole("heading", { name: project.name })).toBeVisible();
     await expect(main.getByText("A concise project description")).toBeVisible();
     await expect(main.getByText(kanbanName, { exact: true }).first()).toBeVisible();
-    await expect(
-      main.getByText(whiteboardName, { exact: true }).first(),
-    ).toBeVisible();
+    await expect(main.getByText(whiteboardName, { exact: true }).first()).toBeVisible();
     await expect(main.getByText(taskTitle, { exact: true }).first()).toBeVisible();
     await expect(main.getByText("Recent activity")).toBeVisible();
 
@@ -158,9 +142,7 @@ test("project overview shows description, board mix, tasks, and activity", async
   }
 });
 
-test("project overview shows note format for markdown and rich notes", async ({
-  page,
-}) => {
+test("project overview shows note format for markdown and rich notes", async ({ page }) => {
   const errors = collectPageErrors(page);
   const project = await createProject(page.request, uniqueName("Note format project"));
   const markdownName = uniqueName("Overview Markdown Note");
@@ -172,15 +154,11 @@ test("project overview shows note format for markdown and rich notes", async ({
       projectId: project.id,
       type: "note",
     });
-    const describedMarkdownBoard = await createBoard(
-      page.request,
-      describedMarkdownName,
-      {
-        projectId: project.id,
-        type: "note",
-        description: "Described markdown note",
-      },
-    );
+    const describedMarkdownBoard = await createBoard(page.request, describedMarkdownName, {
+      projectId: project.id,
+      type: "note",
+      description: "Described markdown note",
+    });
     await createBoard(page.request, richName, {
       projectId: project.id,
       type: "note",
@@ -201,9 +179,7 @@ test("project overview shows note format for markdown and rich notes", async ({
     await expect(markdownCard).toContainText("Markdown document");
     await expect(markdownCard).not.toContainText("Rich-text document");
 
-    const describedCard = main
-      .locator("button")
-      .filter({ hasText: describedMarkdownName });
+    const describedCard = main.locator("button").filter({ hasText: describedMarkdownName });
     await expect(describedCard).toContainText("Note · Markdown · Updated");
     await expect(describedCard).toContainText("Described markdown note");
 

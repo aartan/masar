@@ -28,14 +28,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { PriorityBars } from "@/components/shared/task-meta";
 import { LABEL_COLOR_SWATCH } from "@/components/shared/colors";
-import { PRIORITIES, PRIORITY_META, SORT_LABELS, DUE_FILTER_LABELS, TASK_SORTS, DUE_FILTERS } from "@/lib/constants";
+import {
+  PRIORITIES,
+  PRIORITY_META,
+  SORT_LABELS,
+  DUE_FILTER_LABELS,
+  TASK_SORTS,
+  DUE_FILTERS,
+} from "@/lib/constants";
 import type { TaskSort, DueFilter, Priority } from "@/lib/constants";
 import type { BoardColumn, Label } from "@/lib/types";
-import {
-  EMPTY_FILTERS,
-  hasActiveFilters,
-  type TaskFilters,
-} from "@/lib/task-utils";
+import { EMPTY_FILTERS, hasActiveFilters, type TaskFilters } from "@/lib/task-utils";
 import { cn } from "@/lib/utils";
 
 export function FilterBar({
@@ -86,11 +89,7 @@ export function FilterBar({
     : "Status";
 
   return (
-    <div
-      role="toolbar"
-      aria-label="Space filters"
-      className="flex flex-wrap items-center gap-2"
-    >
+    <div role="toolbar" aria-label="Space filters" className="flex flex-wrap items-center gap-2">
       <div className="relative min-w-[170px] max-w-[300px] flex-1 sm:flex-none sm:basis-[260px]">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -114,9 +113,7 @@ export function FilterBar({
 
       <FilterMenu
         label={
-          filters.priorities.length > 0
-            ? `Priority · ${filters.priorities.length}`
-            : "Priority"
+          filters.priorities.length > 0 ? `Priority · ${filters.priorities.length}` : "Priority"
         }
         icon={Flag}
         active={filters.priorities.length > 0}
@@ -126,9 +123,7 @@ export function FilterBar({
           <DropdownMenuCheckboxItem
             key={priority}
             checked={filters.priorities.includes(priority)}
-            onCheckedChange={(checked) =>
-              togglePriority(priority, checked === true)
-            }
+            onCheckedChange={(checked) => togglePriority(priority, checked === true)}
           >
             <PriorityBars priority={priority} />
             {PRIORITY_META[priority].label}
@@ -148,11 +143,7 @@ export function FilterBar({
       </FilterMenu>
 
       <FilterMenu
-        label={
-          filters.labelIds.length > 0
-            ? `Labels · ${filters.labelIds.length}`
-            : "Labels"
-        }
+        label={filters.labelIds.length > 0 ? `Labels · ${filters.labelIds.length}` : "Labels"}
         icon={Tag}
         active={filters.labelIds.length > 0}
       >
@@ -164,16 +155,9 @@ export function FilterBar({
             <DropdownMenuCheckboxItem
               key={label.id}
               checked={filters.labelIds.includes(label.id)}
-              onCheckedChange={(checked) =>
-                toggleLabel(label.id, checked === true)
-              }
+              onCheckedChange={(checked) => toggleLabel(label.id, checked === true)}
             >
-              <span
-                className={cn(
-                  "size-2 rounded-full",
-                  LABEL_COLOR_SWATCH[label.color],
-                )}
-              />
+              <span className={cn("size-2 rounded-full", LABEL_COLOR_SWATCH[label.color])} />
               {label.name}
             </DropdownMenuCheckboxItem>
           ))
@@ -192,9 +176,7 @@ export function FilterBar({
       </FilterMenu>
 
       <FilterMenu
-        label={
-          filters.due !== "any" ? DUE_FILTER_LABELS[filters.due] : "Due date"
-        }
+        label={filters.due !== "any" ? DUE_FILTER_LABELS[filters.due] : "Due date"}
         icon={CalendarClock}
         active={filters.due !== "any"}
       >
@@ -219,13 +201,9 @@ export function FilterBar({
         <DropdownMenuLabel>Status</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={filters.columnId ?? "all"}
-          onValueChange={(value) =>
-            update({ columnId: value === "all" ? null : value })
-          }
+          onValueChange={(value) => update({ columnId: value === "all" ? null : value })}
         >
-          <DropdownMenuRadioItem value="all">
-            All statuses
-          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="all">All statuses</DropdownMenuRadioItem>
           {columns.map((column) => (
             <DropdownMenuRadioItem key={column.id} value={column.id}>
               {column.name}
@@ -248,9 +226,7 @@ export function FilterBar({
               className="h-8 gap-1.5 px-2 text-[12px] text-muted-foreground"
             >
               <ArrowUpDown className="size-3.5" />
-              <span className="hidden sm:inline">
-                {SORT_LABELS[filters.sort]}
-              </span>
+              <span className="hidden sm:inline">{SORT_LABELS[filters.sort]}</span>
               <span className="sm:hidden">Sort</span>
               <ChevronDown className="size-3 text-muted-foreground" />
             </Button>
@@ -259,9 +235,7 @@ export function FilterBar({
             <DropdownMenuLabel>Sort tasks</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={filters.sort}
-              onValueChange={(value) =>
-                update({ sort: value as TaskSort })
-              }
+              onValueChange={(value) => update({ sort: value as TaskSort })}
             >
               {TASK_SORTS.map((sort) => (
                 <DropdownMenuRadioItem key={sort} value={sort}>

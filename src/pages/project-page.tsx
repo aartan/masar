@@ -8,6 +8,7 @@ import { useWorkspace } from "@/components/layout/workspace-provider";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/client-api";
+import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { ProjectDetail } from "@/lib/types";
@@ -16,49 +17,26 @@ export function ProjectPage() {
   const { projectId = "" } = useParams();
   const { projects, refresh: refreshWorkspace } = useWorkspace();
   const projectSummary = projects.find((project) => project.id === projectId);
-  const [data, setData] = React.useState<ProjectDetail | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [attempt, setAttempt] = React.useState(0);
+  const { data, error, loading, attempt, retry, refresh } = useApiResource(
+    projectId,
+    React.useCallback(
+      () =>
+        api<{ project: ProjectDetail }>(`/api/projects/${projectId}`).then(
+          (result) => result.project,
+        ),
+      [projectId],
+    ),
+    "Could not load the project.",
+  );
   const showSkeleton = useDelayedLoading(loading);
 
-  React.useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    void api<{ project: ProjectDetail }>(`/api/projects/${projectId}`)
-      .then((result) => {
-        if (active) setData(result.project);
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setError(
-            caught instanceof Error ? caught.message : "Could not load the project.",
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [projectId, attempt]);
-
   const reload = React.useCallback(() => {
-    setAttempt((value) => value + 1);
+    retry();
     void refreshWorkspace();
-  }, [refreshWorkspace]);
+  }, [retry, refreshWorkspace]);
 
   useOnSyncComplete(() => {
-    void api<{ project: ProjectDetail }>(`/api/projects/${projectId}`)
-      .then((result) => {
-        setData(result.project);
-        setError(null);
-      })
-      .catch(() => {
-        /* Keep the current view if a background refresh fails. */
-      });
+    void refresh();
   });
 
   if (loading) {
@@ -79,14 +57,12 @@ export function ProjectPage() {
           <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
             <FolderKanban className="size-5" />
           </span>
-          <h1 className="font-display mt-4 text-xl font-semibold">
-            Project could not be loaded
-          </h1>
+          <h1 className="font-display mt-4 text-xl font-semibold">Project could not be loaded</h1>
           <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
             {error ?? "This project may have been deleted."}
           </p>
           <div className="mt-5 flex justify-center gap-2">
-            <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
+            <Button onClick={retry}>Try again</Button>
             <Button asChild variant="outline">
               <Link to="/">Back to overview</Link>
             </Button>
@@ -96,13 +72,7 @@ export function ProjectPage() {
     );
   }
 
-  return (
-    <ProjectView
-      key={`${projectId}:${attempt}`}
-      initialData={data}
-      onChanged={reload}
-    />
-  );
+  return <ProjectView key={`${projectId}:${attempt}`} initialData={data} onChanged={reload} />;
 }
 
 function ProjectSkeleton({ boardCount }: { boardCount: number }) {
@@ -158,10 +128,7 @@ function ProjectSkeleton({ boardCount }: { boardCount: number }) {
 
       <div className="mt-8 grid gap-5 lg:grid-cols-2">
         {Array.from({ length: 2 }).map((_, index) => (
-          <div
-            key={index}
-            className="rounded-xl border border-border/70 bg-card shadow-soft"
-          >
+          <div key={index} className="rounded-xl border border-border/70 bg-card shadow-soft">
             <div className="flex items-center gap-2 border-b border-border/60 px-5 py-4">
               <Skeleton className="size-4 rounded" />
               <div className="flex-1 space-y-1.5">

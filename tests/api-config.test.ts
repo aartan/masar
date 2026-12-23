@@ -23,9 +23,7 @@ describe("Premium API configuration", () => {
   });
 
   it("rejects unencrypted remote API addresses", () => {
-    expect(() => validateApiUrl("http://masar-api-1hn1.onrender.com")).toThrow(
-      /HTTPS/,
-    );
+    expect(() => validateApiUrl("http://masar-api-1hn1.onrender.com")).toThrow(/HTTPS/);
   });
 
   it("rejects malformed addresses and non-HTTP protocols", () => {
@@ -40,12 +38,8 @@ describe("Premium API configuration", () => {
   });
 
   it("allows loopback HTTP for local development", () => {
-    expect(validateApiUrl("http://127.0.0.1:8787")).toBe(
-      "http://127.0.0.1:8787",
-    );
-    expect(validateApiUrl("http://localhost:8787")).toBe(
-      "http://localhost:8787",
-    );
+    expect(validateApiUrl("http://127.0.0.1:8787")).toBe("http://127.0.0.1:8787");
+    expect(validateApiUrl("http://localhost:8787")).toBe("http://localhost:8787");
     expect(validateApiUrl("http://[::1]:8787")).toBe("http://[::1]:8787");
   });
 

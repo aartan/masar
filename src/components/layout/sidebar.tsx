@@ -63,20 +63,14 @@ import { Kbd } from "@/components/shared/empty-state";
 import { InlineRenameInput } from "@/components/shared/inline-rename-input";
 import { useTheme, type Theme } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
-import {
-  CreateProjectDialog,
-  DeleteProjectDialog,
-} from "@/components/project/project-dialogs";
+import { CreateProjectDialog, DeleteProjectDialog } from "@/components/project/project-dialogs";
 import {
   CreateFolderDialog,
   DeleteFolderDialog,
   MoveFolderDialog,
 } from "@/components/project/folder-dialogs";
 import { Button } from "@/components/ui/button";
-import {
-  ContextMenu,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
+import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -90,11 +84,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, errorMessage } from "@/lib/client-api";
 import {
   buildProjectHierarchy,
@@ -105,11 +95,7 @@ import {
   type ProjectHierarchy,
 } from "@/lib/folder-tree";
 import { useSyncStatus } from "@/lib/use-sync-status";
-import type {
-  BoardSummary,
-  FolderSummary,
-  ProjectSummary,
-} from "@/lib/types";
+import type { BoardSummary, FolderSummary, ProjectSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface SidebarContentProps {
@@ -121,22 +107,11 @@ interface SidebarContentProps {
   collapsed?: boolean;
   onToggleCollapse?: () => void;
   onOpenSearch: () => void;
-  onCreateBoard: (
-    projectId: string | null,
-    folderId?: string | null,
-  ) => void;
+  onCreateBoard: (projectId: string | null, folderId?: string | null) => void;
   onOpenShortcuts: () => void;
   onReorderProjects: (projectIds: string[]) => Promise<void>;
-  onMoveBoards: (
-    projectId: string,
-    folderId: string | null,
-    boardIds: string[],
-  ) => Promise<void>;
-  onMoveFolder: (
-    folderId: string,
-    parentId: string | null,
-    index: number,
-  ) => Promise<void>;
+  onMoveBoards: (projectId: string, folderId: string | null, boardIds: string[]) => Promise<void>;
+  onMoveFolder: (folderId: string, parentId: string | null, index: number) => Promise<void>;
   onRefresh: () => Promise<void> | void;
   onNavigate?: () => void;
   showClose?: boolean;
@@ -162,11 +137,7 @@ interface RenameTarget {
 interface RenameControls {
   renaming: RenameTarget | null;
   startRename: (type: RenameTargetType, id: string) => void;
-  commitRename: (
-    type: RenameTargetType,
-    id: string,
-    name: string,
-  ) => Promise<boolean>;
+  commitRename: (type: RenameTargetType, id: string, name: string) => Promise<boolean>;
   cancelRename: (type: RenameTargetType, id: string) => void;
 }
 
@@ -190,10 +161,7 @@ function useRenameFocusGuard() {
 // Chromium only maps Shift+F10 to a contextmenu event on Windows and Linux,
 // and never for synthetic key events, so the shortcut is handled explicitly.
 // preventDefault stops the native event from opening the menu a second time.
-function handleItemKeyDown(
-  event: React.KeyboardEvent<HTMLElement>,
-  requestRename: () => void,
-) {
+function handleItemKeyDown(event: React.KeyboardEvent<HTMLElement>, requestRename: () => void) {
   if (event.key === "F2") {
     event.preventDefault();
     requestRename();
@@ -242,27 +210,17 @@ export function SidebarContent({
 
   const [createProjectOpen, setCreateProjectOpen] = React.useState(false);
   const [deleteProject, setDeleteProject] = React.useState<ProjectSummary | null>(null);
-  const [collapsedProjects, setCollapsedProjects] = React.useState<Set<string>>(
-    () => new Set(),
-  );
-  const [collapsedFolders, setCollapsedFolders] = React.useState<Set<string>>(
-    () => new Set(),
-  );
+  const [collapsedProjects, setCollapsedProjects] = React.useState<Set<string>>(() => new Set());
+  const [collapsedFolders, setCollapsedFolders] = React.useState<Set<string>>(() => new Set());
   const [createFolder, setCreateFolder] = React.useState<{
     projectId: string;
     parentId: string | null;
     parentName?: string;
   } | null>(null);
-  const [deleteFolder, setDeleteFolder] = React.useState<FolderSummary | null>(
-    null,
-  );
-  const [moveFolder, setMoveFolder] = React.useState<FolderSummary | null>(
-    null,
-  );
+  const [deleteFolder, setDeleteFolder] = React.useState<FolderSummary | null>(null);
+  const [moveFolder, setMoveFolder] = React.useState<FolderSummary | null>(null);
   const [moveSpace, setMoveSpace] = React.useState<BoardSummary | null>(null);
-  const [deleteSpace, setDeleteSpace] = React.useState<BoardSummary | null>(
-    null,
-  );
+  const [deleteSpace, setDeleteSpace] = React.useState<BoardSummary | null>(null);
   const [renaming, setRenaming] = React.useState<RenameTarget | null>(null);
 
   const activeProjectId = React.useMemo(() => {
@@ -311,10 +269,7 @@ export function SidebarContent({
       return next;
     });
     if (!folderId) return;
-    const chain = [
-      ...folderAncestors(folders, folderId).map((folder) => folder.id),
-      folderId,
-    ];
+    const chain = [...folderAncestors(folders, folderId).map((folder) => folder.id), folderId];
     setCollapsedFolders((current) => {
       if (chain.every((id) => !current.has(id))) return current;
       const next = new Set(current);
@@ -327,9 +282,7 @@ export function SidebarContent({
     renaming,
     startRename: (type, id) => setRenaming({ type, id }),
     cancelRename: (type, id) =>
-      setRenaming((current) =>
-        current?.type === type && current.id === id ? null : current,
-      ),
+      setRenaming((current) => (current?.type === type && current.id === id ? null : current)),
     commitRename: async (type, id, name) => {
       try {
         if (type === "project") {
@@ -351,18 +304,11 @@ export function SidebarContent({
           });
           toast.success("Space renamed");
         }
-        setRenaming((current) =>
-          current?.type === type && current.id === id ? null : current,
-        );
+        setRenaming((current) => (current?.type === type && current.id === id ? null : current));
         await onRefresh();
         return true;
       } catch (error) {
-        const label =
-          type === "project"
-            ? "project"
-            : type === "folder"
-              ? "folder"
-              : "space";
+        const label = type === "project" ? "project" : type === "folder" ? "folder" : "space";
         toast.error(`Could not rename ${label}`, {
           description: errorMessage(error),
         });
@@ -393,25 +339,13 @@ export function SidebarContent({
     void onRefresh();
   }
 
-  const active = React.useMemo(
-    () => projects.filter((project) => !project.archived),
-    [projects],
-  );
-  const archived = React.useMemo(
-    () => projects.filter((project) => project.archived),
-    [projects],
-  );
+  const active = React.useMemo(() => projects.filter((project) => !project.archived), [projects]);
+  const archived = React.useMemo(() => projects.filter((project) => project.archived), [projects]);
 
   const hierarchies = React.useMemo(() => {
-    const map = new Map<
-      string,
-      ReturnType<typeof buildProjectHierarchy>
-    >();
+    const map = new Map<string, ReturnType<typeof buildProjectHierarchy>>();
     for (const project of projects) {
-      map.set(
-        project.id,
-        buildProjectHierarchy(project.id, folders, boards),
-      );
+      map.set(project.id, buildProjectHierarchy(project.id, folders, boards));
     }
     return map;
   }, [boards, folders, projects]);
@@ -421,8 +355,7 @@ export function SidebarContent({
       activationConstraint: { distance: 5 },
       // Only a drag handle starts a drag, so clicking a board link navigates.
       bypassActivationConstraint: ({ event }) =>
-        event.target instanceof Element &&
-        Boolean(event.target.closest("[data-drag-handle]")),
+        event.target instanceof Element && Boolean(event.target.closest("[data-drag-handle]")),
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
@@ -461,9 +394,7 @@ export function SidebarContent({
 
     const overData = over.data.current as DragData | undefined;
     const translated = dragged.rect.current.translated;
-    const centerY = translated
-      ? translated.top + translated.height / 2
-      : null;
+    const centerY = translated ? translated.top + translated.height / 2 : null;
     const afterRow = (ratio = 0.5) =>
       centerY !== null && centerY > over.rect.top + over.rect.height * ratio;
     const folderDropMode =
@@ -486,9 +417,7 @@ export function SidebarContent({
       } else if (overData?.type === "folder") {
         destProjectId = overData.projectId;
         destFolderId =
-          folderDropMode === "inside"
-            ? (overData.folderId ?? null)
-            : (overData.parentId ?? null);
+          folderDropMode === "inside" ? (overData.folderId ?? null) : (overData.parentId ?? null);
       } else if (overData?.type === "container") {
         destProjectId = overData.projectId;
         destFolderId = overData.folderId ?? null;
@@ -500,18 +429,13 @@ export function SidebarContent({
 
       const destBoards = boards
         .filter(
-          (board) =>
-            board.projectId === destProjectId &&
-            (board.folderId ?? null) === destFolderId,
+          (board) => board.projectId === destProjectId && (board.folderId ?? null) === destFolderId,
         )
         .sort(comparePosition)
         .map((board) => board.id);
       const sourceContainer = data.folderId ?? null;
-      const sameContainer =
-        data.projectId === destProjectId &&
-        sourceContainer === destFolderId;
-      const overBoardId =
-        overData?.type === "board" ? String(over.id) : null;
+      const sameContainer = data.projectId === destProjectId && sourceContainer === destFolderId;
+      const overBoardId = overData?.type === "board" ? String(over.id) : null;
 
       let nextIds: string[];
       if (sameContainer && overBoardId) {
@@ -529,11 +453,7 @@ export function SidebarContent({
           if (overIndex !== -1) insertAt = overIndex + (afterRow() ? 1 : 0);
         }
         nextIds = [...without];
-        nextIds.splice(
-          Math.max(0, Math.min(insertAt, nextIds.length)),
-          0,
-          boardId,
-        );
+        nextIds.splice(Math.max(0, Math.min(insertAt, nextIds.length)), 0, boardId);
         if (sameContainer && nextIds.join() === destBoards.join()) return;
       }
 
@@ -587,17 +507,13 @@ export function SidebarContent({
         .sort(comparePosition);
       let index = siblings.length;
       if (overRowId) {
-        const overIndex = siblings.findIndex(
-          (folder) => folder.id === overRowId,
-        );
+        const overIndex = siblings.findIndex((folder) => folder.id === overRowId);
         if (overIndex !== -1) index = overIndex + (insertBefore ? 0 : 1);
       }
 
       const current = folders
         .filter(
-          (folder) =>
-            folder.projectId === projectId &&
-            (folder.parentId ?? null) === parentId,
+          (folder) => folder.projectId === projectId && (folder.parentId ?? null) === parentId,
         )
         .sort(comparePosition)
         .map((folder) => folder.id);
@@ -664,12 +580,7 @@ export function SidebarContent({
         {showClose ? (
           <div className="flex items-center gap-1">
             <ThemeToggle showTooltip={false} />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onClose}
-              aria-label="Close navigation"
-            >
+            <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close navigation">
               <X className="size-4" />
             </Button>
           </div>
@@ -769,9 +680,7 @@ export function SidebarContent({
         <div
           className={cn(
             "flex items-center",
-            collapsed
-              ? "justify-center"
-              : "justify-between px-5 pb-1.5",
+            collapsed ? "justify-center" : "justify-between px-5 pb-1.5",
           )}
         >
           {!collapsed && (
@@ -847,9 +756,7 @@ export function SidebarContent({
                     <SortableProjectGroup
                       key={project.id}
                       project={project}
-                      hierarchy={
-                        hierarchies.get(project.id) ?? EMPTY_HIERARCHY
-                      }
+                      hierarchy={hierarchies.get(project.id) ?? EMPTY_HIERARCHY}
                       pathname={pathname}
                       expanded={!collapsedProjects.has(project.id)}
                       draggingBoard={activeType === "board"}
@@ -858,9 +765,7 @@ export function SidebarContent({
                       onNavigate={onNavigate}
                       onToggleExpanded={() => toggleProject(project.id)}
                       onToggleFolder={toggleFolder}
-                      onCreateBoard={(folderId) =>
-                        onCreateBoard(project.id, folderId)
-                      }
+                      onCreateBoard={(folderId) => onCreateBoard(project.id, folderId)}
                       onCreateFolder={(parentId, parentName) =>
                         setCreateFolder({
                           projectId: project.id,
@@ -913,9 +818,7 @@ export function SidebarContent({
                 "flex w-full items-center gap-2 rounded-lg text-left transition-colors hover:bg-sidebar-accent/60",
                 collapsed ? "justify-center px-0 py-2" : "px-2 py-1.5",
               )}
-              aria-label={
-                collapsed ? `Account menu for ${user.name}` : "Account menu"
-              }
+              aria-label={collapsed ? `Account menu for ${user.name}` : "Account menu"}
               title={collapsed ? `${user.name} — ${syncLabel}` : undefined}
             >
               <span
@@ -933,9 +836,7 @@ export function SidebarContent({
                 <>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12px] font-medium">{user.name}</p>
-                    <p className="truncate text-[10px] text-muted-foreground">
-                      {syncLabel}
-                    </p>
+                    <p className="truncate text-[10px] text-muted-foreground">{syncLabel}</p>
                   </div>
                   <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
                 </>
@@ -954,7 +855,10 @@ export function SidebarContent({
                 Appearance
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                <DropdownMenuRadioGroup value={theme} onValueChange={(value) => setTheme(value as Theme)}>
+                <DropdownMenuRadioGroup
+                  value={theme}
+                  onValueChange={(value) => setTheme(value as Theme)}
+                >
                   <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
@@ -979,23 +883,16 @@ export function SidebarContent({
                 })}
               </DropdownMenuLabel>
             )}
-            {sync &&
-              sync.phase !== "disconnected" &&
-              sync.phase !== "subscription_required" && (
-                <DropdownMenuItem
-                  onSelect={() => void window.masarDesktop?.syncNow()}
-                  disabled={sync.phase === "syncing"}
-                  className={sync.phase === "error" ? "text-warning" : undefined}
-                >
-                  <RefreshCw
-                    className={cn(
-                      "size-3.5",
-                      sync.phase === "syncing" && "animate-spin",
-                    )}
-                  />
-                  {sync.phase === "error" ? "Retry sync" : "Sync now"}
-                </DropdownMenuItem>
-              )}
+            {sync && sync.phase !== "disconnected" && sync.phase !== "subscription_required" && (
+              <DropdownMenuItem
+                onSelect={() => void window.masarDesktop?.syncNow()}
+                disabled={sync.phase === "syncing"}
+                className={sync.phase === "error" ? "text-warning" : undefined}
+              >
+                <RefreshCw className={cn("size-3.5", sync.phase === "syncing" && "animate-spin")} />
+                {sync.phase === "error" ? "Retry sync" : "Sync now"}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -1048,20 +945,16 @@ export function SidebarContent({
         description={
           deleteSpace?.type === "kanban" ? (
             <>
-              All {deleteSpace.taskCount}{" "}
-              {deleteSpace.taskCount === 1 ? "task" : "tasks"} across{" "}
-              {deleteSpace.columnCount}{" "}
-              {deleteSpace.columnCount === 1 ? "column" : "columns"} will be
-              permanently deleted. This cannot be undone.
+              All {deleteSpace.taskCount} {deleteSpace.taskCount === 1 ? "task" : "tasks"} across{" "}
+              {deleteSpace.columnCount} {deleteSpace.columnCount === 1 ? "column" : "columns"} will
+              be permanently deleted. This cannot be undone.
             </>
           ) : (
             "This space and its contents will be permanently deleted. This cannot be undone."
           )
         }
         confirmLabel="Delete space"
-        onConfirm={() =>
-          deleteSpace ? handleDeleteSpace(deleteSpace) : undefined
-        }
+        onConfirm={() => (deleteSpace ? handleDeleteSpace(deleteSpace) : undefined)}
       />
     </div>
   );
@@ -1076,10 +969,7 @@ const BOARD_TYPE_ICON = {
 const EMPTY_HIERARCHY: ProjectHierarchy = { folders: [], boards: [] };
 
 function countSpaces(node: FolderTreeNode): number {
-  return (
-    node.boards.length +
-    node.folders.reduce((total, child) => total + countSpaces(child), 0)
-  );
+  return node.boards.length + node.folders.reduce((total, child) => total + countSpaces(child), 0);
 }
 
 function SortableProjectGroup({
@@ -1148,8 +1038,7 @@ function SortableProjectGroup({
   const wasRenamingRef = React.useRef(false);
   const { renameRequestedRef, handleCloseAutoFocus } = useRenameFocusGuard();
   const renaming =
-    renameControls.renaming?.type === "project" &&
-    renameControls.renaming.id === project.id;
+    renameControls.renaming?.type === "project" && renameControls.renaming.id === project.id;
 
   React.useEffect(() => {
     if (wasRenamingRef.current && !renaming) labelRef.current?.focus();
@@ -1224,10 +1113,7 @@ function SortableProjectGroup({
               aria-expanded={expanded}
             >
               <ChevronRight
-                className={cn(
-                  "size-3.5 transition-transform",
-                  expanded && "rotate-90",
-                )}
+                className={cn("size-3.5 transition-transform", expanded && "rotate-90")}
               />
             </button>
             {renaming ? (
@@ -1236,12 +1122,8 @@ function SortableProjectGroup({
                   initialValue={project.name}
                   ariaLabel={`Rename ${project.name}`}
                   className="font-medium"
-                  onCommit={(name) =>
-                    renameControls.commitRename("project", project.id, name)
-                  }
-                  onCancel={() =>
-                    renameControls.cancelRename("project", project.id)
-                  }
+                  onCommit={(name) => renameControls.commitRename("project", project.id, name)}
+                  onCancel={() => renameControls.cancelRename("project", project.id)}
                 />
               </div>
             ) : (
@@ -1313,10 +1195,7 @@ function SortableProjectGroup({
             </button>
           </div>
         </ContextMenuTrigger>
-        <SidebarContextMenuContent
-          actions={actions}
-          onCloseAutoFocus={handleCloseAutoFocus}
-        />
+        <SidebarContextMenuContent actions={actions} onCloseAutoFocus={handleCloseAutoFocus} />
       </ContextMenu>
 
       {expanded && (
@@ -1443,8 +1322,7 @@ function SortableFolderNode({
   const wasRenamingRef = React.useRef(false);
   const { renameRequestedRef, handleCloseAutoFocus } = useRenameFocusGuard();
   const renaming =
-    renameControls.renaming?.type === "folder" &&
-    renameControls.renaming.id === folder.id;
+    renameControls.renaming?.type === "folder" && renameControls.renaming.id === folder.id;
 
   React.useEffect(() => {
     if (wasRenamingRef.current && !renaming) labelRef.current?.focus();
@@ -1504,8 +1382,7 @@ function SortableFolderNode({
             style={{ transform: CSS.Transform.toString(transform), transition }}
             className={cn(
               "flex h-8 items-center gap-1 rounded-lg pr-1 text-[13px] transition-colors",
-              pathname === `/projects/${projectId}` &&
-                "text-sidebar-foreground/80",
+              pathname === `/projects/${projectId}` && "text-sidebar-foreground/80",
               isOver && dragging && "ring-2 ring-primary/40",
               isDragging && "relative z-20 opacity-60",
               "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
@@ -1515,16 +1392,11 @@ function SortableFolderNode({
               type="button"
               onClick={() => onToggleFolder(folder.id)}
               className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:text-sidebar-foreground"
-              aria-label={
-                expanded ? `Collapse ${folder.name}` : `Expand ${folder.name}`
-              }
+              aria-label={expanded ? `Collapse ${folder.name}` : `Expand ${folder.name}`}
               aria-expanded={expanded}
             >
               <ChevronRight
-                className={cn(
-                  "size-3.5 transition-transform",
-                  expanded && "rotate-90",
-                )}
+                className={cn("size-3.5 transition-transform", expanded && "rotate-90")}
               />
             </button>
             {renaming ? (
@@ -1533,12 +1405,8 @@ function SortableFolderNode({
                 <InlineRenameInput
                   initialValue={folder.name}
                   ariaLabel={`Rename ${folder.name}`}
-                  onCommit={(name) =>
-                    renameControls.commitRename("folder", folder.id, name)
-                  }
-                  onCancel={() =>
-                    renameControls.cancelRename("folder", folder.id)
-                  }
+                  onCommit={(name) => renameControls.commitRename("folder", folder.id, name)}
+                  onCancel={() => renameControls.cancelRename("folder", folder.id)}
                 />
               </div>
             ) : (
@@ -1575,9 +1443,7 @@ function SortableFolderNode({
                   <Plus />
                   New space
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => onCreateFolder(folder.id, folder.name)}
-                >
+                <DropdownMenuItem onSelect={() => onCreateFolder(folder.id, folder.name)}>
                   <FolderPlus />
                   New subfolder
                 </DropdownMenuItem>
@@ -1613,10 +1479,7 @@ function SortableFolderNode({
             </button>
           </div>
         </ContextMenuTrigger>
-        <SidebarContextMenuContent
-          actions={actions}
-          onCloseAutoFocus={handleCloseAutoFocus}
-        />
+        <SidebarContextMenuContent actions={actions} onCloseAutoFocus={handleCloseAutoFocus} />
       </ContextMenu>
 
       {expanded && (
@@ -1854,11 +1717,9 @@ function SortableBoardLink({
   const wasRenamingRef = React.useRef(false);
   const { renameRequestedRef, handleCloseAutoFocus } = useRenameFocusGuard();
   const renaming =
-    renameControls.renaming?.type === "space" &&
-    renameControls.renaming.id === board.id;
+    renameControls.renaming?.type === "space" && renameControls.renaming.id === board.id;
   const handlePointerDown = listeners?.onPointerDown as
-    | React.PointerEventHandler<HTMLElement>
-    | undefined;
+    React.PointerEventHandler<HTMLElement> | undefined;
 
   React.useEffect(() => {
     if (wasRenamingRef.current && !renaming) labelRef.current?.focus();
@@ -1927,20 +1788,13 @@ function SortableBoardLink({
             {renaming ? (
               <div className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2">
                 <TypeIcon
-                  className={cn(
-                    "size-3.5 shrink-0",
-                    active ? "opacity-100" : "opacity-80",
-                  )}
+                  className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-80")}
                 />
                 <InlineRenameInput
                   initialValue={board.name}
                   ariaLabel={`Rename ${board.name}`}
-                  onCommit={(name) =>
-                    renameControls.commitRename("space", board.id, name)
-                  }
-                  onCancel={() =>
-                    renameControls.cancelRename("space", board.id)
-                  }
+                  onCommit={(name) => renameControls.commitRename("space", board.id, name)}
+                  onCancel={() => renameControls.cancelRename("space", board.id)}
                 />
               </div>
             ) : (
@@ -1956,19 +1810,14 @@ function SortableBoardLink({
                 className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <TypeIcon
-                  className={cn(
-                    "size-3.5 shrink-0",
-                    active ? "opacity-100" : "opacity-80",
-                  )}
+                  className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-80")}
                 />
                 <span className="truncate">{board.name}</span>
                 {board.type === "kanban" && board.taskCount > 0 && (
                   <span
                     className={cn(
                       "ml-auto text-[10px] tabular-nums",
-                      active
-                        ? "text-sidebar-accent-foreground/80"
-                        : "text-muted-foreground",
+                      active ? "text-sidebar-accent-foreground/80" : "text-muted-foreground",
                     )}
                   >
                     {board.taskCount}
@@ -2006,10 +1855,7 @@ function SortableBoardLink({
             </button>
           </div>
         </ContextMenuTrigger>
-        <SidebarContextMenuContent
-          actions={actions}
-          onCloseAutoFocus={handleCloseAutoFocus}
-        />
+        <SidebarContextMenuContent actions={actions} onCloseAutoFocus={handleCloseAutoFocus} />
       </ContextMenu>
     </li>
   );
@@ -2055,9 +1901,7 @@ function SidebarLink({
             ) : null}
           </Link>
         </TooltipTrigger>
-        <TooltipContent side="right">
-          {badge ? `${label} (${badge})` : label}
-        </TooltipContent>
+        <TooltipContent side="right">{badge ? `${label} (${badge})` : label}</TooltipContent>
       </Tooltip>
     );
   }

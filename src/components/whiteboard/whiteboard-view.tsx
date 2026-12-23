@@ -1,10 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  AlertTriangle,
-  PenLine,
-  Settings2,
-} from "lucide-react";
+import { AlertTriangle, PenLine, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import type {
@@ -39,19 +35,13 @@ import { useImageUploads } from "@/lib/use-image-uploads";
 import { useOnline } from "@/lib/use-online";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { BoardSummary, WhiteboardScene } from "@/lib/types";
-import {
-  blobToDataUrl,
-  hydrateSceneFiles,
-} from "@/lib/whiteboard-image-hydration";
+import { blobToDataUrl, hydrateSceneFiles } from "@/lib/whiteboard-image-hydration";
 import {
   forgetPendingScene,
   rememberPendingScene,
   takePendingScene,
 } from "@/lib/whiteboard-pending-scene";
-import {
-  WhiteboardSaveLoop,
-  type WhiteboardSaveStatus,
-} from "@/lib/whiteboard-save-loop";
+import { WhiteboardSaveLoop, type WhiteboardSaveStatus } from "@/lib/whiteboard-save-loop";
 import {
   fileIdsWithEmbeddedImages,
   imageReferenceId,
@@ -68,9 +58,7 @@ type SaveStatus = WhiteboardSaveStatus;
 const cacheReader = {
   cached: async (boardId: string, fileId: string): Promise<Blob | null> => {
     try {
-      return await apiBlob(
-        `/api/boards/${boardId}/images/${encodeURIComponent(fileId)}/cache`,
-      );
+      return await apiBlob(`/api/boards/${boardId}/images/${encodeURIComponent(fileId)}/cache`);
     } catch {
       return null;
     }
@@ -105,19 +93,15 @@ async function fillRemoteSceneImages(
           excalidraw.addFiles([
             {
               id: fileId,
-              mimeType:
-                typeof source?.mimeType === "string"
-                  ? source.mimeType
-                  : "image/webp",
+              mimeType: typeof source?.mimeType === "string" ? source.mimeType : "image/webp",
               dataURL,
             } as BinaryFileData,
           ]);
         }
         if (cachedFileIds.has(fileId)) {
-          await api(
-            `/api/boards/${boardId}/images/${encodeURIComponent(fileId)}/cache`,
-            { method: "DELETE" },
-          ).catch(() => undefined);
+          await api(`/api/boards/${boardId}/images/${encodeURIComponent(fileId)}/cache`, {
+            method: "DELETE",
+          }).catch(() => undefined);
         }
       } catch {
         // Keep the cached copy (or the reference) and retry on the next visit.
@@ -158,23 +142,22 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
   const { projects, refresh, imageStorage } = useWorkspace();
   const online = useOnline();
   const [board, setBoard] = React.useState(initialBoard);
-  const readOnly =
-    projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const [prevInitialBoard, setPrevInitialBoard] = React.useState(initialBoard);
+  if (prevInitialBoard !== initialBoard) {
+    setPrevInitialBoard(initialBoard);
+    setBoard(initialBoard);
+  }
+  const readOnly = projects.find((project) => project.id === board.projectId)?.archived ?? false;
 
-  const [initialData, setInitialData] =
-    React.useState<ExcalidrawInitialDataState | null>(null);
+  const [initialData, setInitialData] = React.useState<ExcalidrawInitialDataState | null>(null);
   const showSceneLoading = useDelayedLoading(initialData === null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState<SaveStatus>({ phase: "idle" });
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  /** Tracks the board id for the save loop even if the prop is swapped. */
-  const boardIdRef = React.useRef(board.id);
-
-  React.useEffect(() => {
-    setBoard(initialBoard);
-    boardIdRef.current = initialBoard.id;
-  }, [initialBoard]);
+  /** Tracks the board id for the save loop. BoardPage mounts this component
+   * with `key={boardId}`, so the id never changes while mounted. */
+  const boardIdRef = React.useRef(initialBoard.id);
 
   const apiRef = React.useRef<ExcalidrawImperativeAPI | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
@@ -206,23 +189,22 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     update: updateUpload,
     finish: finishUpload,
     dismiss: dismissUpload,
-    clear: clearUploads,
   } = uploads;
   const imageStorageRef = React.useRef(imageStorage);
-  imageStorageRef.current = imageStorage;
+  React.useEffect(() => {
+    imageStorageRef.current = imageStorage;
+  }, [imageStorage]);
 
   /**
    * Owns dirty-state tracking and serializes saves so slow image uploads can
-   * never produce overlapping PUTs or stale canonical scenes.
+   * never produce overlapping PUTs or stale canonical scenes. Created once on
+   * mount; its callbacks read refs so they always see current values.
    */
   const loopRef = React.useRef<WhiteboardSaveLoop | null>(null);
-  if (loopRef.current === null) {
+  React.useEffect(() => {
     loopRef.current = new WhiteboardSaveLoop({
       save: async (serialized) => {
-        const embeddedFileIds = fileIdsWithEmbeddedImages(
-          serialized,
-          externalImagesRef.current,
-        );
+        const embeddedFileIds = fileIdsWithEmbeddedImages(serialized, externalImagesRef.current);
         const inFlight = new Set(embeddedFileIds);
         for (const fileId of inFlight) {
           updateUpload(fileId, {
@@ -252,9 +234,9 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
         }
 
         const saved = result.scene.scene || "{}";
-        // The server may have replaced embedded images with references, so the
-        // canonical saved scene (not the request body) is what we compare
-        // against next time.
+        // The server may have replaced embedded images with references, so
+        // the canonical saved scene (not the request body) is what we
+        // compare against next time.
         externalImagesRef.current = sceneImageReferences(saved);
         for (const fileId of inFlight) {
           if (externalImagesRef.current.has(fileId)) {
@@ -271,11 +253,9 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
             });
           }
         }
-        // A retried image can become referenced in a later save even when it
-        // was not the file that triggered this one.
-        const savedFileIds = new Set(
-          Object.keys(parseSceneDocument(saved)?.files ?? {}),
-        );
+        // A retried image can become referenced in a later save even when
+        // it was not the file that triggered this one.
+        const savedFileIds = new Set(Object.keys(parseSceneDocument(saved)?.files ?? {}));
         for (const fileId of trackedFileIdsRef.current) {
           if (externalImagesRef.current.has(fileId)) {
             finishUpload(fileId, "done", { autoDismissMs: 3_000 });
@@ -294,7 +274,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
         if (next.phase === "saved") forgetPendingScene(boardIdRef.current);
       },
     });
-  }
+  }, [startUpload, updateUpload, finishUpload, dismissUpload]);
 
   const startRemoteFill = React.useCallback(
     (
@@ -328,20 +308,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
   );
 
   React.useEffect(() => {
-    initialFileIdsRef.current = new Set();
-    trackedFileIdsRef.current = new Set();
-    embeddedFileIdsRef.current = new Set();
-    embeddedStatusRegisteredRef.current = false;
-    cachedFilesRef.current = new Set();
-    externalImagesRef.current = new Map();
-    uploadSequenceRef.current = 0;
-    clearUploads();
-    setInitialData(null);
-  }, [board.id, clearUploads]);
-
-  React.useEffect(() => {
     let active = true;
-    setLoadError(null);
     void api<{ scene: WhiteboardScene }>(`/api/boards/${board.id}/scene`)
       .then(async (result) => {
         if (!active) return;
@@ -366,9 +333,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
           [...hydrated.references.entries()].map(async ([fileId, imageId]) => {
             if (hydrated.cachedFileIds.has(fileId)) return;
             try {
-              const blob = await apiBlob(
-                `/api/images/${encodeURIComponent(imageId)}`,
-              );
+              const blob = await apiBlob(`/api/images/${encodeURIComponent(imageId)}`);
               const dataURL = await blobToDataUrl(blob);
               const file = hydrated.files[fileId];
               if (file && typeof file === "object") {
@@ -384,13 +349,11 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
           }),
         );
         if (!active) return;
-        loopRef.current!.setSavedScene(raw);
+        const loop = loopRef.current;
+        if (loop) loop.setSavedScene(raw);
         externalImagesRef.current = hydrated.references;
         initialFileIdsRef.current = new Set(Object.keys(hydrated.files));
-        const embeddedFileIds = fileIdsWithEmbeddedImages(
-          source,
-          hydrated.references,
-        );
+        const embeddedFileIds = fileIdsWithEmbeddedImages(source, hydrated.references);
         embeddedFileIdsRef.current = new Set(embeddedFileIds);
 
         // Surface embedded images in premium workspaces before continuing a
@@ -439,9 +402,11 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
         // Continue the interrupted save so the pending scene reaches the
         // database (and the upload finishes in the background).
         if (pending) {
-          const loop = loopRef.current!;
-          loop.change(pending);
-          loop.flush();
+          const loop = loopRef.current;
+          if (loop) {
+            loop.change(pending);
+            loop.flush();
+          }
         }
         if (hydrated.references.size > 0) {
           startRemoteFill(
@@ -458,7 +423,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     return () => {
       active = false;
     };
-  }, [board.id, startRemoteFill]);
+  }, [board.id, startRemoteFill, startUpload, finishUpload, readOnly]);
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -503,8 +468,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     const files = excalidraw.getFiles() as unknown as Record<string, unknown>;
     const usedFiles = referencedFileIds(elements);
     const embedded = Object.keys(files).filter(
-      (fileId) =>
-        usedFiles.has(fileId) && !externalImagesRef.current.has(fileId),
+      (fileId) => usedFiles.has(fileId) && !externalImagesRef.current.has(fileId),
     );
     if (embedded.length === 0) return;
 
@@ -611,11 +575,9 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     document.addEventListener("change", handleChange, true);
 
     const applyAccept = () => {
-      container
-        .querySelectorAll<HTMLInputElement>('input[type="file"]')
-        .forEach((input) => {
-          if (input.accept !== IMAGE_ACCEPT) input.accept = IMAGE_ACCEPT;
-        });
+      container.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach((input) => {
+        if (input.accept !== IMAGE_ACCEPT) input.accept = IMAGE_ACCEPT;
+      });
     };
     applyAccept();
     const observer = new MutationObserver(applyAccept);
@@ -638,18 +600,11 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     // Never replace a canvas with pending or in-flight local edits.
     const excalidraw = apiRef.current;
     const loop = loopRef.current;
-    if (
-      initialData === null ||
-      !loop ||
-      loop.pendingScene !== null ||
-      !excalidraw
-    ) {
+    if (initialData === null || !loop || loop.pendingScene !== null || !excalidraw) {
       return;
     }
     try {
-      const result = await api<{ scene: WhiteboardScene }>(
-        `/api/boards/${board.id}/scene`,
-      );
+      const result = await api<{ scene: WhiteboardScene }>(`/api/boards/${board.id}/scene`);
       const remote = result.scene.scene || "{}";
       if (remote === loop.lastSavedScene) return;
       const parsed = parseScene(remote);
@@ -698,11 +653,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
   });
 
   const handleChange = React.useCallback(
-    (
-      elements: readonly OrderedExcalidrawElement[],
-      appState: AppState,
-      files: BinaryFiles,
-    ) => {
+    (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
       if (readOnly || applyingRemoteRef.current) return;
 
       // Retain newly added images in the local cache immediately so they
@@ -718,10 +669,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
         }
         cachedFilesRef.current.add(fileId);
         if (externalImagesRef.current.has(fileId)) continue;
-        if (
-          !initialFileIdsRef.current.has(fileId) &&
-          !trackedFileIdsRef.current.has(fileId)
-        ) {
+        if (!initialFileIdsRef.current.has(fileId) && !trackedFileIdsRef.current.has(fileId)) {
           trackedFileIdsRef.current.add(fileId);
           newlyTracked.push(fileId);
           startUpload({
@@ -730,13 +678,10 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
             retryable: true,
           });
         }
-        void api(
-          `/api/boards/${boardIdRef.current}/images/${encodeURIComponent(fileId)}/cache`,
-          {
-            method: "PUT",
-            body: JSON.stringify({ dataURL }),
-          },
-        ).catch(() => undefined);
+        void api(`/api/boards/${boardIdRef.current}/images/${encodeURIComponent(fileId)}/cache`, {
+          method: "PUT",
+          body: JSON.stringify({ dataURL }),
+        }).catch(() => undefined);
       }
 
       const serialized = serializeWhiteboardScene(
@@ -747,18 +692,15 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
         },
         externalImagesRef.current,
       );
-      const loop = loopRef.current;
-      if (!loop) return;
       // Excalidraw re-emits onChange after any parent re-render (including a
       // save status update). Ignore identical snapshots so failed saves keep
       // their error/retry state instead of scheduling another attempt.
-      if (loop.pendingScene === serialized) return;
+      const loop = loopRef.current;
+      if (!loop || loop.pendingScene === serialized) return;
 
       // Drop dock entries for images that were added and removed again before
       // a save could include them.
-      const serializedFileIds = new Set(
-        Object.keys(parseSceneDocument(serialized)?.files ?? {}),
-      );
+      const serializedFileIds = new Set(Object.keys(parseSceneDocument(serialized)?.files ?? {}));
       for (const fileId of trackedFileIdsRef.current) {
         if (
           !newlyTracked.includes(fileId) &&
@@ -778,9 +720,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
           // undone back to the saved state). Normalize the indicator instead
           // of leaving it stuck at "Unsaved changes".
           setStatus((current) =>
-            current.phase === "saved"
-              ? current
-              : { phase: "saved", at: Date.now() },
+            current.phase === "saved" ? current : { phase: "saved", at: Date.now() },
           );
         }
         // While a save is in flight the loop has queued this state and emits
@@ -789,9 +729,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
       }
       // Keep the unsaved state available for the next mount of this board.
       rememberPendingScene(boardIdRef.current, serialized);
-      setStatus((current) =>
-        current.phase === "unsaved" ? current : { phase: "unsaved" },
-      );
+      setStatus((current) => (current.phase === "unsaved" ? current : { phase: "unsaved" }));
       if (debounceRef.current) clearTimeout(debounceRef.current);
       if (newlyTracked.length > 0) {
         // Start storing new images immediately instead of leaving the dock
@@ -853,9 +791,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
           <h1 className="font-display mt-4 text-xl font-semibold">
             Could not load this whiteboard
           </h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-            {loadError}
-          </p>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{loadError}</p>
           <Button className="mt-5" onClick={() => window.location.reload()}>
             Reload
           </Button>
@@ -866,117 +802,114 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
 
   return (
     <>
-    <PageSurface className="relative flex h-full flex-col">
-      <div className="flex items-center gap-3 border-b border-border/60 bg-background/65 px-4 py-3 sm:px-6">
-        <PenLine className="size-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate font-display text-[15px] font-semibold">
-              {board.name}
-            </h1>
-            {readOnly && (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                Read-only (archived)
-              </span>
+      <PageSurface className="relative flex h-full flex-col">
+        <div className="flex items-center gap-3 border-b border-border/60 bg-background/65 px-4 py-3 sm:px-6">
+          <PenLine className="size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate font-display text-[15px] font-semibold">{board.name}</h1>
+              {readOnly && (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  Read-only (archived)
+                </span>
+              )}
+            </div>
+            <SpaceDescription description={board.description} />
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <SaveIndicator status={status} onRetry={retry} />
+            {!readOnly && (
+              <Button
+                variant="outline"
+                size="icon-sm"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Whiteboard settings"
+              >
+                <Settings2 className="size-3.5" />
+              </Button>
             )}
           </div>
-          <SpaceDescription description={board.description} />
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <SaveIndicator status={status} onRetry={retry} />
-          {!readOnly && (
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Whiteboard settings"
-            >
-              <Settings2 className="size-3.5" />
-            </Button>
+        <div
+          ref={containerRef}
+          className="masar-whiteboard min-h-0 flex-1"
+          onKeyDownCapture={(event) => {
+            // The help button is hidden; also swallow its "?" shortcut so the
+            // help dialog can't be opened from the whiteboard.
+            if (event.key === "?") {
+              event.stopPropagation();
+              event.preventDefault();
+            }
+          }}
+        >
+          {initialData === null ? (
+            showSceneLoading ? (
+              <div
+                className="grid h-full place-items-center text-muted-foreground"
+                role="status"
+                aria-live="polite"
+              >
+                <div className="flex items-center gap-2 text-[12.5px]">
+                  <Skeleton className="size-5 rounded-full" />
+                  Loading whiteboard…
+                </div>
+              </div>
+            ) : (
+              <div className="h-full" aria-busy="true" />
+            )
+          ) : (
+            <Excalidraw
+              excalidrawAPI={(instance) => {
+                apiRef.current = instance;
+                const pending = remoteFillRef.current;
+                if (pending) {
+                  remoteFillRef.current = null;
+                  void fillRemoteSceneImages(
+                    pending.boardId,
+                    pending.files,
+                    pending.references,
+                    pending.cachedFileIds,
+                    instance,
+                    () => mountedRef.current,
+                    pending.skipFileIds,
+                  );
+                }
+              }}
+              initialData={initialData}
+              theme={resolvedTheme}
+              viewModeEnabled={readOnly}
+              onChange={handleChange}
+              UIOptions={{ canvasActions: { loadScene: false } }}
+            />
           )}
         </div>
-      </div>
-      <div
-        ref={containerRef}
-        className="masar-whiteboard min-h-0 flex-1"
-        onKeyDownCapture={(event) => {
-          // The help button is hidden; also swallow its "?" shortcut so the
-          // help dialog can't be opened from the whiteboard.
-          if (event.key === "?") {
-            event.stopPropagation();
-            event.preventDefault();
-          }
+        <ImageUploadDock
+          uploads={uploads}
+          onRetry={imageStorage && !readOnly ? retryImages : undefined}
+        />
+      </PageSurface>
+      <BoardSettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        board={board}
+        labels={[]}
+        onSaved={(saved) => {
+          setBoard(saved);
+          void refresh();
         }}
-      >
-        {initialData === null ? (
-          showSceneLoading ? (
-            <div
-              className="grid h-full place-items-center text-muted-foreground"
-              role="status"
-              aria-live="polite"
-            >
-              <div className="flex items-center gap-2 text-[12.5px]">
-                <Skeleton className="size-5 rounded-full" />
-                Loading whiteboard…
-              </div>
-            </div>
-          ) : (
-            <div className="h-full" aria-busy="true" />
-          )
-        ) : (
-          <Excalidraw
-            excalidrawAPI={(instance) => {
-              apiRef.current = instance;
-              const pending = remoteFillRef.current;
-              if (pending) {
-                remoteFillRef.current = null;
-                void fillRemoteSceneImages(
-                  pending.boardId,
-                  pending.files,
-                  pending.references,
-                  pending.cachedFileIds,
-                  instance,
-                  () => mountedRef.current,
-                  pending.skipFileIds,
-                );
-              }
-            }}
-            initialData={initialData}
-            theme={resolvedTheme}
-            viewModeEnabled={readOnly}
-            onChange={handleChange}
-            UIOptions={{ canvasActions: { loadScene: false } }}
-          />
-        )}
-      </div>
-      <ImageUploadDock
-        uploads={uploads}
-        onRetry={imageStorage && !readOnly ? retryImages : undefined}
+        onRequestDelete={() => {
+          setSettingsOpen(false);
+          setDeleteOpen(true);
+        }}
       />
-    </PageSurface>
-    <BoardSettingsDialog
-      open={settingsOpen}
-      onOpenChange={setSettingsOpen}
-      board={board}
-      labels={[]}
-      onSaved={(saved) => {
-        setBoard(saved);
-        void refresh();
-      }}
-      onRequestDelete={() => {
-        setSettingsOpen(false);
-        setDeleteOpen(true);
-      }}
-    />
-    <ConfirmDialog
-      open={deleteOpen}
-      onOpenChange={setDeleteOpen}
-      title={`Delete ${board.name}?`}
-      description="The whiteboard canvas will be permanently deleted. This cannot be undone."
-      confirmLabel="Delete whiteboard"
-      onConfirm={deleteBoard}
-    />
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={`Delete ${board.name}?`}
+        description="The whiteboard canvas will be permanently deleted. This cannot be undone."
+        confirmLabel="Delete whiteboard"
+        onConfirm={deleteBoard}
+      />
     </>
   );
 }
-

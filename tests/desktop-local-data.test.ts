@@ -4,10 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  removeSyncMirrorFiles,
-  syncMirrorFileName,
-} from "../desktop/src/premium/local-data";
+import { removeSyncMirrorFiles, syncMirrorFileName } from "../desktop/src/premium/local-data";
 
 let directory: string | null = null;
 
@@ -22,13 +19,7 @@ describe("desktop account storage cleanup", () => {
     directory = dir;
     const target = join(dir, syncMirrorFileName("user-a"));
     const other = join(dir, syncMirrorFileName("user-b"));
-    for (const file of [
-      target,
-      `${target}-wal`,
-      `${target}-shm`,
-      `${target}-journal`,
-      other,
-    ]) {
+    for (const file of [target, `${target}-wal`, `${target}-shm`, `${target}-journal`, other]) {
       writeFileSync(file, "data");
     }
 

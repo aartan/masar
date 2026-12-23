@@ -3,29 +3,18 @@ import { and, eq } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, notes } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import {
-  collectNoteImageIds,
-  collectNoteMarkdownImageIds,
-} from "@/lib/note-document";
+import { collectNoteImageIds, collectNoteMarkdownImageIds } from "@/lib/note-document";
 import type { NoteDocument, NoteFormat } from "@/lib/types";
 import { assertBoardWritable } from "./queries";
 import { pruneBoardCache } from "./image-cache";
 import { validateNoteEmbeddedImages } from "./image-data";
 import { imageIdsReferencedElsewhere } from "./image-references";
-import {
-  premiumImageClient,
-  removeSceneImages,
-  type SceneImageStorage,
-} from "./images";
+import { premiumImageClient, removeSceneImages, type SceneImageStorage } from "./images";
 
 /** Mirrors the whiteboard scene cap so sync can never push an oversized entity. */
 export const MAX_NOTE_BYTES = 2 * 1024 * 1024;
 
-export async function requireNoteBoard(
-  database: AppDatabase,
-  boardId: string,
-  ownerId: string,
-) {
+export async function requireNoteBoard(database: AppDatabase, boardId: string, ownerId: string) {
   const [row] = await database
     .select({ board: boards })
     .from(boards)
@@ -44,11 +33,7 @@ export async function getNoteDocument(
   database: AppDatabase = getDb(),
 ): Promise<NoteDocument> {
   await requireNoteBoard(database, boardId, ownerId);
-  const [row] = await database
-    .select()
-    .from(notes)
-    .where(eq(notes.boardId, boardId))
-    .limit(1);
+  const [row] = await database.select().from(notes).where(eq(notes.boardId, boardId)).limit(1);
 
   // A note row is created with the board, but be defensive: a board that
   // predates its document row reads as an empty document.
@@ -87,13 +72,7 @@ export async function saveNoteDocument(
   database: AppDatabase = getDb(),
   images: SceneImageStorage | null = premiumImageClient(),
 ): Promise<NoteDocument> {
-  return saveNoteContent(
-    boardId,
-    { format: "rich", document },
-    ownerId,
-    database,
-    images,
-  );
+  return saveNoteContent(boardId, { format: "rich", document }, ownerId, database, images);
 }
 
 export async function saveNoteContent(
@@ -158,23 +137,15 @@ export async function saveNoteContent(
 
   // Image objects live in R2, outside SQLite. Remove the ones this content
   // dropped, matching the whiteboard save's reconciliation.
-  const previousImageIds = new Set(
-    collectNoteImageIds(existing?.document),
-  );
+  const previousImageIds = new Set(collectNoteImageIds(existing?.document));
   for (const id of collectNoteMarkdownImageIds(existing?.markdown)) {
     previousImageIds.add(id);
   }
-  const candidates = [...previousImageIds].filter(
-    (imageId) => !nextImageIds.has(imageId),
-  );
+  const candidates = [...previousImageIds].filter((imageId) => !nextImageIds.has(imageId));
   if (candidates.length > 0) {
     // Images can be copied between notes. Keep the object while any other
     // document, scene or task still references it.
-    const shared = await imageIdsReferencedElsewhere(
-      database,
-      candidates,
-      [boardId],
-    );
+    const shared = await imageIdsReferencedElsewhere(database, candidates, [boardId]);
     await removeSceneImages(
       images,
       candidates.filter((imageId) => !shared.has(imageId)),
@@ -196,9 +167,6 @@ export async function saveNoteContent(
 async function assertNoteSize(content: string): Promise<void> {
   const size = Buffer.byteLength(content, "utf8");
   if (size > MAX_NOTE_BYTES) {
-    throw new ApiError(
-      "This note is too large to save. Reduce the number or size of images.",
-      413,
-    );
+    throw new ApiError("This note is too large to save. Reduce the number or size of images.", 413);
   }
 }

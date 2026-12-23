@@ -11,10 +11,7 @@ type TestWindow = Window & {
   __releaseReset?: () => void;
 };
 
-async function installResetBridge(
-  page: Page,
-  options: { fail?: boolean; gated?: boolean } = {},
-) {
+async function installResetBridge(page: Page, options: { fail?: boolean; gated?: boolean } = {}) {
   await installDesktopBridge(page, { syncPhase: "disconnected" });
   await page.addInitScript(
     ({ message, fail, gated }) => {
@@ -48,9 +45,7 @@ function cardTitle(page: Page, name: string) {
   return page.locator('[data-slot="card-title"]', { hasText: name });
 }
 
-test("forgot password appears on sign in only and returns to sign in", async ({
-  page,
-}) => {
+test("forgot password appears on sign in only and returns to sign in", async ({ page }) => {
   await installResetBridge(page);
   await page.goto("/account");
 
@@ -72,9 +67,7 @@ test("forgot password appears on sign in only and returns to sign in", async ({
   await expect(cardTitle(page, "Sign in")).toBeVisible();
 });
 
-test("requesting a reset shows a loading state and the generic confirmation", async ({
-  page,
-}) => {
+test("requesting a reset shows a loading state and the generic confirmation", async ({ page }) => {
   await installResetBridge(page, { gated: true });
   await page.goto("/account");
 
@@ -90,22 +83,16 @@ test("requesting a reset shows a loading state and the generic confirmation", as
   const status = page.getByRole("status").filter({ hasText: "Check your email" });
   await expect(status).toContainText("Check your email");
   await expect(status).toContainText(GENERIC_MESSAGE);
-  await expect(
-    status.getByText(/The link expires after a short time/),
-  ).toBeVisible();
+  await expect(status.getByText(/The link expires after a short time/)).toBeVisible();
 
-  const requested = await page.evaluate(
-    () => (window as TestWindow).__resetEmail,
-  );
+  const requested = await page.evaluate(() => (window as TestWindow).__resetEmail);
   expect(requested).toBe("person@example.test");
 
   await page.getByRole("button", { name: "Back to sign in" }).click();
   await expect(cardTitle(page, "Sign in")).toBeVisible();
 });
 
-test("request errors are shown without leaving the reset form", async ({
-  page,
-}) => {
+test("request errors are shown without leaving the reset form", async ({ page }) => {
   await installResetBridge(page, { fail: true });
   await page.goto("/account");
 
@@ -114,9 +101,7 @@ test("request errors are shown without leaving the reset form", async ({
   await page.getByLabel("Email").fill("person@example.test");
   await page.getByRole("button", { name: "Send reset link" }).click();
 
-  await expect(page.getByRole("alert")).toContainText(
-    "Could not reach the sync server",
-  );
+  await expect(page.getByRole("alert")).toContainText("Could not reach the sync server");
   await expect(cardTitle(page, "Reset password")).toBeVisible();
   await expect(page.getByText("Check your email")).toHaveCount(0);
 });

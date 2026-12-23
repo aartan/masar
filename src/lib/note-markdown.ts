@@ -118,9 +118,7 @@ function inlineToMarkdown(content: unknown): string {
     if (record.type === "text") {
       let text = typeof record.text === "string" ? record.text : "";
       const styles =
-        record.styles &&
-        typeof record.styles === "object" &&
-        !Array.isArray(record.styles)
+        record.styles && typeof record.styles === "object" && !Array.isArray(record.styles)
           ? (record.styles as Record<string, unknown>)
           : {};
       text = styles.code ? codeSpan(text) : escapeInlineText(text);
@@ -174,33 +172,23 @@ function headingLevel(block: NoteBlockRecord): number {
   return Math.min(Math.max(Math.trunc(value), 1), 6);
 }
 
-function serializeParagraphLike(
-  block: NoteBlockRecord,
-  depth: number,
-): string[] {
+function serializeParagraphLike(block: NoteBlockRecord, depth: number): string[] {
   const text = inlineToMarkdown(block.content);
   const lines = text.split("\n");
   if (block.type === "heading") {
     const hashes = repeat("#", headingLevel(block));
     const first = lines.shift() ?? "";
-    const rendered = first
-      ? `${hashes} ${escapeLineStart(escapeHeadingText(first))}`
-      : hashes;
+    const rendered = first ? `${hashes} ${escapeLineStart(escapeHeadingText(first))}` : hashes;
     const rest = lines.map((line) => indentOf(depth) + escapeLineStart(line));
     return [indentOf(depth) + rendered, ...rest];
   }
   return lines.map((line) => indentOf(depth) + escapeLineStart(line));
 }
 
-function serializeCodeBlock(
-  block: NoteBlockRecord,
-  depth: number,
-): string[] {
+function serializeCodeBlock(block: NoteBlockRecord, depth: number): string[] {
   const language = blockProps(block)?.language;
   const info =
-    typeof language === "string" && language !== "" && language !== "text"
-      ? language
-      : "";
+    typeof language === "string" && language !== "" && language !== "text" ? language : "";
   const code = inlinePlainText(block.content);
   const runs = code.match(/`+/g) ?? [];
   const longest = runs.reduce((max, run) => Math.max(max, run.length), 0);
@@ -236,7 +224,9 @@ function serializeTable(block: NoteBlockRecord, depth: number): string[] {
   if (!Array.isArray(rows) || rows.length === 0) return [indentOf(depth) + "|  |"];
 
   const asRow = (row: unknown): { cells: unknown[] } | null =>
-    row && typeof row === "object" && !Array.isArray(row) &&
+    row &&
+    typeof row === "object" &&
+    !Array.isArray(row) &&
     Array.isArray((row as NoteBlockRecord).cells)
       ? { cells: (row as NoteBlockRecord).cells as unknown[] }
       : null;
@@ -256,13 +246,7 @@ function serializeTable(block: NoteBlockRecord, depth: number): string[] {
     ).join(" | ")} |`;
 
   const delimiter = `${indentOf(depth)}| ${alignments
-    .map((alignment) =>
-      alignment === "center"
-        ? ":---:"
-        : alignment === "right"
-          ? "---:"
-          : "---",
-    )
+    .map((alignment) => (alignment === "center" ? ":---:" : alignment === "right" ? "---:" : "---"))
     .join(" | ")} |`;
 
   return [renderRow(header), delimiter, ...parsedRows.slice(1).map(renderRow)];
@@ -272,9 +256,7 @@ function serializeImage(block: NoteBlockRecord, depth: number): string[] {
   const props = blockProps(block);
   const url = typeof props?.url === "string" ? props.url : "";
   const caption = typeof props?.caption === "string" ? props.caption : "";
-  return [
-    `${indentOf(depth)}![${caption.replace(/\n/g, " ")}](${escapeLinkDestination(url)})`,
-  ];
+  return [`${indentOf(depth)}![${caption.replace(/\n/g, " ")}](${escapeLinkDestination(url)})`];
 }
 
 /** Media blocks cannot become markdown; degrade them to a titled link. */
@@ -289,13 +271,9 @@ function serializeMediaLink(block: NoteBlockRecord, depth: number): string[] {
         : String(block.type ?? "file");
   if (!url) {
     const text = blockPlainText(block);
-    return text
-      ? text.split("\n").map((line) => indentOf(depth) + escapeLineStart(line))
-      : [];
+    return text ? text.split("\n").map((line) => indentOf(depth) + escapeLineStart(line)) : [];
   }
-  return [
-    `${indentOf(depth)}[${name.replace(/\n/g, " ")}](${escapeLinkDestination(url)})`,
-  ];
+  return [`${indentOf(depth)}[${name.replace(/\n/g, " ")}](${escapeLinkDestination(url)})`];
 }
 
 function serializeBlocks(blocks: NoteBlockRecord[], depth: number): string[] {
@@ -328,11 +306,7 @@ function serializeBlocks(blocks: NoteBlockRecord[], depth: number): string[] {
       case "bulletListItem":
       case "toggleListItem": {
         const text = inlineToMarkdown(block.content);
-        lines.push(
-          text
-            ? `${indentOf(depth)}- ${escapeLineStart(text)}`
-            : `${indentOf(depth)}-`,
-        );
+        lines.push(text ? `${indentOf(depth)}- ${escapeLineStart(text)}` : `${indentOf(depth)}-`);
         lines.push(...serializeBlocks(childBlocks(block), depth + 1));
         previousTexty = false;
         previousListItem = true;
@@ -355,9 +329,7 @@ function serializeBlocks(blocks: NoteBlockRecord[], depth: number): string[] {
       case "checkListItem": {
         const checked = blockProps(block)?.checked === true;
         const text = inlineToMarkdown(block.content);
-        lines.push(
-          `${indentOf(depth)}- [${checked ? "x" : " "}] ${escapeLineStart(text)}`,
-        );
+        lines.push(`${indentOf(depth)}- [${checked ? "x" : " "}] ${escapeLineStart(text)}`);
         lines.push(...serializeBlocks(childBlocks(block), depth + 1));
         previousTexty = false;
         previousListItem = true;
@@ -367,9 +339,7 @@ function serializeBlocks(blocks: NoteBlockRecord[], depth: number): string[] {
       case "quote": {
         const text = inlineToMarkdown(block.content);
         lines.push(
-          ...text
-            .split("\n")
-            .map((line) => `${indentOf(depth)}> ${escapeLineStart(line)}`),
+          ...text.split("\n").map((line) => `${indentOf(depth)}> ${escapeLineStart(line)}`),
         );
         lines.push(...serializeBlocks(childBlocks(block), depth));
         previousTexty = false;
@@ -414,11 +384,7 @@ function serializeBlocks(blocks: NoteBlockRecord[], depth: number): string[] {
         // flatten their children so nothing is silently dropped.
         ensureBlankBeforeTexty();
         const text = blockPlainText(block);
-        lines.push(
-          ...text
-            .split("\n")
-            .map((line) => indentOf(depth) + escapeLineStart(line)),
-        );
+        lines.push(...text.split("\n").map((line) => indentOf(depth) + escapeLineStart(line)));
         previousTexty = true;
         previousListItem = false;
         numberedCounter = 0;
@@ -442,21 +408,15 @@ const INLINE_TEXT_LOSSES: Array<[string, (styles: Record<string, unknown>) => bo
   ["Underline", (styles) => styles.underline === true],
   [
     "Highlight colors",
-    (styles) =>
-      typeof styles.backgroundColor === "string" &&
-      styles.backgroundColor !== "default",
+    (styles) => typeof styles.backgroundColor === "string" && styles.backgroundColor !== "default",
   ],
   [
     "Text colors",
-    (styles) =>
-      typeof styles.textColor === "string" && styles.textColor !== "default",
+    (styles) => typeof styles.textColor === "string" && styles.textColor !== "default",
   ],
 ];
 
-function walkInlineLosses(
-  content: unknown,
-  add: (label: string) => void,
-): void {
+function walkInlineLosses(content: unknown, add: (label: string) => void): void {
   if (Array.isArray(content)) {
     for (const child of content) walkInlineLosses(child, add);
     return;
@@ -465,9 +425,7 @@ function walkInlineLosses(
   const record = content as NoteBlockRecord;
   if (record.type === "text") {
     const styles =
-      record.styles &&
-      typeof record.styles === "object" &&
-      !Array.isArray(record.styles)
+      record.styles && typeof record.styles === "object" && !Array.isArray(record.styles)
         ? (record.styles as Record<string, unknown>)
         : {};
     for (const [label, matches] of INLINE_TEXT_LOSSES) {
@@ -478,10 +436,7 @@ function walkInlineLosses(
   }
 }
 
-function walkBlockLosses(
-  block: NoteBlockRecord,
-  add: (label: string) => void,
-): void {
+function walkBlockLosses(block: NoteBlockRecord, add: (label: string) => void): void {
   const type = typeof block.type === "string" ? block.type : "";
   const props = blockProps(block);
 
@@ -523,10 +478,7 @@ function walkBlockLosses(
               ) {
                 add("Highlight colors");
               }
-              if (
-                typeof cellProps?.textColor === "string" &&
-                cellProps.textColor !== "default"
-              ) {
+              if (typeof cellProps?.textColor === "string" && cellProps.textColor !== "default") {
                 add("Text colors");
               }
               walkInlineLosses(cellRecord.content, add);
@@ -646,9 +598,7 @@ function matchListMarker(line: string): ListMarker | null {
   if (!match) return null;
   const indent = match[1]?.length ?? 0;
   const marker = match[2] ?? "";
-  const kind = marker === "-" || marker === "+" || marker === "*"
-    ? "bullet"
-    : "ordered";
+  const kind = marker === "-" || marker === "+" || marker === "*" ? "bullet" : "ordered";
   const bulletChar = kind === "bullet" ? marker : "-";
   const delimiter = kind === "ordered" ? (marker.includes(")") ? ")" : ".") : "";
   return {
@@ -668,7 +618,11 @@ function sameListFamily(a: ListMarker, b: ListMarker): boolean {
 function listItemType(
   marker: ListMarker,
   content: string,
-): { type: "bulletListItem" | "numberedListItem" | "checkListItem"; props: Record<string, unknown>; text: string } {
+): {
+  type: "bulletListItem" | "numberedListItem" | "checkListItem";
+  props: Record<string, unknown>;
+  text: string;
+} {
   if (marker.kind === "ordered") {
     return { type: "numberedListItem", props: {}, text: content };
   }
@@ -690,11 +644,7 @@ function countRun(source: string, index: number, char: string): number {
 }
 
 function validEmphasisContent(content: string): boolean {
-  return (
-    content.length > 0 &&
-    !/^\s/.test(content) &&
-    !/\s$/.test(content)
-  );
+  return content.length > 0 && !/^\s/.test(content) && !/\s$/.test(content);
 }
 
 function applyMark(nodes: InlineNode[], mark: "bold" | "italic" | "strike"): InlineNode[] {
@@ -749,11 +699,9 @@ function parseInline(source: string): InlineNode[] {
     if (!text) return;
     const last = nodes[nodes.length - 1];
     if (last && last.type === "text") {
-      const same = Object.keys(styles).every(
-        (key) => last.styles[key] === styles[key],
-      ) && Object.keys(last.styles).every(
-        (key) => styles[key] === last.styles[key],
-      );
+      const same =
+        Object.keys(styles).every((key) => last.styles[key] === styles[key]) &&
+        Object.keys(last.styles).every((key) => styles[key] === last.styles[key]);
       if (same) {
         last.text += text;
         return;
@@ -862,23 +810,12 @@ function parseInline(source: string): InlineNode[] {
     if (char === "*" || char === "_" || char === "~") {
       const run = countRun(source, index, char);
       const wordBoundary = char === "_";
-      const canOpen =
-        !wordBoundary || !isWordChar(source[index - 1]);
+      const canOpen = !wordBoundary || !isWordChar(source[index - 1]);
       let matched = false;
 
-      const attempt = (
-        minimumRun: number,
-        marks: Array<"bold" | "italic" | "strike">,
-      ): boolean => {
+      const attempt = (minimumRun: number, marks: Array<"bold" | "italic" | "strike">): boolean => {
         if (run < minimumRun) return false;
-        const close = findEmphasisClose(
-          source,
-          index,
-          run,
-          char,
-          minimumRun,
-          wordBoundary,
-        );
+        const close = findEmphasisClose(source, index, run, char, minimumRun, wordBoundary);
         if (close === -1) return false;
         const inner = source.slice(index + run, close);
         let contentNodes = parseInline(inner);
@@ -907,10 +844,7 @@ function parseInline(source: string): InlineNode[] {
     }
 
     let cursor = index;
-    while (
-      cursor < source.length &&
-      !"\\`*_~[".includes(source[cursor] ?? "")
-    ) {
+    while (cursor < source.length && !"\\`*_~[".includes(source[cursor] ?? "")) {
       cursor += 1;
     }
     pushText(source.slice(index, cursor));
@@ -973,11 +907,7 @@ function parseFence(cursor: ParseCursor, fence: FenceMatch): NoteBlockRecord {
     const line = cursor.lines[index] ?? "";
     const close = /^\s*([`~]+)\s*$/.exec(line);
     const closeFence = close?.[1] ?? "";
-    if (
-      close &&
-      closeFence.startsWith(fence.char) &&
-      closeFence.length >= fence.length
-    ) {
+    if (close && closeFence.startsWith(fence.char) && closeFence.length >= fence.length) {
       index += 1;
       break;
     }
@@ -987,12 +917,9 @@ function parseFence(cursor: ParseCursor, fence: FenceMatch): NoteBlockRecord {
 
   const info = fence.info.trim();
   const language = info === "" ? "text" : (info.split(/\s+/)[0] ?? "").replace(/^\{|\}$/g, "");
-  return block(
-    cursor,
-    "codeBlock",
-    { language: language === "" ? "text" : language },
-    [textNode(content.join("\n"))],
-  );
+  return block(cursor, "codeBlock", { language: language === "" ? "text" : language }, [
+    textNode(content.join("\n")),
+  ]);
 }
 
 function parseHeading(cursor: ParseCursor, line: string): NoteBlockRecord {
@@ -1061,7 +988,9 @@ function blockTextLines(block: NoteBlockRecord): string[] {
     case "quote":
       return inlinePlainText(block.content).split("\n");
     default:
-      return blockPlainText(block).split("\n").filter((line) => line !== "");
+      return blockPlainText(block)
+        .split("\n")
+        .filter((line) => line !== "");
   }
 }
 
@@ -1070,10 +999,7 @@ function blockTextLines(block: NoteBlockRecord): string[] {
  * inside a quote (paragraphs, lists) is flattened into one quote block per
  * line — every line keeps its `>` styling without losing text.
  */
-function flattenQuote(
-  inner: NoteBlockRecord[],
-  createId: () => string,
-): NoteBlockRecord[] {
+function flattenQuote(inner: NoteBlockRecord[], createId: () => string): NoteBlockRecord[] {
   const blocks: NoteBlockRecord[] = [];
   for (const innerBlock of inner) {
     for (const line of blockTextLines(innerBlock)) {
@@ -1184,10 +1110,7 @@ function parseList(cursor: ParseCursor): NoteBlockRecord[] {
   return buildListBlocks(cursor, items);
 }
 
-function buildListBlocks(
-  cursor: ParseCursor,
-  items: ParsedListItem[],
-): NoteBlockRecord[] {
+function buildListBlocks(cursor: ParseCursor, items: ParsedListItem[]): NoteBlockRecord[] {
   return items.map((item) => ({
     id: cursor.createId(),
     type: item.type,
@@ -1342,10 +1265,7 @@ function parseTable(cursor: ParseCursor): NoteBlockRecord | null {
   };
 }
 
-function parseLines(
-  lines: string[],
-  createId: () => string,
-): NoteBlockRecord[] {
+function parseLines(lines: string[], createId: () => string): NoteBlockRecord[] {
   const cursor: ParseCursor = { lines, index: 0, createId };
   const blocks: NoteBlockRecord[] = [];
 
@@ -1389,9 +1309,7 @@ function parseLines(
       const destination = unescapeLinkDestination(image[2] ?? "");
       const safe = safeNoteImageSource(destination);
       if (safe) {
-        blocks.push(
-          block(cursor, "image", { url: safe, caption: image[1] ?? "" }, []),
-        );
+        blocks.push(block(cursor, "image", { url: safe, caption: image[1] ?? "" }, []));
         cursor.index += 1;
         continue;
       }

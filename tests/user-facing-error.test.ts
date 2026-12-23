@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  cleanError,
-  userFacingErrorMessage,
-} from "../desktop/src/user-facing-error";
+import { cleanError, userFacingErrorMessage } from "../desktop/src/user-facing-error";
 
 describe("userFacingErrorMessage", () => {
   it("removes the Electron IPC wrapper and PremiumApiError name", () => {
@@ -11,23 +8,19 @@ describe("userFacingErrorMessage", () => {
       "Error invoking remote method 'masar:premium-login': PremiumApiError: Email or password is incorrect.",
     );
 
-    expect(userFacingErrorMessage(error)).toBe(
-      "Email or password is incorrect.",
-    );
+    expect(userFacingErrorMessage(error)).toBe("Email or password is incorrect.");
   });
 
   it("removes nested technical prefixes", () => {
     expect(
-      userFacingErrorMessage(
-        new Error("Error: PremiumApiError: Email or password is incorrect."),
-      ),
+      userFacingErrorMessage(new Error("Error: PremiumApiError: Email or password is incorrect.")),
     ).toBe("Email or password is incorrect.");
   });
 
   it("leaves user-facing messages unchanged", () => {
-    expect(
-      userFacingErrorMessage(new Error("Email or password is incorrect.")),
-    ).toBe("Email or password is incorrect.");
+    expect(userFacingErrorMessage(new Error("Email or password is incorrect."))).toBe(
+      "Email or password is incorrect.",
+    );
   });
 
   it("stringifies non-Error values", () => {

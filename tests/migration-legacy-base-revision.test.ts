@@ -1,10 +1,4 @@
-import {
-  cpSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -44,9 +38,7 @@ describe("legacy base_revision migration repair", () => {
     const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
       entries: Array<{ idx: number }>;
     };
-    journal.entries = journal.entries.filter(
-      (entry) => entry.idx <= LAST_PREFIX_MIGRATION_IDX,
-    );
+    journal.entries = journal.entries.filter((entry) => entry.idx <= LAST_PREFIX_MIGRATION_IDX);
     writeFileSync(journalPath, JSON.stringify(journal, null, 2));
 
     await migrate(drizzle(client), { migrationsFolder: folder });
@@ -60,9 +52,7 @@ describe("legacy base_revision migration repair", () => {
   it("renames the legacy column and applies the current migration chain", async () => {
     await migrateThrough0005();
 
-    await client.execute(
-      "ALTER TABLE `sync_changes` ADD COLUMN `base_revision` integer",
-    );
+    await client.execute("ALTER TABLE `sync_changes` ADD COLUMN `base_revision` integer");
     await client.execute(
       `INSERT INTO sync_changes
         (entity_type, entity_id, deleted, data, updated_at, base_revision)

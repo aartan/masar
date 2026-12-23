@@ -73,11 +73,7 @@
   scrollbar-color: var(--input) transparent;
 }
 
-.masar-note
-  .bn-editor
-  .bn-block-content[data-content-type="codeBlock"]
-  > pre
-  > code {
+.masar-note .bn-editor .bn-block-content[data-content-type="codeBlock"] > pre > code {
   padding: 0;
   color: inherit;
   font-family: inherit;
@@ -88,20 +84,11 @@
 }
 
 /* Keep BlockNote's language picker readable when a schema exposes one. */
-.masar-note
-  .bn-editor
-  .bn-block-content[data-content-type="codeBlock"]
-  > div
-  > select {
+.masar-note .bn-editor .bn-block-content[data-content-type="codeBlock"] > div > select {
   color: var(--muted-foreground);
 }
 
-.masar-note
-  .bn-editor
-  .bn-block-content[data-content-type="codeBlock"]
-  > div
-  > select
-  > option {
+.masar-note .bn-editor .bn-block-content[data-content-type="codeBlock"] > div > select > option {
   color: var(--popover-foreground);
   background-color: var(--popover);
 }
@@ -389,13 +376,12 @@
   gap: 0.55rem;
   color: var(--muted-foreground);
   font-size: 0 !important;
-  background:
-    linear-gradient(
-      110deg,
-      color-mix(in oklab, var(--muted) 70%, transparent) 8%,
-      color-mix(in oklab, var(--muted) 35%, transparent) 18%,
-      color-mix(in oklab, var(--muted) 70%, transparent) 33%
-    );
+  background: linear-gradient(
+    110deg,
+    color-mix(in oklab, var(--muted) 70%, transparent) 8%,
+    color-mix(in oklab, var(--muted) 35%, transparent) 18%,
+    color-mix(in oklab, var(--muted) 70%, transparent) 33%
+  );
   background-size: 200% 100%;
   border: 1px dashed var(--border);
   border-radius: var(--radius-lg);

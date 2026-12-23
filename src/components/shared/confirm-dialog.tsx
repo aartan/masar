@@ -52,10 +52,7 @@ export function ConfirmDialog({
           <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             disabled={pending}
-            className={cn(
-              !destructive &&
-                "bg-primary text-primary-foreground hover:bg-primary/90",
-            )}
+            className={cn(!destructive && "bg-primary text-primary-foreground hover:bg-primary/90")}
             onClick={async (event) => {
               event.preventDefault();
               setBusy(true);

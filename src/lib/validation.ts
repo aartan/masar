@@ -25,10 +25,7 @@ export const dateOnlySchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a valid date")
   .refine((value) => {
     const parsed = new Date(`${value}T00:00:00.000Z`);
-    return (
-      !Number.isNaN(parsed.getTime()) &&
-      parsed.toISOString().slice(0, 10) === value
-    );
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   }, "Use a valid date");
 
 export const boardCreateSchema = z.object({
@@ -94,11 +91,7 @@ export const moveBoardSchema = z.object({
 });
 
 export const deleteProjectSchema = z.object({
-  confirmation: z
-    .string()
-    .trim()
-    .min(1, "Type the project name exactly to confirm.")
-    .max(80),
+  confirmation: z.string().trim().min(1, "Type the project name exactly to confirm.").max(80),
 });
 
 export const whiteboardSceneSchema = z.object({
@@ -108,7 +101,10 @@ export const whiteboardSceneSchema = z.object({
 export const noteDocumentSchema = z.object({
   format: z.enum(["rich", "markdown"]).optional(),
   document: z.string().optional(),
-  markdown: z.string().max(2 * 1024 * 1024).nullish(),
+  markdown: z
+    .string()
+    .max(2 * 1024 * 1024)
+    .nullish(),
 });
 
 export const imageUploadSchema = z.object({
@@ -116,7 +112,11 @@ export const imageUploadSchema = z.object({
 });
 
 export const imageCachePutSchema = z.object({
-  dataURL: z.string().trim().min(5).max(32 * 1024 * 1024),
+  dataURL: z
+    .string()
+    .trim()
+    .min(5)
+    .max(32 * 1024 * 1024),
 });
 
 export const columnCreateSchema = z.object({

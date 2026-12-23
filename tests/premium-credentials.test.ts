@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  parseCredentials,
-  parseEmail,
-  parseRegistration,
-} from "../src/lib/premium-credentials";
+import { parseCredentials, parseEmail, parseRegistration } from "../src/lib/premium-credentials";
 
 describe("desktop credential parsing", () => {
   it("trims the email but forwards the password exactly as typed", () => {
     const password = "  My  Correct Horse 🔐 Пароль  ";
-    expect(
-      parseCredentials({ email: "  User@Example.com  ", password }),
-    ).toEqual({ email: "User@Example.com", password });
+    expect(parseCredentials({ email: "  User@Example.com  ", password })).toEqual({
+      email: "User@Example.com",
+      password,
+    });
   });
 
   it("trims registration name and email but not password", () => {
@@ -31,26 +28,22 @@ describe("desktop credential parsing", () => {
 
   it("accepts a 128-character password with boundary padding", () => {
     const password = `  ${"a".repeat(128)}  `;
-    expect(
-      parseCredentials({ email: "user@example.com", password }).password,
-    ).toBe(password);
+    expect(parseCredentials({ email: "user@example.com", password }).password).toBe(password);
   });
 
   it("rejects missing, non-string, blank and oversized passwords", () => {
     const email = "user@example.com";
     expect(() => parseCredentials({ email })).toThrow("Password is required.");
-    expect(() => parseCredentials({ email, password: 12345 })).toThrow(
+    expect(() => parseCredentials({ email, password: 12345 })).toThrow("Password is required.");
+    expect(() => parseCredentials({ email, password: "   \t\n  " })).toThrow(
       "Password is required.",
     );
-    expect(() =>
-      parseCredentials({ email, password: "   \t\n  " }),
-    ).toThrow("Password is required.");
-    expect(() =>
-      parseCredentials({ email, password: "a".repeat(129) }),
-    ).toThrow("Password is too long.");
-    expect(() =>
-      parseCredentials({ email, password: ` ${"a".repeat(129)} ` }),
-    ).toThrow("Password is too long.");
+    expect(() => parseCredentials({ email, password: "a".repeat(129) })).toThrow(
+      "Password is too long.",
+    );
+    expect(() => parseCredentials({ email, password: ` ${"a".repeat(129)} ` })).toThrow(
+      "Password is too long.",
+    );
     expect(() =>
       parseCredentials({
         email,
@@ -61,9 +54,7 @@ describe("desktop credential parsing", () => {
 
   it("validates emails and input shapes", () => {
     expect(parseEmail("  user@example.com  ")).toBe("user@example.com");
-    expect(() => parseEmail("not-an-email")).toThrow(
-      "Enter a valid email address.",
-    );
+    expect(() => parseEmail("not-an-email")).toThrow("Enter a valid email address.");
     expect(() => parseEmail("  ")).toThrow("Email is required.");
     expect(() => parseCredentials(null)).toThrow("Invalid credentials.");
     expect(() => parseCredentials("nope")).toThrow("Invalid credentials.");

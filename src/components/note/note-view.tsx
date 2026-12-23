@@ -29,21 +29,14 @@ import {
   normalizeNoteCodeLanguages,
 } from "@/lib/note-code-block";
 import { parseNoteDocument, type NoteBlockRecord } from "@/lib/note-document";
-import {
-  hasFileDrag,
-  insertDroppedNoteImages,
-  isNoteEditorTarget,
-} from "@/lib/note-image-drop";
+import { hasFileDrag, insertDroppedNoteImages, isNoteEditorTarget } from "@/lib/note-image-drop";
 import {
   noteBlocksToMarkdown,
   noteMarkdownImageLine,
   noteMarkdownLossLabels,
   parseNoteMarkdownSafe,
 } from "@/lib/note-markdown";
-import {
-  registerEmbeddedNoteImages,
-  retryEmbeddedNoteImages,
-} from "@/lib/note-image-retry";
+import { registerEmbeddedNoteImages, retryEmbeddedNoteImages } from "@/lib/note-image-retry";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useNoteAutosave } from "@/lib/use-note-autosave";
 import { useNoteDocument } from "@/lib/use-note-document";
@@ -59,8 +52,12 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
   const { resolvedTheme } = useTheme();
   const { projects, refresh, imageStorage } = useWorkspace();
   const [board, setBoard] = React.useState(initialBoard);
-  const readOnly =
-    projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const [prevInitialBoard, setPrevInitialBoard] = React.useState(initialBoard);
+  if (prevInitialBoard !== initialBoard) {
+    setPrevInitialBoard(initialBoard);
+    setBoard(initialBoard);
+  }
+  const readOnly = projects.find((project) => project.id === board.projectId)?.archived ?? false;
 
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
@@ -80,22 +77,15 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
   /** Files behind markdown upload dock items, kept for retries. */
   const markdownUploadFilesRef = React.useRef(new Map<string, File>());
   const markdownUploadSequenceRef = React.useRef(0);
-  const boardIdRef = React.useRef(board.id);
-  boardIdRef.current = board.id;
   /** A rich document to mount the editor from instead of the persisted one. */
   const richOverrideRef = React.useRef<{
     document: string;
     updatedAt: string | null;
   } | null>(null);
-  const documentAdoptedRef = React.useRef(false);
   /** The export prepared for a pending rich -> markdown switch. */
   const markdownSwitchRef = React.useRef<string | null>(null);
   const [markdownLosses, setMarkdownLosses] = React.useState<string[]>([]);
   const [markdownConfirmOpen, setMarkdownConfirmOpen] = React.useState(false);
-
-  React.useEffect(() => {
-    setBoard(initialBoard);
-  }, [initialBoard]);
 
   const document = useNoteDocument(board.id);
   const autosave = useNoteAutosave({ boardId: board.id, readOnly });
@@ -161,57 +151,50 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     });
   };
 
-  const showLoading = useDelayedLoading(
-    editor === null && document.state.status === "loading",
-  );
+  const showLoading = useDelayedLoading(editor === null && document.state.status === "loading");
 
-  // Reset the editor whenever the board changes so a stale instance (or an
-  // in-flight response from the previous board) never feeds the new note.
-  React.useEffect(() => {
-    editorRef.current = null;
-    setEditor(null);
-    setOutlineOpen(false);
-    setNoteIsEmpty(false);
-    setFormat("rich");
-    setMarkdownSource("");
-    richOverrideRef.current = null;
-    documentAdoptedRef.current = false;
-    markdownSwitchRef.current = null;
-    setMarkdownConfirmOpen(false);
-    embeddedRegisteredRef.current.clear();
-    embeddedRegistrationRef.current = false;
-  }, [board.id]);
+  // BoardPage mounts NoteView with `key={boardId}`, so the board id never
+  // changes while this component is mounted: no stale instance or in-flight
+  // response from a previous board can ever reach this note.
 
   /**
    * Adopt the loaded content once per board: markdown notes hand their raw
    * source to the surface (and continue any interrupted save), rich notes
    * wait for the editor creation effect below.
    */
-  React.useEffect(() => {
-    if (document.state.status !== "ready") return;
-    if (document.state.boardId !== board.id) return;
-    if (documentAdoptedRef.current) return;
-    documentAdoptedRef.current = true;
-
+  const [adoptedBoardId, setAdoptedBoardId] = React.useState<string | null>(null);
+  if (
+    document.state.status === "ready" &&
+    document.state.boardId === board.id &&
+    adoptedBoardId !== board.id
+  ) {
+    setAdoptedBoardId(board.id);
     if (document.state.format === "markdown") {
-      const source =
-        document.state.adoptedPending?.content ?? document.state.markdown ?? "";
+      const source = document.state.adoptedPending?.content ?? document.state.markdown ?? "";
       setMarkdownSource(source);
       setNoteIsEmpty(source === "");
       setFormat("markdown");
-      autosave.setSavedMarkdown(source, document.state.updatedAt);
-      if (document.state.adoptedPending) {
-        autosave.adoptAndFlush(
-          "markdown",
-          document.state.adoptedPending.content,
-        );
-      } else {
-        autosave.markSaved();
-      }
     } else {
       setFormat("rich");
     }
-  }, [autosave, board.id, document.state]);
+  }
+
+  /** Registers the adopted content with the autosave loop, once per board. */
+  const autosaveAppliedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (autosaveAppliedRef.current) return;
+    if (adoptedBoardId !== board.id) return;
+    if (document.state.status !== "ready" || document.state.boardId !== board.id) return;
+    if (document.state.format !== "markdown") return;
+    autosaveAppliedRef.current = true;
+    const source = document.state.adoptedPending?.content ?? document.state.markdown ?? "";
+    autosave.setSavedMarkdown(source, document.state.updatedAt);
+    if (document.state.adoptedPending) {
+      autosave.adoptAndFlush("markdown", document.state.adoptedPending.content);
+    } else {
+      autosave.markSaved();
+    }
+  }, [adoptedBoardId, board.id, document.state, autosave]);
 
   /**
    * Surface images that were persisted as embedded data URLs. In a premium
@@ -227,10 +210,8 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
 
   const insertMarkdownImage = React.useCallback(
     async (file: File, existingId?: string) => {
-      const targetBoardId = boardIdRef.current;
-      const id =
-        existingId ??
-        `markdown-${Date.now()}-${++markdownUploadSequenceRef.current}`;
+      const targetBoardId = board.id;
+      const id = existingId ?? `markdown-${Date.now()}-${++markdownUploadSequenceRef.current}`;
       markdownUploadFilesRef.current.set(id, file);
       if (existingId === undefined) {
         uploads.start({ id, name: file.name || "Image" });
@@ -270,12 +251,9 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
           });
         }
 
-        // Insert only when the note that requested the upload is still open.
-        if (boardIdRef.current === targetBoardId) {
-          markdownSurfaceRef.current?.insertTextAtCaret(
-            noteMarkdownImageLine(file.name, url),
-          );
-        }
+        // The surface ref is null once this note unmounts, so the line can
+        // never be inserted into a different note's surface.
+        markdownSurfaceRef.current?.insertTextAtCaret(noteMarkdownImageLine(file.name, url));
       } catch (error) {
         uploads.finish(id, "failed", {
           message: errorMessage(error),
@@ -284,7 +262,7 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
         // The file stays registered so the dock can retry the upload.
       }
     },
-    [imageStorage, uploads],
+    [board.id, imageStorage, uploads],
   );
 
   const handleUploadRetry = React.useCallback(
@@ -384,9 +362,7 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     const instance = BlockNoteEditor.create({
       schema: NOTE_SCHEMA,
       extensions: [NOTE_SYNTAX_HIGHLIGHTING],
-      initialContent: empty
-        ? [{ type: "heading", props: { level: 1 } }]
-        : initialBlocks,
+      initialContent: empty ? [{ type: "heading", props: { level: 1 } }] : initialBlocks,
       uploadFile: uploadFile,
       dictionary: {
         ...en,
@@ -435,11 +411,9 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     const container = pageRef.current;
     if (!container) return;
     const applyAccept = () => {
-      container
-        .querySelectorAll<HTMLInputElement>('input[type="file"]')
-        .forEach((input) => {
-          if (input.accept !== IMAGE_ACCEPT) input.accept = IMAGE_ACCEPT;
-        });
+      container.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach((input) => {
+        if (input.accept !== IMAGE_ACCEPT) input.accept = IMAGE_ACCEPT;
+      });
     };
     applyAccept();
     const observer = new MutationObserver(applyAccept);
@@ -494,8 +468,7 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     const blocks = parseNoteMarkdownSafe(markdownSource);
     if (blocks === null) {
       toast.error("Could not switch back to rich text", {
-        description:
-          "The Markdown source could not be read. It was left unchanged.",
+        description: "The Markdown source could not be read. It was left unchanged.",
       });
       return;
     }
@@ -627,15 +600,15 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
         title="Switch to Markdown?"
         description={
           <>
-            Markdown can't keep every kind of formatting. In this note, the
-            following will be simplified:
+            Markdown can't keep every kind of formatting. In this note, the following will be
+            simplified:
             <ul className="mt-2 list-inside list-disc">
               {markdownLosses.map((loss) => (
                 <li key={loss}>{loss}</li>
               ))}
             </ul>
-            Your rich text version is kept stored; the simplified version is
-            used only while the note is in Markdown mode.
+            Your rich text version is kept stored; the simplified version is used only while the
+            note is in Markdown mode.
           </>
         }
         confirmLabel="Switch to Markdown"
@@ -688,9 +661,7 @@ function NoteLoadError({
           {icon}
         </span>
         <h1 className="font-display mt-4 text-xl font-semibold">{title}</h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-          {message}
-        </p>
+        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{message}</p>
         <Button className="mt-5" onClick={onAction}>
           {actionLabel}
         </Button>

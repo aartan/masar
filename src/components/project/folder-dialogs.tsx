@@ -47,9 +47,11 @@ export function CreateFolderDialog({
   const [name, setName] = React.useState("");
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) setName("");
-  }, [open]);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -138,22 +140,20 @@ export function FolderSettingsDialog({
   const [destination, setDestination] = React.useState(ROOT_VALUE);
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open && folder) {
       setName(folder.name);
       setDestination(folder.parentId ?? ROOT_VALUE);
     }
-  }, [open, folder]);
+  }
 
   const destinations = React.useMemo(() => {
     if (!folder) return [];
     const blocked = folderSubtreeIds(folders, folder.id);
     return folders
-      .filter(
-        (item) =>
-          item.projectId === folder.projectId &&
-          !blocked.has(item.id),
-      )
+      .filter((item) => item.projectId === folder.projectId && !blocked.has(item.id))
       .map((item) => ({ item, label: folderPathLabel(folders, item.id) }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [folder, folders]);
@@ -194,8 +194,8 @@ export function FolderSettingsDialog({
         <DialogHeader>
           <DialogTitle>Folder settings</DialogTitle>
           <DialogDescription>
-            Rename this folder or move it, with everything inside, to another
-            location in the project.
+            Rename this folder or move it, with everything inside, to another location in the
+            project.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -213,11 +213,7 @@ export function FolderSettingsDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="folder-settings-location">Location</Label>
-            <Select
-              value={destination}
-              onValueChange={setDestination}
-              disabled={loading}
-            >
+            <Select value={destination} onValueChange={setDestination} disabled={loading}>
               <SelectTrigger id="folder-settings-location">
                 <SelectValue />
               </SelectTrigger>
@@ -262,29 +258,25 @@ export function MoveFolderDialog({
   folders: FolderSummary[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onMoved?: (destination: {
-    projectId: string;
-    folderId: string | null;
-  }) => void;
+  onMoved?: (destination: { projectId: string; folderId: string | null }) => void;
 }) {
   const [destination, setDestination] = React.useState(ROOT_VALUE);
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open && folder) {
       setDestination(folder.parentId ?? ROOT_VALUE);
       setLoading(false);
     }
-  }, [open, folder]);
+  }
 
   const destinations = React.useMemo(() => {
     if (!folder) return [];
     const blocked = folderSubtreeIds(folders, folder.id);
     return folders
-      .filter(
-        (item) =>
-          item.projectId === folder.projectId && !blocked.has(item.id),
-      )
+      .filter((item) => item.projectId === folder.projectId && !blocked.has(item.id))
       .map((item) => ({ item, label: folderPathLabel(folders, item.id) }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [folder, folders]);
@@ -321,18 +313,14 @@ export function MoveFolderDialog({
         <DialogHeader>
           <DialogTitle>Move folder</DialogTitle>
           <DialogDescription>
-            Choose a new location for <strong>{folder?.name}</strong>. Spaces and
-            subfolders inside it move with it.
+            Choose a new location for <strong>{folder?.name}</strong>. Spaces and subfolders inside
+            it move with it.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="move-folder-location">Location</Label>
-            <Select
-              value={destination}
-              onValueChange={setDestination}
-              disabled={loading}
-            >
+            <Select value={destination} onValueChange={setDestination} disabled={loading}>
               <SelectTrigger id="move-folder-location" autoFocus>
                 <SelectValue />
               </SelectTrigger>
@@ -410,8 +398,8 @@ export function DeleteFolderDialog({
         <DialogHeader>
           <DialogTitle>Delete folder</DialogTitle>
           <DialogDescription>
-            Delete <strong>{folder?.name}</strong>? Spaces and subfolders inside
-            it are kept and moved to {parentLabel}. No tasks are deleted.
+            Delete <strong>{folder?.name}</strong>? Spaces and subfolders inside it are kept and
+            moved to {parentLabel}. No tasks are deleted.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>

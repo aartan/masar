@@ -1,21 +1,9 @@
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  nativeTheme,
-  net,
-  shell,
-} from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, shell } from "electron";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
 import { DELETE_ACCOUNT_PHRASE } from "../../src/lib/premium-types";
-import type {
-  AccountDeletionResult,
-  PremiumStatus,
-  SyncStatus,
-} from "../../src/lib/premium-types";
+import type { AccountDeletionResult, PremiumStatus, SyncStatus } from "../../src/lib/premium-types";
 import {
   parseCredentials,
   parseEmail,
@@ -25,13 +13,7 @@ import {
 import type { DesktopState, ThemePreference } from "../../src/lib/desktop-bridge";
 import { installAppMenu } from "./menu";
 import { registerLifecycle } from "./lifecycle";
-import {
-  databaseUrl,
-  logFile,
-  rendererDir,
-  syncDatabaseUrl,
-  syncDirectory,
-} from "./paths";
+import { databaseUrl, logFile, rendererDir, syncDatabaseUrl, syncDirectory } from "./paths";
 import { PremiumApiClient, PremiumApiError } from "./premium/client";
 import { removeSyncMirrorFiles } from "./premium/local-data";
 import { SyncEngine } from "./premium/sync-engine";
@@ -44,11 +26,7 @@ import {
 import { readThemePreference, resolveApiUrl, writeThemePreference } from "./settings";
 import { getFreePort } from "./server/free-port";
 import { waitForHealth } from "./server/health";
-import {
-  runMigrations,
-  startServer,
-  type ServerHandle,
-} from "./server/start";
+import { runMigrations, startServer, type ServerHandle } from "./server/start";
 
 const MAX_PORT_ATTEMPTS = 3;
 const HEALTH_TIMEOUT_MS = 60_000;
@@ -167,10 +145,7 @@ async function getPremiumStatus(): Promise<PremiumStatus> {
       entitlement: null,
       subscription: null,
       billingConfigured: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Could not reach the premium sync server.",
+      error: error instanceof Error ? error.message : "Could not reach the premium sync server.",
     };
   }
 }
@@ -353,10 +328,7 @@ function watchServerExit(handle: ServerHandle): void {
     // Ignore the exit of a server that was deliberately replaced by a
     // workspace switch or an intentional shutdown.
     if (shuttingDown || server !== handle) return;
-    fatal(
-      "Masar local workspace stopped",
-      `The local API exited unexpectedly (code ${exitCode}).`,
-    );
+    fatal("Masar local workspace stopped", `The local API exited unexpectedly (code ${exitCode}).`);
   });
 }
 
@@ -375,9 +347,7 @@ function switchWorkspace(
   syncUser: StoredPremiumSession["user"] | null,
   reloadPath = "/",
 ): Promise<void> {
-  const next = switchQueue.then(() =>
-    performWorkspaceSwitch(syncUser, reloadPath),
-  );
+  const next = switchQueue.then(() => performWorkspaceSwitch(syncUser, reloadPath));
   switchQueue = next.catch(() => undefined);
   return next;
 }
@@ -410,9 +380,7 @@ async function performWorkspaceSwitch(
     return;
   }
 
-  const targetDatabaseUrl = syncUser
-    ? syncDatabaseUrl(syncUser.id)
-    : databaseUrl();
+  const targetDatabaseUrl = syncUser ? syncDatabaseUrl(syncUser.id) : databaseUrl();
 
   const previous = server;
   server = null;
@@ -464,9 +432,7 @@ async function bootstrap(): Promise<void> {
     clearPremiumSession();
     session = null;
   }
-  premiumClient = session
-    ? new PremiumApiClient(session.apiUrl, session.token)
-    : null;
+  premiumClient = session ? new PremiumApiClient(session.apiUrl, session.token) : null;
 
   if (isDevMode()) {
     origin = process.env.MASAR_DEV_SERVER_URL!.trim();
@@ -482,9 +448,7 @@ async function bootstrap(): Promise<void> {
   // A stored premium session means the app opens that account's sync mirror;
   // otherwise the local workspace.
   const syncUser = session?.user ?? null;
-  const targetDatabaseUrl = syncUser
-    ? syncDatabaseUrl(syncUser.id)
-    : databaseUrl();
+  const targetDatabaseUrl = syncUser ? syncDatabaseUrl(syncUser.id) : databaseUrl();
 
   const { code, stderr } = await runMigrations(log, targetDatabaseUrl);
   if (code !== 0) {
@@ -523,9 +487,10 @@ function expireSession(): void {
  * No local workspace data is touched: the mirror starts empty (or resumes the
  * account's previous mirror) and is filled from the API by the sync engine.
  */
-async function adoptSession(
-  auth: { token: string; user: StoredPremiumSession["user"] },
-): Promise<void> {
+async function adoptSession(auth: {
+  token: string;
+  user: StoredPremiumSession["user"];
+}): Promise<void> {
   if (!activeApiUrl) throw new Error("No API address is configured.");
   const next: StoredPremiumSession = {
     apiUrl: activeApiUrl,
@@ -573,9 +538,7 @@ async function disconnectSession(): Promise<void> {
  * cleanup step fails after the remote deletion succeeded, the account is still
  * gone; the caller receives a warning instead of a misleading failure.
  */
-async function deletePremiumAccount(
-  confirmation: string,
-): Promise<AccountDeletionResult> {
+async function deletePremiumAccount(confirmation: string): Promise<AccountDeletionResult> {
   if (confirmation !== DELETE_ACCOUNT_PHRASE) {
     throw new Error(`Type "${DELETE_ACCOUNT_PHRASE}" exactly to confirm.`);
   }
@@ -669,8 +632,7 @@ async function requestLocalApi<T = unknown>(
   if (!apiOrigin) throw new Error("The local workspace is not available.");
   const response = await fetch(`${apiOrigin}${path}`, {
     method: init.method ?? "GET",
-    headers:
-      init.body === undefined ? {} : { "Content-Type": "application/json" },
+    headers: init.body === undefined ? {} : { "Content-Type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     signal: AbortSignal.timeout(30_000),
   });
@@ -695,10 +657,7 @@ async function requestLocalApi<T = unknown>(
  * first so the conflict inbox stops returning it; the local apply is
  * idempotent and can be retried if the process dies in between.
  */
-async function resolveSyncConflict(
-  conflictId: string,
-  choice: "cloud" | "local",
-): Promise<void> {
+async function resolveSyncConflict(conflictId: string, choice: "cloud" | "local"): Promise<void> {
   const client = requireClient();
   const detail = await client.resolveConflict(conflictId, choice);
   if (choice === "cloud") {
@@ -770,14 +729,11 @@ function registerIpc(): void {
     return getPremiumStatus();
   });
 
-  ipcMain.handle(
-    "masar:premium-request-password-reset",
-    async (_event, input: unknown) => {
-      const email = parseEmail(input);
-      const client = new PremiumApiClient(activeApiUrl, null);
-      return client.requestPasswordReset(email);
-    },
-  );
+  ipcMain.handle("masar:premium-request-password-reset", async (_event, input: unknown) => {
+    const email = parseEmail(input);
+    const client = new PremiumApiClient(activeApiUrl, null);
+    return client.requestPasswordReset(email);
+  });
 
   ipcMain.handle("masar:premium-logout", async () => {
     await disconnectSession();
@@ -823,20 +779,17 @@ function registerIpc(): void {
     return syncEngine.syncNow("manual");
   });
 
-  ipcMain.handle(
-    "masar:resolve-sync-conflict",
-    async (_event, input: unknown) => {
-      if (!input || typeof input !== "object") {
-        throw new Error("Invalid conflict resolution.");
-      }
-      const record = input as Record<string, unknown>;
-      const conflictId = requireTrimmedString(record.conflictId, "Conflict", 120);
-      if (record.choice !== "cloud" && record.choice !== "local") {
-        throw new Error("Choose which version to keep.");
-      }
-      await resolveSyncConflict(conflictId, record.choice);
-    },
-  );
+  ipcMain.handle("masar:resolve-sync-conflict", async (_event, input: unknown) => {
+    if (!input || typeof input !== "object") {
+      throw new Error("Invalid conflict resolution.");
+    }
+    const record = input as Record<string, unknown>;
+    const conflictId = requireTrimmedString(record.conflictId, "Conflict", 120);
+    if (record.choice !== "cloud" && record.choice !== "local") {
+      throw new Error("Choose which version to keep.");
+    }
+    await resolveSyncConflict(conflictId, record.choice);
+  });
 
   ipcMain.handle("masar:notify-data-change", () => {
     syncEngine.notifyDataChanged();

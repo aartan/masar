@@ -18,9 +18,7 @@ function sceneHasRectangleElement(scene: string): boolean {
     const parsed = JSON.parse(scene) as {
       elements?: Array<{ type?: string }>;
     };
-    return (parsed.elements ?? []).some(
-      (element) => element.type === "rectangle",
-    );
+    return (parsed.elements ?? []).some((element) => element.type === "rectangle");
   } catch {
     return false;
   }
@@ -45,9 +43,7 @@ async function drawRectangle(page: Page): Promise<void> {
   await page.mouse.up();
 }
 
-test("shows image storage feedback while a whiteboard scene saves", async ({
-  page,
-}) => {
+test("shows image storage feedback while a whiteboard scene saves", async ({ page }) => {
   const boardName = uniqueName("E2E Whiteboard Upload");
   let boardId: string | undefined;
 
@@ -84,9 +80,7 @@ test("shows image storage feedback while a whiteboard scene saves", async ({
 
     await expect
       .poll(async () => {
-        const response = await page.request.get(
-          `/api/boards/${boardId}/scene`,
-        );
+        const response = await page.request.get(`/api/boards/${boardId}/scene`);
         const body = (await response.json()) as {
           scene: { scene: string };
         };
@@ -94,9 +88,7 @@ test("shows image storage feedback while a whiteboard scene saves", async ({
           files?: Record<string, { dataURL?: unknown }>;
         };
         return Object.values(scene.files ?? {}).some(
-          (file) =>
-            typeof file.dataURL === "string" &&
-            file.dataURL.startsWith("data:image/"),
+          (file) => typeof file.dataURL === "string" && file.dataURL.startsWith("data:image/"),
         );
       })
       .toBe(true);
@@ -105,9 +97,7 @@ test("shows image storage feedback while a whiteboard scene saves", async ({
   }
 });
 
-test("opens a whiteboard from the sidebar, autosaves drawings and renames it", async ({
-  page,
-}) => {
+test("opens a whiteboard from the sidebar, autosaves drawings and renames it", async ({ page }) => {
   const errors = collectPageErrors(page);
   const project = await createProject(page.request, uniqueName("Whiteboard project"));
   const whiteboardName = uniqueName("Canvas");
@@ -129,9 +119,7 @@ test("opens a whiteboard from the sidebar, autosaves drawings and renames it", a
     await whiteboardLink.click();
     await expect(page).toHaveURL(new RegExp(`/boards/${whiteboard.id}$`));
     await expect(page.locator(".excalidraw")).toBeVisible({ timeout: 15_000 });
-    await expect(
-      page.getByText(whiteboardDescription, { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText(whiteboardDescription, { exact: true })).toBeVisible();
 
     const canvas = page.locator(".excalidraw canvas.interactive").first();
     const box = await canvas.boundingBox();
@@ -145,9 +133,7 @@ test("opens a whiteboard from the sidebar, autosaves drawings and renames it", a
     await expect
       .poll(
         async () => {
-          const sceneResponse = await page.request.get(
-            `/api/boards/${whiteboard.id}/scene`,
-          );
+          const sceneResponse = await page.request.get(`/api/boards/${whiteboard.id}/scene`);
           if (!sceneResponse.ok()) return false;
           const sceneBody = (await sceneResponse.json()) as {
             scene: { scene: string };
@@ -160,14 +146,10 @@ test("opens a whiteboard from the sidebar, autosaves drawings and renames it", a
 
     await page.reload();
     await expect(page.locator(".excalidraw")).toBeVisible({ timeout: 15_000 });
-    await expect(
-      page.getByText(whiteboardDescription, { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText(whiteboardDescription, { exact: true })).toBeVisible();
 
     const renamed = `${whiteboardName} renamed`;
-    await page
-      .getByRole("button", { name: "Whiteboard settings" })
-      .click();
+    await page.getByRole("button", { name: "Whiteboard settings" }).click();
     const settings = page.getByRole("dialog");
     await settings.getByLabel("Name").fill(renamed);
     await settings.getByRole("button", { name: "Save changes" }).click();
@@ -218,9 +200,7 @@ test("shows a load error and reloads the whiteboard scene", async ({ page }) => 
 
     await page.getByRole("button", { name: "Reload", exact: true }).click();
     await expect(page.locator(".excalidraw")).toBeVisible({ timeout: 15_000 });
-    await expect(
-      page.locator(".masar-whiteboard canvas.interactive").first(),
-    ).toBeVisible();
+    await expect(page.locator(".masar-whiteboard canvas.interactive").first()).toBeVisible();
     await expect(
       page.getByRole("heading", {
         name: "Could not load this whiteboard",
@@ -289,9 +269,7 @@ test("shows a save error and retries the whiteboard save", async ({ page }) => {
 
     await expect
       .poll(async () => {
-        const response = await page.request.get(
-          `/api/boards/${boardId}/scene`,
-        );
+        const response = await page.request.get(`/api/boards/${boardId}/scene`);
         const body = (await response.json()) as {
           scene: { scene: string };
         };
@@ -303,9 +281,7 @@ test("shows a save error and retries the whiteboard save", async ({ page }) => {
   }
 });
 
-test("shows the too-large status when a whiteboard save is rejected", async ({
-  page,
-}) => {
+test("shows the too-large status when a whiteboard save is rejected", async ({ page }) => {
   const boardName = uniqueName("E2E Whiteboard Too Large");
   let boardId: string | undefined;
 
@@ -329,8 +305,7 @@ test("shows the too-large status when a whiteboard save is rejected", async ({
         status: 413,
         contentType: "application/json",
         body: JSON.stringify({
-          error:
-            "This whiteboard is too large to save. Reduce the number or size of images.",
+          error: "This whiteboard is too large to save. Reduce the number or size of images.",
         }),
       });
     });
@@ -349,9 +324,7 @@ test("shows the too-large status when a whiteboard save is rejected", async ({
   }
 });
 
-test("rejects non-image whiteboard drops with a clear error", async ({
-  page,
-}) => {
+test("rejects non-image whiteboard drops with a clear error", async ({ page }) => {
   const boardName = uniqueName("E2E Whiteboard Rejection");
   let boardId: string | undefined;
 
@@ -390,15 +363,11 @@ test("rejects non-image whiteboard drops with a clear error", async ({
         exact: true,
       }),
     ).toBeVisible();
-    await expect(
-      page.getByText(/notes\.txt: choose .* images\./),
-    ).toBeVisible();
+    await expect(page.getByText(/notes\.txt: choose .* images\./)).toBeVisible();
 
     await expect
       .poll(async () => {
-        const response = await page.request.get(
-          `/api/boards/${boardId}/scene`,
-        );
+        const response = await page.request.get(`/api/boards/${boardId}/scene`);
         const body = (await response.json()) as {
           scene: { scene: string };
         };
@@ -413,9 +382,7 @@ test("rejects non-image whiteboard drops with a clear error", async ({
   }
 });
 
-test("surfaces a failed cloud upload and retries with a canonical scene", async ({
-  page,
-}) => {
+test("surfaces a failed cloud upload and retries with a canonical scene", async ({ page }) => {
   const boardName = uniqueName("E2E Whiteboard Cloud Retry");
   const imageId = "image-e2e-whiteboard-retry";
   let boardId: string | undefined;
@@ -484,9 +451,7 @@ test("surfaces a failed cloud upload and retries with a canonical scene", async 
       clientY: box.y + box.height / 2,
     });
 
-    const failedDock = page
-      .getByRole("status")
-      .filter({ hasText: "Couldn’t upload 1 image" });
+    const failedDock = page.getByRole("status").filter({ hasText: "Couldn’t upload 1 image" });
     await expect(failedDock).toBeVisible({ timeout: 15_000 });
     await expect(
       failedDock.getByText("Cloud upload failed. Stored on this device.", {
@@ -501,9 +466,7 @@ test("surfaces a failed cloud upload and retries with a canonical scene", async 
 
     await expect
       .poll(async () => {
-        const response = await page.request.get(
-          `/api/boards/${boardId}/scene`,
-        );
+        const response = await page.request.get(`/api/boards/${boardId}/scene`);
         const body = (await response.json()) as {
           scene: { scene: string };
         };
@@ -511,20 +474,14 @@ test("surfaces a failed cloud upload and retries with a canonical scene", async 
           files?: Record<string, { dataURL?: unknown }>;
         };
         return Object.values(scene.files ?? {}).some(
-          (file) =>
-            typeof file.dataURL === "string" &&
-            file.dataURL.startsWith("data:image/"),
+          (file) => typeof file.dataURL === "string" && file.dataURL.startsWith("data:image/"),
         );
       })
       .toBe(true);
 
     await retry.click();
-    await expect(
-      page.getByText("Uploaded to cloud storage", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Couldn’t upload 1 image", { exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByText("Uploaded to cloud storage", { exact: true })).toBeVisible();
+    await expect(page.getByText("Couldn’t upload 1 image", { exact: true })).toHaveCount(0);
     expect(putAttempts).toBeGreaterThanOrEqual(2);
   } finally {
     if (boardId) await deleteBoard(page.request, boardId);

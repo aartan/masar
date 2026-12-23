@@ -11,9 +11,7 @@ import {
 } from "./helpers";
 
 test.describe("note markdown mode", () => {
-  test("switches to Markdown, edits, previews, persists and switches back", async ({
-    page,
-  }) => {
+  test("switches to Markdown, edits, previews, persists and switches back", async ({ page }) => {
     const errors = collectPageErrors(page);
     const noteName = uniqueName("E2E Markdown");
     let boardId: string | undefined;
@@ -33,18 +31,14 @@ test.describe("note markdown mode", () => {
       await expectStoredNote(page.request, board.id, {
         document: expect.stringContaining("Hello markdown"),
       });
-      const richDocument = (await readStoredNote(page.request, board.id))
-        .document;
+      const richDocument = (await readStoredNote(page.request, board.id)).document;
 
-      await page
-        .getByRole("button", { name: "Switch to Markdown" })
-        .click();
+      await page.getByRole("button", { name: "Switch to Markdown" }).click();
       const source = page.getByRole("textbox", { name: "Markdown source" });
       await expect(source).toBeVisible();
       await expect(source).toHaveValue(/Hello markdown/);
 
-      const markdown =
-        "# Hello markdown\n\n**bold** text and a list:\n\n- one\n- two\n- [x] done";
+      const markdown = "# Hello markdown\n\n**bold** text and a list:\n\n- one\n- two\n- [x] done";
       await source.fill(markdown);
       await expectStoredNote(page.request, board.id, {
         format: "markdown",
@@ -61,9 +55,7 @@ test.describe("note markdown mode", () => {
       await expect(source).toHaveValue(markdown);
 
       await page.reload();
-      await expect(
-        page.getByRole("textbox", { name: "Markdown source" }),
-      ).toHaveValue(markdown);
+      await expect(page.getByRole("textbox", { name: "Markdown source" })).toHaveValue(markdown);
       // The rich document is never overwritten while in markdown mode.
       expect(await readStoredNote(page.request, board.id)).toMatchObject({
         format: "markdown",
@@ -71,34 +63,22 @@ test.describe("note markdown mode", () => {
         document: richDocument,
       });
 
-      await page
-        .getByRole("button", { name: "Switch to rich text" })
-        .click();
+      await page.getByRole("button", { name: "Switch to rich text" }).click();
       const rich = page.locator(".masar-note .bn-editor");
       await expect(rich).toBeVisible();
       await expect(rich).toContainText("Hello markdown");
       await expect(rich).toContainText("bold");
-      await expect(
-        rich.locator('[data-content-type="heading"]').first(),
-      ).toBeVisible();
-      await expect(
-        rich.locator('[data-content-type="bulletListItem"]'),
-      ).toHaveCount(2);
-      await expect(
-        rich.locator('[data-content-type="checkListItem"]'),
-      ).toHaveCount(1);
+      await expect(rich.locator('[data-content-type="heading"]').first()).toBeVisible();
+      await expect(rich.locator('[data-content-type="bulletListItem"]')).toHaveCount(2);
+      await expect(rich.locator('[data-content-type="checkListItem"]')).toHaveCount(1);
       await expectStoredNote(page.request, board.id, {
         format: "rich",
         document: expect.stringContaining("done"),
       });
 
       await page.reload();
-      await expect(page.locator(".masar-note .bn-editor")).toContainText(
-        "Hello markdown",
-      );
-      await expect(page.locator(".masar-note .bn-editor")).toContainText(
-        "done",
-      );
+      await expect(page.locator(".masar-note .bn-editor")).toContainText("Hello markdown");
+      await expect(page.locator(".masar-note .bn-editor")).toContainText("done");
 
       expect(errors).toEqual([]);
     } finally {
@@ -106,9 +86,7 @@ test.describe("note markdown mode", () => {
     }
   });
 
-  test("warns before a lossy switch and never converts the stored document", async ({
-    page,
-  }) => {
+  test("warns before a lossy switch and never converts the stored document", async ({ page }) => {
     const errors = collectPageErrors(page);
     const noteName = uniqueName("E2E Markdown Loss");
     let boardId: string | undefined;
@@ -129,12 +107,9 @@ test.describe("note markdown mode", () => {
       await expectStoredNote(page.request, board.id, {
         document: expect.stringMatching(/"styles":\{[^}]*"backgroundColor"/),
       });
-      const richDocument = (await readStoredNote(page.request, board.id))
-        .document;
+      const richDocument = (await readStoredNote(page.request, board.id)).document;
 
-      await page
-        .getByRole("button", { name: "Switch to Markdown" })
-        .click();
+      await page.getByRole("button", { name: "Switch to Markdown" }).click();
       const dialog = page.getByRole("alertdialog");
       await expect(dialog.getByText("Switch to Markdown?")).toBeVisible();
       await expect(dialog.getByText("Highlight colors")).toBeVisible();
@@ -143,13 +118,9 @@ test.describe("note markdown mode", () => {
 
       // Confirming switches the surface, but the stored rich document stays
       // byte-for-byte the original.
-      await page
-        .getByRole("button", { name: "Switch to Markdown" })
-        .click();
+      await page.getByRole("button", { name: "Switch to Markdown" }).click();
       await dialog.getByRole("button", { name: "Switch to Markdown" }).click();
-      await expect(
-        page.getByRole("textbox", { name: "Markdown source" }),
-      ).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Markdown source" })).toBeVisible();
 
       await expectStoredNote(page.request, board.id, {
         format: "markdown",
@@ -162,9 +133,7 @@ test.describe("note markdown mode", () => {
     }
   });
 
-  test("inserts an image from Markdown mode and previews it", async ({
-    page,
-  }) => {
+  test("inserts an image from Markdown mode and previews it", async ({ page }) => {
     const errors = collectPageErrors(page);
     const noteName = uniqueName("E2E Markdown Image");
     let boardId: string | undefined;
@@ -215,9 +184,9 @@ test.describe("note markdown mode", () => {
       await expect(image).toHaveAttribute("src", /^data:image\/png;base64,/);
 
       await page.reload();
-      await expect(
-        page.getByRole("textbox", { name: "Markdown source" }),
-      ).toHaveValue(/!\[markdown-image\.png\]\(data:image\/png;base64,/);
+      await expect(page.getByRole("textbox", { name: "Markdown source" })).toHaveValue(
+        /!\[markdown-image\.png\]\(data:image\/png;base64,/,
+      );
 
       expect(errors).toEqual([]);
     } finally {
@@ -225,9 +194,7 @@ test.describe("note markdown mode", () => {
     }
   });
 
-  test("opens existing rich notes untouched and with no markdown conversion", async ({
-    page,
-  }) => {
+  test("opens existing rich notes untouched and with no markdown conversion", async ({ page }) => {
     const errors = collectPageErrors(page);
     const noteName = uniqueName("E2E Markdown Compat");
     let boardId: string | undefined;
@@ -249,12 +216,8 @@ test.describe("note markdown mode", () => {
 
       await page.reload();
       await expect(page.locator(".masar-note .bn-editor")).toBeVisible();
-      await expect(
-        page.getByRole("textbox", { name: "Markdown source" }),
-      ).toHaveCount(0);
-      await expect(page.locator(".masar-note .bn-editor")).toContainText(
-        "Plain rich content",
-      );
+      await expect(page.getByRole("textbox", { name: "Markdown source" })).toHaveCount(0);
+      await expect(page.locator(".masar-note .bn-editor")).toContainText("Plain rich content");
 
       expect(errors).toEqual([]);
     } finally {

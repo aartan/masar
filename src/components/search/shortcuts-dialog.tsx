@@ -30,16 +30,11 @@ export function ShortcutsDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>
-            Move through Masar without reaching for the mouse.
-          </DialogDescription>
+          <DialogDescription>Move through Masar without reaching for the mouse.</DialogDescription>
         </DialogHeader>
         <div className="divide-y divide-border/60">
           {SHORTCUTS.map((shortcut) => (
-            <div
-              key={shortcut.label}
-              className="flex items-center justify-between gap-6 py-2.5"
-            >
+            <div key={shortcut.label} className="flex items-center justify-between gap-6 py-2.5">
               <span className="text-[13px] text-muted-foreground">
                 {shortcut.label}
                 {shortcut.alternate && (
@@ -59,8 +54,8 @@ export function ShortcutsDialog({
           ))}
         </div>
         <p className="rounded-lg bg-muted/60 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
-          Tip: every card has a drag handle. Keyboard drag-and-drop is available
-          when the handle is focused.
+          Tip: every card has a drag handle. Keyboard drag-and-drop is available when the handle is
+          focused.
         </p>
       </DialogContent>
     </Dialog>

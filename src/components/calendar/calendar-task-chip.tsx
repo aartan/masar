@@ -4,11 +4,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { AlertTriangle, GripVertical } from "lucide-react";
 
 import { PriorityBars } from "@/components/shared/task-meta";
-import {
-  getCalendarTaskStatus,
-  type CalendarTask,
-  type CalendarTaskStatus,
-} from "@/lib/calendar";
+import { getCalendarTaskStatus, type CalendarTask, type CalendarTaskStatus } from "@/lib/calendar";
 import { cn } from "@/lib/utils";
 
 const STATUS_BORDER: Record<CalendarTaskStatus, string> = {
@@ -17,18 +13,6 @@ const STATUS_BORDER: Record<CalendarTaskStatus, string> = {
   today: "border-l-amber-500 bg-amber-500/[0.06]",
   upcoming: "border-l-sky-500/70",
 };
-
-const STATUS_DOT: Record<CalendarTaskStatus, string> = {
-  completed: "bg-emerald-500",
-  overdue: "bg-rose-500",
-  today: "bg-amber-500",
-  upcoming: "bg-sky-500",
-};
-
-export function getTaskStatusDotClass(task: CalendarTask): string {
-  if (!task.dueDate) return "bg-muted-foreground/30";
-  return STATUS_DOT[getCalendarTaskStatus(task.dueDate, task.columnDone)];
-}
 
 export function CalendarTaskChip({
   task,
@@ -49,9 +33,7 @@ export function CalendarTaskChip({
       dueDate: task.dueDate,
     },
   });
-  const status = task.dueDate
-    ? getCalendarTaskStatus(task.dueDate, task.columnDone)
-    : "upcoming";
+  const status = task.dueDate ? getCalendarTaskStatus(task.dueDate, task.columnDone) : "upcoming";
   const detailed = layout !== "compact";
   const card = layout === "card";
 

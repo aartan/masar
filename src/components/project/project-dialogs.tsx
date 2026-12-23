@@ -34,12 +34,14 @@ export function RenameProjectDialog({
   const [description, setDescription] = React.useState("");
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open && project) {
       setName(project.name);
       setDescription(project.description ?? "");
     }
-  }, [open, project]);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -86,8 +88,7 @@ export function RenameProjectDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="project-description">
-              Description{" "}
-              <span className="font-normal text-muted-foreground">optional</span>
+              Description <span className="font-normal text-muted-foreground">optional</span>
             </Label>
             <Textarea
               id="project-description"
@@ -132,12 +133,14 @@ export function CreateProjectDialog({
   const [description, setDescription] = React.useState("");
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) {
       setName("");
       setDescription("");
     }
-  }, [open]);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -185,8 +188,7 @@ export function CreateProjectDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="new-project-description">
-              Description{" "}
-              <span className="font-normal text-muted-foreground">optional</span>
+              Description <span className="font-normal text-muted-foreground">optional</span>
             </Label>
             <Textarea
               id="new-project-description"
@@ -232,9 +234,11 @@ export function DeleteProjectDialog({
   const [confirmation, setConfirmation] = React.useState("");
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) setConfirmation("");
-  }, [open]);
+  }
 
   const boardCount = project?.boardCount ?? 0;
   const taskCount = project?.taskCount ?? 0;
@@ -269,11 +273,10 @@ export function DeleteProjectDialog({
         <DialogHeader>
           <DialogTitle>Delete project</DialogTitle>
           <DialogDescription>
-            This permanently deletes <strong>{project?.name}</strong>. It
-            contains {boardCount} space{boardCount === 1 ? "" : "s"} (
-            {project?.kanbanCount ?? 0} Kanban, {whiteboardCount} Whiteboard,{" "}
-            {noteCount} Note) and {taskCount} task{taskCount === 1 ? "" : "s"}.
-            This cannot be undone.
+            This permanently deletes <strong>{project?.name}</strong>. It contains {boardCount}{" "}
+            space{boardCount === 1 ? "" : "s"} ({project?.kanbanCount ?? 0} Kanban,{" "}
+            {whiteboardCount} Whiteboard, {noteCount} Note) and {taskCount} task
+            {taskCount === 1 ? "" : "s"}. This cannot be undone.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5">

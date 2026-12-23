@@ -1,12 +1,4 @@
-import {
-  AlertTriangle,
-  Check,
-  CloudOff,
-  ImageIcon,
-  Loader2,
-  RefreshCw,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Check, CloudOff, ImageIcon, Loader2, RefreshCw, X } from "lucide-react";
 
 import {
   isActiveImageUpload,
@@ -35,9 +27,7 @@ export function ImageUploadDock({
   const local = items.filter((item) => item.phase === "local");
   const done = items.filter((item) => item.phase === "done");
 
-  const verb = active.some(
-    (item) => item.phase === "uploading" || item.phase === "processing",
-  )
+  const verb = active.some((item) => item.phase === "uploading" || item.phase === "processing")
     ? "Uploading"
     : active.some((item) => item.phase === "saving")
       ? "Saving"
@@ -75,9 +65,7 @@ export function ImageUploadDock({
           ) : (
             <Check className="size-4 shrink-0 text-success" />
           )}
-          <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">
-            {headline}
-          </span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{headline}</span>
         </div>
 
         <ul className="max-h-64 overflow-y-auto scrollbar-thin">
@@ -134,9 +122,7 @@ function ImageUploadRow({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <p className="min-w-0 flex-1 truncate text-[12px] font-medium">
-              {item.name}
-            </p>
+            <p className="min-w-0 flex-1 truncate text-[12px] font-medium">{item.name}</p>
             {retryable && (
               <button
                 type="button"
@@ -173,11 +159,7 @@ function ImageUploadRow({
               aria-label={`Uploading ${item.name}`}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-valuenow={
-                item.progress === null
-                  ? undefined
-                  : Math.round(item.progress * 100)
-              }
+              aria-valuenow={item.progress === null ? undefined : Math.round(item.progress * 100)}
             >
               <div
                 className={cn(

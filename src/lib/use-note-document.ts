@@ -2,10 +2,7 @@ import * as React from "react";
 
 import { api, errorMessage } from "@/lib/client-api";
 import { isWellFormedNoteDocument, parseNoteDocument } from "@/lib/note-document";
-import {
-  apiNoteImageCacheReader,
-  hydrateNoteImages,
-} from "@/lib/note-image-hydration";
+import { apiNoteImageCacheReader, hydrateNoteImages } from "@/lib/note-image-hydration";
 import {
   forgetPendingDocument,
   takePendingDocument,
@@ -74,13 +71,11 @@ export function useNoteDocument(boardId: string): NoteDocumentLoad {
 
         const storedFormat: NoteFormat =
           result.document.format === "markdown" ? "markdown" : "rich";
-        const persistedForPending =
-          storedFormat === "markdown" ? markdown ?? "" : raw;
+        const persistedForPending = storedFormat === "markdown" ? (markdown ?? "") : raw;
         const pending = takePendingDocument(boardId, persistedForPending);
         const usablePending =
           pending !== null &&
-          (pending.format === "markdown" ||
-            parseNoteDocument(pending.content) !== null)
+          (pending.format === "markdown" || parseNoteDocument(pending.content) !== null)
             ? pending
             : null;
         if (pending !== null && usablePending === null) {
@@ -91,16 +86,11 @@ export function useNoteDocument(boardId: string): NoteDocumentLoad {
 
         // An unsaved format switch is the newest state, so the pending format
         // wins over the persisted row.
-        const format: NoteFormat =
-          usablePending?.format ?? storedFormat;
+        const format: NoteFormat = usablePending?.format ?? storedFormat;
 
         // A damaged rich document only blocks rich notes: a markdown note's
         // source is its own text and stays readable.
-        if (
-          format === "rich" &&
-          usablePending === null &&
-          !isWellFormedNoteDocument(raw)
-        ) {
+        if (format === "rich" && usablePending === null && !isWellFormedNoteDocument(raw)) {
           setState({ status: "malformed", raw });
           return;
         }

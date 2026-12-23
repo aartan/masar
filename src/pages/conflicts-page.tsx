@@ -24,6 +24,7 @@ import {
   type ConflictLookup,
 } from "@/lib/conflict-diff";
 import { formatDateTime } from "@/lib/dates";
+import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { BoardDetail, SyncConflictView } from "@/lib/types";
@@ -46,80 +47,62 @@ const TYPE_LABEL: Record<SyncConflictView["entityType"], string> = {
 };
 
 export function ConflictsPage() {
-  const { refresh, projects, folders } = useWorkspace();
+  const { refresh: refreshWorkspace, projects, folders } = useWorkspace();
   const bridge = window.masarDesktop;
-  const [conflicts, setConflicts] = React.useState<SyncConflictView[]>([]);
+  const {
+    data,
+    error,
+    loading,
+    retry,
+    refresh: refreshConflicts,
+  } = useApiResource(
+    "conflicts",
+    React.useCallback(
+      () => api<{ conflicts: SyncConflictView[] }>("/api/sync/conflicts").then((r) => r.conflicts),
+      [],
+    ),
+    "Could not load conflicts.",
+  );
+  const conflicts = React.useMemo(() => data ?? [], [data]);
   const [boardLookups, setBoardLookups] = React.useState<
     Record<string, { columns: Map<string, string>; labels: Map<string, string> }>
   >({});
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = React.useState<Choice | null>(null);
   const showSkeleton = useDelayedLoading(loading);
 
-  const load = React.useCallback(async (silent = false) => {
-    if (!silent) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      const data = await api<{ conflicts: SyncConflictView[] }>(
-        "/api/sync/conflicts",
-      );
-      setConflicts(data.conflicts);
-      if (silent) setError(null);
-    } catch (caught) {
-      if (!silent) {
-        setError(
-          caught instanceof Error ? caught.message : "Could not load conflicts.",
-        );
-      }
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, []);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
   useOnSyncComplete(() => {
-    void load(true);
+    void refreshConflicts();
   });
 
   const boardIds = React.useMemo(
     () =>
       Array.from(
         new Set(
-          conflicts
-            .map((conflict) => conflict.boardId)
-            .filter((id): id is string => Boolean(id)),
+          conflicts.map((conflict) => conflict.boardId).filter((id): id is string => Boolean(id)),
         ),
       ).sort(),
     [conflicts],
   );
+
+  /** Empty lookup table until the per-board details below arrive. */
+  const boardLookupsForRender = React.useMemo(() => {
+    if (boardIds.length === 0) return {};
+    return boardLookups;
+  }, [boardIds.length, boardLookups]);
+
   React.useEffect(() => {
+    if (boardIds.length === 0) return;
     let active = true;
-    if (boardIds.length === 0) {
-      setBoardLookups({});
-      return;
-    }
     void Promise.all(
       boardIds.map(async (boardId) => {
         try {
-          const data = await api<{ board: BoardDetail }>(
-            `/api/boards/${boardId}`,
-          );
+          const data = await api<{ board: BoardDetail }>(`/api/boards/${boardId}`);
           return [
             boardId,
             {
-              columns: new Map(
-                data.board.columns.map((column) => [column.id, column.name]),
-              ),
-              labels: new Map(
-                data.board.labels.map((label) => [label.id, label.name]),
-              ),
+              columns: new Map(data.board.columns.map((column) => [column.id, column.name])),
+              labels: new Map(data.board.labels.map((label) => [label.id, label.name])),
             },
           ] as const;
         } catch {
@@ -130,9 +113,7 @@ export function ConflictsPage() {
       if (!active) return;
       setBoardLookups(
         Object.fromEntries(
-          entries.filter(
-            (entry): entry is NonNullable<typeof entry> => entry !== null,
-          ),
+          entries.filter((entry): entry is NonNullable<typeof entry> => entry !== null),
         ),
       );
     });
@@ -152,9 +133,7 @@ export function ConflictsPage() {
   );
 
   function lookupFor(conflict: SyncConflictView): ConflictLookup {
-    const board = conflict.boardId
-      ? boardLookups[conflict.boardId]
-      : undefined;
+    const board = conflict.boardId ? boardLookupsForRender[conflict.boardId] : undefined;
     return {
       columns: board?.columns ?? new Map(),
       labels: board?.labels ?? new Map(),
@@ -189,7 +168,7 @@ export function ConflictsPage() {
           description: `${completed} resolved, ${failed} still need attention.`,
         });
       }
-      await Promise.all([load(true), refresh()]);
+      await Promise.all([refreshConflicts(), refreshWorkspace()]);
     } finally {
       setBulkBusy(null);
     }
@@ -204,10 +183,8 @@ export function ConflictsPage() {
     setBusy(key);
     try {
       await bridge.resolveSyncConflict(conflict.id, choice);
-      toast.success(
-        choice === "cloud" ? "Cloud version kept" : "This device’s version kept",
-      );
-      await Promise.all([load(true), refresh()]);
+      toast.success(choice === "cloud" ? "Cloud version kept" : "This device’s version kept");
+      await Promise.all([refreshConflicts(), refreshWorkspace()]);
     } catch (caught) {
       toast.error("Could not resolve conflict", {
         description: errorMessage(caught),
@@ -224,23 +201,18 @@ export function ConflictsPage() {
           <p className="text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
             Sync
           </p>
-          <h1 className="font-display mt-2 text-[26px] font-semibold">
-            Sync conflicts
-          </h1>
+          <h1 className="font-display mt-2 text-[26px] font-semibold">Sync conflicts</h1>
           <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-            These changes were made on different devices before the workspace
-            could catch up. Choose which version to keep for each item.
+            These changes were made on different devices before the workspace could catch up. Choose
+            which version to keep for each item.
           </p>
         </header>
 
         {!loading && conflicts.length > 1 && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/25 bg-warning/10 px-4 py-3">
             <p className="text-[12px] text-muted-foreground">
-              <span className="font-medium text-foreground">
-                {conflicts.length} conflicts
-              </span>{" "}
-              need a decision. You can resolve each one or apply the same choice
-              to all.
+              <span className="font-medium text-foreground">{conflicts.length} conflicts</span> need
+              a decision. You can resolve each one or apply the same choice to all.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -284,7 +256,7 @@ export function ConflictsPage() {
               Could not load sync conflicts
             </p>
             <p className="mt-1 text-[12px] text-muted-foreground">{error}</p>
-            <Button className="mt-4" size="sm" onClick={() => void load()}>
+            <Button className="mt-4" size="sm" onClick={retry}>
               Try again
             </Button>
           </div>
@@ -316,12 +288,7 @@ export function ConflictsPage() {
 
 function ConflictsSkeleton() {
   return (
-    <div
-      className="mt-7 space-y-4"
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-    >
+    <div className="mt-7 space-y-4" role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">Loading sync conflicts</span>
       {Array.from({ length: 2 }).map((_, index) => (
         <Card key={index} className="overflow-hidden border-border/75">
@@ -380,9 +347,7 @@ function ConflictCard({
   busy: string | null;
   onResolve: (conflict: SyncConflictView, choice: Choice) => void;
 }) {
-  const context = [conflict.projectName, conflict.boardName]
-    .filter(Boolean)
-    .join(" / ");
+  const context = [conflict.projectName, conflict.boardName].filter(Boolean).join(" / ");
   const diff = buildConflictDiff(conflict, lookup);
   const cloudBusy = busy === `${conflict.id}:cloud`;
   const localBusy = busy === `${conflict.id}:local`;
@@ -397,9 +362,7 @@ function ConflictCard({
               {TYPE_LABEL[conflict.entityType]}
             </span>
             {context && (
-              <span className="truncate text-[11px] text-muted-foreground">
-                {context}
-              </span>
+              <span className="truncate text-[11px] text-muted-foreground">{context}</span>
             )}
           </div>
           <h2 className="mt-1.5 truncate text-[15px] font-semibold">
@@ -421,8 +384,8 @@ function ConflictCard({
         {diff.changed.length > 0 && <ConflictDiffTable rows={diff.changed} />}
         {!diff.whiteboard && !diff.note && diff.changed.length === 0 && (
           <p className="mt-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
-            No field-level difference is available. The item was changed on
-            both devices, but the stored fields match.
+            No field-level difference is available. The item was changed on both devices, but the
+            stored fields match.
           </p>
         )}
         {diff.unchanged.length > 0 && (
@@ -462,13 +425,7 @@ function ConflictCard({
   );
 }
 
-function ConflictDiffTable({
-  rows,
-  muted = false,
-}: {
-  rows: ConflictDiffRow[];
-  muted?: boolean;
-}) {
+function ConflictDiffTable({ rows, muted = false }: { rows: ConflictDiffRow[]; muted?: boolean }) {
   return (
     <div className="mt-2 overflow-hidden rounded-lg border border-border/60">
       <div className="grid grid-cols-[minmax(96px,0.7fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 border-b border-border/60 bg-muted/35 px-3 py-2 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
@@ -565,17 +522,13 @@ function WhiteboardDiffView({
         <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
           Cloud elements
         </p>
-        <p className="mt-1 text-[18px] font-semibold tabular-nums">
-          {stats.cloudElements}
-        </p>
+        <p className="mt-1 text-[18px] font-semibold tabular-nums">{stats.cloudElements}</p>
       </div>
       <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
         <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
           This device
         </p>
-        <p className="mt-1 text-[18px] font-semibold tabular-nums">
-          {stats.localElements}
-        </p>
+        <p className="mt-1 text-[18px] font-semibold tabular-nums">{stats.localElements}</p>
       </div>
       <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
         <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
@@ -600,17 +553,13 @@ function NoteDiffView({
         <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
           Cloud blocks
         </p>
-        <p className="mt-1 text-[18px] font-semibold tabular-nums">
-          {stats.cloudBlocks}
-        </p>
+        <p className="mt-1 text-[18px] font-semibold tabular-nums">{stats.cloudBlocks}</p>
       </div>
       <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
         <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
           This device
         </p>
-        <p className="mt-1 text-[18px] font-semibold tabular-nums">
-          {stats.localBlocks}
-        </p>
+        <p className="mt-1 text-[18px] font-semibold tabular-nums">{stats.localBlocks}</p>
       </div>
       <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
         <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
@@ -649,9 +598,7 @@ function ResolutionAction({
         <Icon className="size-3.5" />
         {label}
       </div>
-      <p className="text-[10.5px] text-muted-foreground">
-        {formatDateTime(timestamp)}
-      </p>
+      <p className="text-[10.5px] text-muted-foreground">{formatDateTime(timestamp)}</p>
       <Button
         variant={variant}
         size="sm"
@@ -659,11 +606,7 @@ function ResolutionAction({
         onClick={onClick}
         disabled={disabled}
       >
-        {busy ? (
-          <Loader2 className="size-3.5 animate-spin" />
-        ) : (
-          <Icon className="size-3.5" />
-        )}
+        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Icon className="size-3.5" />}
         {buttonLabel}
       </Button>
     </div>

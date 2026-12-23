@@ -107,11 +107,7 @@ export function serializeWhiteboardScene(
   for (const [fileId, value] of Object.entries(snapshot.files)) {
     if (!usedFiles.has(fileId)) continue;
     if (!value || typeof value !== "object") continue;
-    files[fileId] = markerForFile(
-      value as Record<string, unknown>,
-      externalImages,
-      fileId,
-    );
+    files[fileId] = markerForFile(value as Record<string, unknown>, externalImages, fileId);
   }
   return JSON.stringify({
     elements: snapshot.elements,
@@ -175,16 +171,14 @@ export function sameSceneContent(a: string, b: string): boolean {
 
   for (const key of keysA) {
     if (
-      JSON.stringify(normalizeFile(filesA[key]!)) !==
-      JSON.stringify(normalizeFile(filesB[key]!))
+      JSON.stringify(normalizeFile(filesA[key]!)) !== JSON.stringify(normalizeFile(filesB[key]!))
     ) {
       return false;
     }
   }
 
   return (
-    JSON.stringify(docA.root.elements) ===
-      JSON.stringify(docB.root.elements) &&
+    JSON.stringify(docA.root.elements) === JSON.stringify(docB.root.elements) &&
     JSON.stringify(docA.root.appState) === JSON.stringify(docB.root.appState)
   );
 }

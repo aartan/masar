@@ -1,9 +1,4 @@
-import type {
-  BoardType,
-  LabelColor,
-  Priority,
-  TaskComplexity,
-} from "@/lib/constants";
+import type { BoardType, LabelColor, Priority, TaskComplexity } from "@/lib/constants";
 
 export interface ProjectSummary {
   id: string;

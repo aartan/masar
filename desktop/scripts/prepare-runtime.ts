@@ -53,7 +53,11 @@ function defaultTargets(): string[] {
 
 function targets(): string[] {
   const raw = process.env.MASAR_TARGETS?.trim();
-  if (raw) return raw.split(",").map((target) => target.trim()).filter(Boolean);
+  if (raw)
+    return raw
+      .split(",")
+      .map((target) => target.trim())
+      .filter(Boolean);
   return defaultTargets();
 }
 
@@ -66,11 +70,10 @@ function resolveNativePackage(target: string, version: string): string {
 
   console.log(`[prepare-runtime] fetching @libsql/${target}@${version} via npm pack`);
   mkdirSync(vendorDir, { recursive: true });
-  const tarball = execFileSync(
-    "npm",
-    ["pack", `@libsql/${target}@${version}`, "--silent"],
-    { cwd: vendorDir, encoding: "utf8" },
-  ).trim();
+  const tarball = execFileSync("npm", ["pack", `@libsql/${target}@${version}`, "--silent"], {
+    cwd: vendorDir,
+    encoding: "utf8",
+  }).trim();
   rmSync(cached, { recursive: true, force: true });
   mkdirSync(cached, { recursive: true });
   execFileSync("tar", ["-xzf", tarball, "-C", cached, "--strip-components=1"], {
@@ -116,21 +119,13 @@ function main(): void {
   });
   console.log("[prepare-runtime] copied migrations");
 
-  cpSync(
-    path.join(repoRoot, "desktop", "dist", "server.js"),
-    path.join(runtimeDir, "server.js"),
-  );
-  cpSync(
-    path.join(repoRoot, "desktop", "dist", "migrate.js"),
-    path.join(runtimeDir, "migrate.js"),
-  );
+  cpSync(path.join(repoRoot, "desktop", "dist", "server.js"), path.join(runtimeDir, "server.js"));
+  cpSync(path.join(repoRoot, "desktop", "dist", "migrate.js"), path.join(runtimeDir, "migrate.js"));
   console.log("[prepare-runtime] copied server and migrator");
 
   // Bake the API address into the app archive at build time. Packaged builds
   // ignore MASAR_API_URL at launch, so this is not user-configurable.
-  const configuredApiUrl = validateApiUrl(
-    process.env.MASAR_API_URL?.trim() || DEFAULT_API_URL,
-  );
+  const configuredApiUrl = validateApiUrl(process.env.MASAR_API_URL?.trim() || DEFAULT_API_URL);
   writeFileSync(
     path.join(repoRoot, "desktop", "dist", "api-config.json"),
     JSON.stringify({ apiUrl: configuredApiUrl }, null, 2) + "\n",

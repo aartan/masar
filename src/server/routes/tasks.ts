@@ -6,23 +6,9 @@ import { getCalendarData } from "@/lib/server/calendar";
 import { createComment, deleteComment, listComments } from "@/lib/server/comments";
 import { searchTasks } from "@/lib/server/search";
 import { getDashboardData } from "@/lib/server/stats";
-import {
-  createSubtask,
-  deleteSubtask,
-  listSubtasks,
-  updateSubtask,
-} from "@/lib/server/subtasks";
-import {
-  addTaskImage,
-  deleteTaskImage,
-  reuploadTaskImage,
-} from "@/lib/server/task-images";
-import {
-  deleteTask,
-  duplicateTask,
-  getTaskDetail,
-  updateTask,
-} from "@/lib/server/tasks";
+import { createSubtask, deleteSubtask, listSubtasks, updateSubtask } from "@/lib/server/subtasks";
+import { addTaskImage, deleteTaskImage, reuploadTaskImage } from "@/lib/server/task-images";
+import { deleteTask, duplicateTask, getTaskDetail, updateTask } from "@/lib/server/tasks";
 import {
   commentCreateSchema,
   searchQuerySchema,
@@ -97,10 +83,7 @@ taskRoutes.delete("/tasks/:taskId", async (c) => {
 taskRoutes.post("/tasks/:taskId/duplicate", async (c) => {
   try {
     const user = await requireApiUser();
-    return jsonOk(
-      { task: await duplicateTask(c.req.param("taskId"), user.id) },
-      201,
-    );
+    return jsonOk({ task: await duplicateTask(c.req.param("taskId"), user.id) }, 201);
   } catch (error) {
     return handleRouteError(error);
   }
@@ -112,11 +95,7 @@ taskRoutes.post("/tasks/:taskId/images", async (c) => {
     const input = await parseJsonBody(c.req.raw, taskImageCreateSchema);
     return jsonOk(
       {
-        image: await addTaskImage(
-          c.req.param("taskId"),
-          input,
-          user.id,
-        ),
+        image: await addTaskImage(c.req.param("taskId"), input, user.id),
       },
       201,
     );
@@ -125,34 +104,27 @@ taskRoutes.post("/tasks/:taskId/images", async (c) => {
   }
 });
 
-taskRoutes.post(
-  "/tasks/:taskId/images/:attachmentId/reupload",
-  async (c) => {
-    try {
-      const user = await requireApiUser();
-      const input = await parseJsonBody(c.req.raw, taskImageReuploadSchema);
-      return jsonOk(
-        await reuploadTaskImage(
-          c.req.param("taskId"),
-          c.req.param("attachmentId"),
-          input.imageId,
-          user.id,
-        ),
-      );
-    } catch (error) {
-      return handleRouteError(error);
-    }
-  },
-);
+taskRoutes.post("/tasks/:taskId/images/:attachmentId/reupload", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, taskImageReuploadSchema);
+    return jsonOk(
+      await reuploadTaskImage(
+        c.req.param("taskId"),
+        c.req.param("attachmentId"),
+        input.imageId,
+        user.id,
+      ),
+    );
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
 
 taskRoutes.delete("/tasks/:taskId/images/:attachmentId", async (c) => {
   try {
     const user = await requireApiUser();
-    await deleteTaskImage(
-      c.req.param("taskId"),
-      c.req.param("attachmentId"),
-      user.id,
-    );
+    await deleteTaskImage(c.req.param("taskId"), c.req.param("attachmentId"), user.id);
     return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);
@@ -176,11 +148,7 @@ taskRoutes.post("/tasks/:taskId/subtasks", async (c) => {
     const input = await parseJsonBody(c.req.raw, subtaskCreateSchema);
     return jsonOk(
       {
-        subtask: await createSubtask(
-          c.req.param("taskId"),
-          input.title,
-          user.id,
-        ),
+        subtask: await createSubtask(c.req.param("taskId"), input.title, user.id),
       },
       201,
     );
@@ -228,11 +196,7 @@ taskRoutes.post("/tasks/:taskId/comments", async (c) => {
     const input = await parseJsonBody(c.req.raw, commentCreateSchema);
     return jsonOk(
       {
-        comment: await createComment(
-          c.req.param("taskId"),
-          input,
-          user.id,
-        ),
+        comment: await createComment(c.req.param("taskId"), input, user.id),
       },
       201,
     );

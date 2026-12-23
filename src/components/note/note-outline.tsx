@@ -70,7 +70,7 @@ export function NoteOutline({
                 <button
                   type="button"
                   className={cn(
-                    "w-full whitespace-normal break-words rounded-lg px-2.5 py-1.5 text-left text-[12.5px] leading-snug text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
+                    "w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[12.5px] leading-snug text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
                     heading.level === 2 && "pl-6",
                     heading.level >= 3 && "pl-9",
                     heading.level === 1 && "font-medium text-foreground",

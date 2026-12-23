@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
   collectPageErrors,
@@ -11,6 +11,24 @@ import {
   PNG,
   uniqueName,
 } from "./helpers";
+
+async function clickAtHeadingTextEnd(page: Page, heading: Locator): Promise<void> {
+  const point = await heading.locator(".bn-inline-content").evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let last: Text | null = null;
+    while (walker.nextNode()) last = walker.currentNode as Text;
+    if (!last || last.length === 0) return null;
+    const range = document.createRange();
+    range.setStart(last, last.length);
+    range.collapse(true);
+    const rects = range.getClientRects();
+    const rect = rects.length ? rects[rects.length - 1] : null;
+    if (!rect) return null;
+    return { x: rect.x + rect.width, y: rect.y + rect.height / 2 };
+  });
+  if (!point) throw new Error("Heading has no measurable text end");
+  await page.mouse.click(point.x, point.y);
+}
 
 test.describe("note workflows", () => {
   test("creates, edits, autosaves, reloads, renames and deletes a note", async ({ page }) => {
@@ -63,16 +81,7 @@ test.describe("note workflows", () => {
         .toBe(true);
       await page.keyboard.type("Hello from the note");
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-      const firstEditorBox = await editor.boundingBox();
-      const firstHeadingBox = await editor
-        .locator('[data-content-type="heading"]')
-        .first()
-        .boundingBox();
-      if (!firstEditorBox || !firstHeadingBox) throw new Error("Editor content is not laid out");
-      await page.mouse.click(
-        firstEditorBox.x + firstEditorBox.width - 8,
-        firstHeadingBox.y + firstHeadingBox.height - 4,
-      );
+      await clickAtHeadingTextEnd(page, editor.locator('[data-content-type="heading"]').first());
       await page.keyboard.press("Enter");
       const nextLinePlaceholder = editor.locator(".bn-block-content").last();
       await expect
@@ -161,13 +170,7 @@ test.describe("note workflows", () => {
         "aria-pressed",
         "true",
       );
-      const editorBox = await editor.boundingBox();
-      const lastBlockBox = await editor.locator("[data-content-type]").last().boundingBox();
-      if (!editorBox || !lastBlockBox) throw new Error("Editor content is not laid out");
-      await page.mouse.click(
-        editorBox.x + editorBox.width - 8,
-        lastBlockBox.y + lastBlockBox.height - 4,
-      );
+      await clickAtHeadingTextEnd(page, editor.locator('[data-content-type="heading"]').first());
       await page.keyboard.press("Enter");
       await expect(editor.locator('[data-content-type="paragraph"]').first()).toBeVisible();
       await toolbar.getByRole("button", { name: "Checklist" }).click();

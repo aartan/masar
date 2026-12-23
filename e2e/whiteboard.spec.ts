@@ -398,12 +398,13 @@ test("restores the saved viewport when Remember my view is on", async ({ page })
 
     // Enable the preference and wait for the patch to persist.
     await page.getByRole("button", { name: "Whiteboard view options" }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Remember my view" }).click();
-    await page.waitForResponse(
+    const preferenceUpdate = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === `/api/boards/${boardId}` &&
         response.request().method() === "PATCH",
     );
+    await page.getByRole("menuitemcheckbox", { name: "Remember my view" }).click();
+    await preferenceUpdate;
 
     await page.reload();
     await expect(page.locator(".excalidraw canvas.static")).toBeVisible({ timeout: 15_000 });

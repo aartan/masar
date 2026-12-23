@@ -260,6 +260,7 @@ async function bootstrapChanges(tx: Transaction): Promise<void> {
        json_object('id', id, 'owner_id', owner_id, 'project_id', project_id,
                    'folder_id', folder_id, 'type', type,
                    'name', name, 'description', description,
+                   'remember_viewport', remember_viewport,
                    'position', position, 'created_at', created_at, 'updated_at', updated_at),
        coalesce(updated_at, unixepoch() * 1000)
      from boards
@@ -1107,6 +1108,7 @@ async function queueCurrentEntity(
         json_object('id', id, 'owner_id', owner_id, 'project_id', project_id,
                     'folder_id', folder_id, 'type', type,
                     'name', name, 'description', description,
+                    'remember_viewport', remember_viewport,
                     'position', position, 'created_at', created_at, 'updated_at', updated_at),
         coalesce(updated_at, unixepoch() * 1000)
       from boards where id = ?`,
@@ -1386,12 +1388,13 @@ async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<s
         if (folder.rows[0]?.project_id !== resolvedProjectId) folderId = null;
       }
       await tx.execute({
-        sql: `insert into boards (id, owner_id, project_id, folder_id, type, name, description, position, created_at, updated_at)
-              values (?, 'local-user', ?, ?, ?, ?, ?, ?, ?, ?)
+        sql: `insert into boards (id, owner_id, project_id, folder_id, type, name, description, remember_viewport, position, created_at, updated_at)
+              values (?, 'local-user', ?, ?, ?, ?, ?, ?, ?, ?, ?)
               on conflict(id) do update set
                 owner_id = 'local-user', project_id = excluded.project_id,
                 folder_id = excluded.folder_id, type = excluded.type,
                 name = excluded.name, description = excluded.description,
+                remember_viewport = excluded.remember_viewport,
                 position = excluded.position, updated_at = excluded.updated_at`,
         args: [
           change.entityId,
@@ -1400,6 +1403,7 @@ async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<s
           asString(data.type, "kanban"),
           asString(data.name, "Untitled space"),
           asNullableString(data.description),
+          asBoolean(data.remember_viewport) ? 1 : 0,
           asNumber(data.position),
           toMs(data.created_at, now),
           toMs(data.updated_at, now),

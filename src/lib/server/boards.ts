@@ -292,6 +292,7 @@ export async function updateBoard(
       ...(input.description !== undefined
         ? { description: input.description?.trim() || null }
         : {}),
+      ...(input.rememberViewport !== undefined ? { rememberViewport: input.rememberViewport } : {}),
       ...(targetProjectId !== existing.projectId || input.projectId !== undefined
         ? { projectId: targetProjectId }
         : {}),

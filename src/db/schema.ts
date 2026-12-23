@@ -195,6 +195,8 @@ export const boards = sqliteTable(
     type: text("type").notNull().default("kanban"),
     name: text("name").notNull(),
     description: text("description"),
+    /** When true the whiteboard restores its saved zoom and scroll on load. */
+    rememberViewport: integer("remember_viewport", { mode: "boolean" }).notNull().default(false),
     position: integer("position").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

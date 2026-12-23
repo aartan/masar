@@ -42,6 +42,7 @@ export const boardUpdateSchema = z
     description: z.string().trim().max(400).nullable().optional(),
     projectId: idSchema.optional(),
     folderId: idSchema.nullish(),
+    rememberViewport: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "Nothing to update",

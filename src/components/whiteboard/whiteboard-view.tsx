@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, PenLine, Settings2 } from "lucide-react";
+import { AlertTriangle, PenLine, Scan, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import type {
@@ -9,6 +9,7 @@ import type {
   BinaryFiles,
   ExcalidrawImperativeAPI,
   ExcalidrawInitialDataState,
+  NormalizedZoomValue,
 } from "@excalidraw/excalidraw/types";
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import "@excalidraw/excalidraw/index.css";
@@ -23,6 +24,14 @@ import { ImageUploadDock } from "@/components/shared/image-upload-dock";
 import { SaveIndicator } from "@/components/shared/save-indicator";
 import { SpaceDescription } from "@/components/shared/space-description";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, apiBlob, errorMessage } from "@/lib/client-api";
 import {
@@ -45,12 +54,14 @@ import { WhiteboardSaveLoop, type WhiteboardSaveStatus } from "@/lib/whiteboard-
 import {
   centerSceneScroll,
   fileIdsWithEmbeddedImages,
+  fitSceneZoom,
   imageReferenceId,
   parseSceneDocument,
   referencedFileIds,
   sceneContentBounds,
   sceneImageReferences,
   serializeWhiteboardScene,
+  withoutViewportAppState,
 } from "@/lib/whiteboard-scene";
 
 const SAVE_DEBOUNCE_MS = 1_200;
@@ -149,6 +160,12 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     setBoard(initialBoard);
   }
   const readOnly = projects.find((project) => project.id === board.projectId)?.archived ?? false;
+
+  /** Read through a ref so toggling the setting never reloads the scene. */
+  const rememberViewportRef = React.useRef(board.rememberViewport === true);
+  React.useEffect(() => {
+    rememberViewportRef.current = board.rememberViewport === true;
+  }, [board.rememberViewport]);
 
   const [initialData, setInitialData] = React.useState<ExcalidrawInitialDataState | null>(null);
   const showSceneLoading = useDelayedLoading(initialData === null);
@@ -388,26 +405,30 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
               !imageReferenceId((file as Record<string, unknown>).dataURL),
           ),
         ) as Record<string, unknown>;
-        // Excalidraw's scroll-to-content heuristic centers a scene that is
-        // wider than the canvas on the element closest to the viewport corner
-        // instead of the whole content. Compute the centered scroll from the
-        // scene bounds so content opens properly centered.
-        if (parsed) {
+        // Boards with "Remember my view" restore the saved zoom and scroll.
+        // Otherwise fit the content in the canvas and center it: Excalidraw's
+        // scroll-to-content heuristic centers a scene wider than the canvas on
+        // the element closest to the viewport corner instead of the whole
+        // content, so the fitted view is computed from the scene bounds here.
+        if (parsed && !rememberViewportRef.current) {
           const bounds = sceneContentBounds(parsed.elements ?? []);
           const container = containerRef.current;
           if (bounds && container && container.clientWidth > 0 && container.clientHeight > 0) {
+            const viewport = { width: container.clientWidth, height: container.clientHeight };
             const rawZoom = parsed.appState?.zoom as unknown;
-            const zoomValue =
+            const storedZoom =
               rawZoom && typeof rawZoom === "object" && "value" in rawZoom
                 ? (rawZoom as { value?: unknown }).value
                 : rawZoom;
+            const zoom = fitSceneZoom(
+              bounds,
+              viewport,
+              typeof storedZoom === "number" ? storedZoom : 1,
+            );
             parsed.appState = {
               ...parsed.appState,
-              ...centerSceneScroll(
-                bounds,
-                { width: container.clientWidth, height: container.clientHeight },
-                typeof zoomValue === "number" ? zoomValue : 1,
-              ),
+              zoom: { value: zoom as NormalizedZoomValue },
+              ...centerSceneScroll(bounds, viewport, zoom),
             };
           }
         }
@@ -650,7 +671,9 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
       }, 1_000);
       excalidraw.updateScene({
         elements: parsed.elements,
-        appState: parsed.appState as AppState,
+        // Remote viewport changes must never move the local view: restore the
+        // elements and scene state but keep the current zoom and scroll.
+        appState: withoutViewportAppState(parsed.appState) as unknown as AppState,
       });
       const files = Object.values(hydrated.files).filter(
         (file) =>
@@ -794,6 +817,39 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     if (loop && loop.pendingScene !== null) loop.flush();
   }
 
+  /** Persists the remember-viewport preference; the canvas itself is left alone. */
+  const toggleRememberViewport = React.useCallback(
+    (checked: boolean) => {
+      const previous = board;
+      setBoard({ ...board, rememberViewport: checked });
+      void api<{ board: BoardSummary }>(`/api/boards/${board.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ rememberViewport: checked }),
+      })
+        .then(({ board: saved }) => {
+          setBoard(saved);
+          void refresh();
+        })
+        .catch((error: unknown) => {
+          setBoard(previous);
+          toast.error("Could not update the whiteboard", {
+            description: errorMessage(error),
+          });
+        });
+    },
+    [board, refresh],
+  );
+
+  const fitToContent = React.useCallback(() => {
+    const excalidraw = apiRef.current;
+    if (!excalidraw) return;
+    const elements = excalidraw.getSceneElements();
+    if (elements.length === 0) return;
+    excalidraw.scrollToContent(elements, { fitToViewport: true });
+  }, []);
+
+  const hasContent = (initialData?.elements?.length ?? 0) > 0;
+
   async function deleteBoard() {
     try {
       await api(`/api/boards/${board.id}`, { method: "DELETE" });
@@ -842,6 +898,26 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <SaveIndicator status={status} onRetry={retry} />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon-sm" aria-label="Whiteboard view options">
+                  <Scan className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuCheckboxItem
+                  checked={board.rememberViewport}
+                  disabled={readOnly}
+                  onCheckedChange={toggleRememberViewport}
+                >
+                  Remember my view
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!hasContent} inset onSelect={fitToContent}>
+                  Fit to content
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             {!readOnly && (
               <Button
                 variant="outline"

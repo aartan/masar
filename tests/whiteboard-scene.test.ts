@@ -4,6 +4,7 @@ import {
   centerSceneScroll,
   collectSceneImageIds,
   fileIdsWithEmbeddedImages,
+  fitSceneZoom,
   imageReference,
   imageReferenceId,
   parseSceneDocument,
@@ -12,6 +13,7 @@ import {
   sceneContentBounds,
   sceneImageReferences,
   serializeWhiteboardScene,
+  withoutViewportAppState,
 } from "@/lib/whiteboard-scene";
 
 const EMBEDDED = "data:image/png;base64,cG5nLWJ5dGVz";
@@ -322,5 +324,65 @@ describe("centerSceneScroll", () => {
         Number.NaN,
       ),
     ).toEqual({ scrollX: 150, scrollY: 150 });
+  });
+});
+
+describe("fitSceneZoom", () => {
+  it("zooms out when the content is wider than the viewport", () => {
+    expect(
+      fitSceneZoom({ minX: 60, minY: 40, maxX: 1100, maxY: 510 }, { width: 760, height: 711 }, 1),
+    ).toBeCloseTo(Math.min(760 / 1040, 711 / 470) * 0.9);
+  });
+
+  it("zooms out when the content is taller than the viewport", () => {
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 100, maxY: 2000 }, { width: 760, height: 711 }, 1),
+    ).toBeCloseTo((711 / 2000) * 0.9);
+  });
+
+  it("keeps the stored zoom when the content already fits", () => {
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 200, maxY: 100 }, { width: 760, height: 711 }, 0.9),
+    ).toBe(0.9);
+  });
+
+  it("never zooms in beyond the stored zoom", () => {
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 10, maxY: 10 }, { width: 760, height: 711 }, 0.9),
+    ).toBe(0.9);
+  });
+
+  it("keeps the stored zoom for degenerate bounds or viewports", () => {
+    expect(
+      fitSceneZoom({ minX: 10, minY: 10, maxX: 10, maxY: 10 }, { width: 760, height: 711 }, 0.9),
+    ).toBe(0.9);
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 100, maxY: 100 }, { width: 0, height: 0 }, 0.9),
+    ).toBe(0.9);
+  });
+
+  it("falls back to zoom 1 for an invalid zoom", () => {
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 2000, maxY: 100 }, { width: 760, height: 711 }, 0),
+    ).toBeCloseTo((760 / 2000) * 0.9);
+  });
+});
+
+describe("withoutViewportAppState", () => {
+  it("strips scroll and zoom but keeps other app state", () => {
+    expect(
+      withoutViewportAppState({
+        scrollX: 120,
+        scrollY: -40,
+        zoom: { value: 1.5 },
+        viewBackgroundColor: "#ffffff",
+        theme: "dark",
+      }),
+    ).toEqual({ viewBackgroundColor: "#ffffff", theme: "dark" });
+  });
+
+  it("handles missing app state", () => {
+    expect(withoutViewportAppState(undefined)).toEqual({});
+    expect(withoutViewportAppState(null)).toEqual({});
   });
 });

@@ -201,6 +201,38 @@ export function centerSceneScroll(
   };
 }
 
+/** Share of the viewport the fitted content is allowed to occupy. */
+const FIT_VIEWPORT_FACTOR = 0.9;
+
+/**
+ * Zoom that fits `bounds` inside the viewport, never exceeding the passed
+ * `zoom` (so small content never zooms in). Falls back to the passed zoom when
+ * the bounds or viewport are degenerate.
+ */
+export function fitSceneZoom(
+  bounds: SceneBounds,
+  viewport: { width: number; height: number },
+  zoom: number,
+): number {
+  const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  const contentWidth = bounds.maxX - bounds.minX;
+  const contentHeight = bounds.maxY - bounds.minY;
+  if (contentWidth <= 0 || contentHeight <= 0 || viewport.width <= 0 || viewport.height <= 0) {
+    return z;
+  }
+  const fit = Math.min(viewport.width / contentWidth, viewport.height / contentHeight);
+  return Math.min(z, fit * FIT_VIEWPORT_FACTOR);
+}
+
+/** Remote appState must never move the local viewport; strip the view fields. */
+export function withoutViewportAppState(
+  appState: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  if (!appState || typeof appState !== "object") return {};
+  const { scrollX: _scrollX, scrollY: _scrollY, zoom: _zoom, ...rest } = appState;
+  return rest;
+}
+
 function markerForFile(
   file: Record<string, unknown>,
   externalImages: ReadonlyMap<string, string>,

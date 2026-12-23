@@ -63,6 +63,16 @@ test.describe("note workflows", () => {
         .toBe(true);
       await page.keyboard.type("Hello from the note");
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      const firstEditorBox = await editor.boundingBox();
+      const firstHeadingBox = await editor
+        .locator('[data-content-type="heading"]')
+        .first()
+        .boundingBox();
+      if (!firstEditorBox || !firstHeadingBox) throw new Error("Editor content is not laid out");
+      await page.mouse.click(
+        firstEditorBox.x + firstEditorBox.width - 8,
+        firstHeadingBox.y + firstHeadingBox.height - 4,
+      );
       await page.keyboard.press("Enter");
       const nextLinePlaceholder = editor.locator(".bn-block-content").last();
       await expect

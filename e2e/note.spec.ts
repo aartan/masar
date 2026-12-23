@@ -63,7 +63,10 @@ test.describe("note workflows", () => {
         .toBe(true);
       await page.keyboard.type("Hello from the note");
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      await editor.locator('[data-content-type="heading"]').first().click();
+      await page.keyboard.press("End");
       await page.keyboard.press("Enter");
+      await expect(editor.locator('[data-content-type="paragraph"]').first()).toBeVisible();
       const nextLinePlaceholder = editor.locator(".bn-block-content").last();
       await expect
         .poll(() =>
@@ -146,10 +149,10 @@ test.describe("note workflows", () => {
       await expect(page.getByRole("menu")).toHaveCount(0);
       await page.keyboard.press("Escape");
 
-      await editor.locator('[data-content-type="paragraph"]').first().click();
+      await editor.locator('[data-content-type="heading"]').first().click();
       await toolbar.getByRole("button", { name: "Checklist" }).click();
       await expect(editor.locator('[data-content-type="checkListItem"]').first()).toBeVisible();
-      await toolbar.getByRole("button", { name: "Paragraph" }).click();
+      await toolbar.getByRole("button", { name: "Heading 1" }).click();
 
       await page.getByRole("button", { name: "Show outline" }).click();
       const outline = page.getByRole("complementary", { name: "Note outline" });
@@ -158,6 +161,9 @@ test.describe("note workflows", () => {
       await page.getByRole("button", { name: "Close outline" }).click();
       await expect(outline).toHaveCount(0);
 
+      await editor.locator('[data-content-type="heading"]').first().click();
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Shift+End");
       await toolbar.getByRole("button", { name: "Insert link" }).click();
       await page.getByLabel("Link URL").fill("javascript:alert(1)");
       await page.getByRole("button", { name: "Apply" }).click();

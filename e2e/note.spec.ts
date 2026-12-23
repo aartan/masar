@@ -178,8 +178,21 @@ test.describe("note workflows", () => {
       await toolbar.getByRole("button", { name: "Paragraph" }).click();
 
       await page.getByRole("button", { name: "Show outline" }).click();
-      const outline = page.getByRole("complementary", { name: "Note outline" });
+
+      const outline = page.getByRole("complementary", {
+        name: "Note outline",
+      });
+
       await expect(outline).toBeVisible();
+
+      // Debug outline content
+      console.log("\n========== NOTE OUTLINE DEBUG ==========");
+      console.log("Outline HTML:", await outline.innerHTML());
+      console.log("Outline innerText:", await outline.innerText());
+      console.log("Outline textContent:", await outline.textContent());
+      console.log("Editor innerText:", await editor.innerText());
+      console.log("========================================\n");
+
       await expect(outline).toContainText("Hello from the note");
       await page.getByRole("button", { name: "Close outline" }).click();
       await expect(outline).toHaveCount(0);

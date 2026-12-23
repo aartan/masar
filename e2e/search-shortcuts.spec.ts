@@ -49,7 +49,7 @@ test.describe("command palette and keyboard shortcuts", () => {
     await page.keyboard.press("Escape");
     await expect(paletteInput).toHaveCount(0);
 
-    await sidebar.getByRole("button", { name: "Account menu", exact: true }).click();
+    await sidebar.getByRole("button", { name: "Settings menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Keyboard shortcuts", exact: true }).click();
     await expect(shortcutsDialog).toBeVisible();
     await page.keyboard.press("Escape");

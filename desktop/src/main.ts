@@ -1,5 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, shell } from "electron";
+import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { DELETE_ACCOUNT_PHRASE } from "../../src/lib/premium-types";
@@ -11,11 +13,43 @@ import {
   requireTrimmedString,
 } from "../../src/lib/premium-credentials";
 import type { DesktopState, ThemePreference } from "../../src/lib/desktop-bridge";
+import type {
+  BackupExportResult,
+  BackupInspectionResult,
+  BackupRecoverResult,
+  BackupRestoreResult,
+} from "../../src/lib/desktop-bridge";
+import { assertNoEmbeddedImagesForOnlineRestore } from "../../src/backup/embedded-images";
+import {
+  maxBackupBytes,
+  parseBackup,
+  summarizeBackup,
+  type BackupFile,
+} from "../../src/backup/format";
 import { installAppMenu } from "./menu";
 import { registerLifecycle } from "./lifecycle";
-import { databaseUrl, logFile, rendererDir, syncDatabaseUrl, syncDirectory } from "./paths";
+import {
+  databaseUrl,
+  logFile,
+  recoveryDirectory,
+  rendererDir,
+  syncDatabaseUrl,
+  syncDirectory,
+  userDataDirectory,
+} from "./paths";
 import { PremiumApiClient, PremiumApiError } from "./premium/client";
 import { removeSyncMirrorFiles } from "./premium/local-data";
+import {
+  LocalRestoreAfterCloudError,
+  resumeOnlineRestore,
+  restoreCloudAndLocal,
+  restoreLocalWorkspaceOnly,
+  withSyncPause,
+  type CloudRestoreResult,
+  type LocalApi,
+  type RestoreJournalStore,
+} from "./premium/restore";
+import { createFileRestoreJournalStore } from "./premium/restore-journal";
 import { SyncEngine } from "./premium/sync-engine";
 import {
   clearPremiumSession,
@@ -44,6 +78,21 @@ let shuttingDown = false;
 let activeSyncUserId: string | null = null;
 /** Prevents the sync interval from starting a new cycle during deletion. */
 let deletingPremiumAccount = false;
+/**
+ * Pauses sync while a workspace restore is in progress so local edits or
+ * background pushes cannot interleave with the replacement and reintroduce
+ * pre-restore data. Mirrors `deletingPremiumAccount` by making the sync engine
+ * see no client.
+ */
+let restoringWorkspace = false;
+let restoreJournalStore: RestoreJournalStore | null = null;
+/** The most recently inspected backup, awaiting the user's confirmation. */
+let pendingBackup: {
+  handle: string;
+  fileName: string;
+  exportedAt: string;
+  backup: BackupFile;
+} | null = null;
 
 function log(line: string): void {
   console.log(line);
@@ -63,8 +112,15 @@ function fatal(title: string, detail: string): never {
   throw new Error(detail);
 }
 
+function getRestoreJournalStore(): RestoreJournalStore {
+  if (!restoreJournalStore) {
+    restoreJournalStore = createFileRestoreJournalStore(userDataDirectory());
+  }
+  return restoreJournalStore;
+}
+
 const syncEngine = new SyncEngine({
-  getClient: () => (deletingPremiumAccount ? null : premiumClient),
+  getClient: () => (deletingPremiumAccount || restoringWorkspace ? null : premiumClient),
   getLocalOrigin: () => localApiOrigin || origin,
   isOnline: () => net.isOnline(),
   log,
@@ -269,6 +325,8 @@ function serverEnvFor(
     HOSTNAME: "127.0.0.1",
     DATABASE_URL: targetDatabaseUrl,
     MASAR_STATIC_DIR: rendererDir(),
+    MASAR_APP_VERSION: app.getVersion(),
+    MASAR_BACKUP_DIR: recoveryDirectory(),
     NODE_ENV: "production",
     ...(syncUser
       ? {
@@ -439,9 +497,11 @@ async function bootstrap(): Promise<void> {
     startUrl = origin;
     localApiOrigin = process.env.MASAR_DEV_API_URL?.trim() || "http://127.0.0.1:4782";
     log(`[dev] renderer ${origin}, local API ${localApiOrigin}`);
+    const startupRestoreWarning = await resumePendingRestoreOnStartup();
     createWindow();
     syncEngine.start();
     if (session) void syncEngine.syncNow("startup");
+    showStartupRestoreWarning(startupRestoreWarning);
     return;
   }
 
@@ -462,11 +522,28 @@ async function bootstrap(): Promise<void> {
   }
   activeSyncUserId = syncUser?.id ?? null;
 
+  const startupRestoreWarning = await resumePendingRestoreOnStartup();
+
   startUrl = origin;
   createWindow();
   watchServerExit(server!);
   syncEngine.start();
   if (session) void syncEngine.syncNow("startup");
+  showStartupRestoreWarning(startupRestoreWarning);
+}
+
+function showStartupRestoreWarning(message: string | null): void {
+  if (!message) return;
+  void dialog
+    .showMessageBox({
+      type: "warning",
+      title: "Workspace restore incomplete",
+      message,
+      buttons: ["OK"],
+    })
+    .catch((error) => {
+      log(`[backup] could not show the startup restore warning: ${String(error)}`);
+    });
 }
 
 function requireClient(): PremiumApiClient {
@@ -624,9 +701,473 @@ async function importLocalWorkspace(): Promise<{ boards: number; tasks: number }
   return payload as { boards: number; tasks: number };
 }
 
+/** The local API adapter the restore orchestrator posts through. */
+const restoreLocalApi: LocalApi = {
+  request: <T>(
+    requestPath: string,
+    init?: { method?: string; body?: unknown; timeoutMs?: number },
+  ) => requestLocalApi<T>(requestPath, init),
+};
+
+function backupTimestamp(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+async function showSaveDialogFor(
+  options: Electron.SaveDialogOptions,
+): Promise<Electron.SaveDialogReturnValue> {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    return dialog.showSaveDialog(mainWindow, options);
+  }
+  return dialog.showSaveDialog(options);
+}
+
+async function showOpenDialogFor(
+  options: Electron.OpenDialogOptions,
+): Promise<Electron.OpenDialogReturnValue> {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    return dialog.showOpenDialog(mainWindow, options);
+  }
+  return dialog.showOpenDialog(options);
+}
+
+/**
+ * Export the active workspace to a user-chosen JSON file. The local API owns
+ * the database, so the backup document is fetched over HTTP and written
+ * verbatim.
+ */
+async function exportBackup(): Promise<BackupExportResult> {
+  const apiOrigin = localApiOrigin || origin;
+  if (!apiOrigin) throw new Error("The local workspace is not available.");
+  const response = await fetch(`${apiOrigin}/api/backup/export`, {
+    signal: AbortSignal.timeout(120_000),
+  });
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const message =
+      payload && typeof payload === "object" && "error" in payload
+        ? String((payload as { error: unknown }).error)
+        : `Could not export the workspace (${response.status}).`;
+    throw new Error(message);
+  }
+  const text = JSON.stringify(payload);
+  const defaultPath = path.join(app.getPath("documents"), `masar-backup-${backupTimestamp()}.json`);
+  const result = await showSaveDialogFor({
+    title: "Export Masar backup",
+    defaultPath,
+    filters: [{ name: "Masar backup", extensions: ["json"] }],
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
+  await writeFile(result.filePath, text, "utf8");
+  return { canceled: false, filePath: result.filePath, bytes: Buffer.byteLength(text, "utf8") };
+}
+
+/**
+ * Read and validate a user-chosen backup file. The parsed backup is held in
+ * memory until the user confirms the restore, so the file bytes never travel
+ * through the renderer.
+ */
+async function inspectBackup(): Promise<BackupInspectionResult> {
+  const result = await showOpenDialogFor({
+    title: "Choose a Masar backup",
+    properties: ["openFile"],
+    filters: [{ name: "Masar backup", extensions: ["json"] }],
+  });
+  if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+  const filePath = result.filePaths[0]!;
+
+  const info = await stat(filePath);
+  const limit = maxBackupBytes();
+  if (info.size > limit) {
+    throw new Error(
+      `This backup file is too large (${Math.round(limit / 1024 / 1024)} MiB limit).`,
+    );
+  }
+
+  const text = await readFile(filePath, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("This file is not a valid Masar backup.");
+  }
+
+  let backup: BackupFile;
+  try {
+    backup = parseBackup(parsed);
+  } catch (error) {
+    throw new Error(
+      error instanceof Error ? error.message : "This file is not a valid Masar backup.",
+    );
+  }
+
+  pendingBackup = {
+    handle: randomUUID(),
+    fileName: path.basename(filePath),
+    exportedAt: backup.exportedAt,
+    backup,
+  };
+  return {
+    canceled: false,
+    handle: pendingBackup.handle,
+    fileName: pendingBackup.fileName,
+    exportedAt: pendingBackup.exportedAt,
+    summary: summarizeBackup(backup),
+  };
+}
+
+interface StoredCloudRecovery {
+  kind: "masar-cloud-recovery";
+  version: 1;
+  snapshotId: string | null;
+  scope: string;
+  createdAt: string;
+  backup: unknown;
+}
+
+function cloudRecoveryPath(userId: string): string {
+  const safe = userId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "account";
+  return path.join(recoveryDirectory(), `cloud-${safe}.json`);
+}
+
+/**
+ * Keep a local copy of the server-side pre-restore snapshot. Best-effort: a
+ * download or disk failure must not abort a restore that is already safe on
+ * the server, and the failure is logged for diagnostics.
+ */
+async function saveCloudRecoveryCopy(cloud: CloudRestoreResult): Promise<void> {
+  const currentSession = session;
+  const client = premiumClient;
+  if (!currentSession || !client || !cloud.snapshotId) return;
+  try {
+    const snapshot = await client.getRestoreSnapshot(cloud.snapshotId);
+    const filePath = cloudRecoveryPath(currentSession.user.id);
+    mkdirSync(path.dirname(filePath), { recursive: true });
+    const tempPath = `${filePath}.${randomUUID()}.tmp`;
+    const payload: StoredCloudRecovery = {
+      kind: "masar-cloud-recovery",
+      version: 1,
+      snapshotId: cloud.snapshotId,
+      scope: currentSession.user.id,
+      createdAt: snapshot.createdAt,
+      backup: snapshot.backup,
+    };
+    await writeFile(tempPath, JSON.stringify(payload), { encoding: "utf8", mode: 0o600 });
+    try {
+      await rename(tempPath, filePath);
+    } catch (error) {
+      await rm(tempPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
+  } catch (error) {
+    log(`[backup] could not save the cloud recovery snapshot locally: ${String(error)}`);
+  }
+}
+
+async function readCloudRecoveryCopy(
+  userId: string,
+): Promise<{ backup: BackupFile; snapshotId: string | null } | null> {
+  let text: string;
+  try {
+    text = await readFile(cloudRecoveryPath(userId), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("The saved recovery copy for this account is not valid JSON.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("The saved recovery copy for this account is malformed.");
+  }
+  const record = parsed as Record<string, unknown>;
+  if (record.kind !== "masar-cloud-recovery" || record.version !== 1) {
+    throw new Error("The saved recovery copy for this account is not recognised.");
+  }
+  if (typeof record.scope !== "string" || record.scope !== userId) {
+    throw new Error("The saved recovery copy belongs to a different account.");
+  }
+  if (typeof record.createdAt !== "string") {
+    throw new Error("The saved recovery copy for this account is malformed.");
+  }
+  let backup: BackupFile;
+  try {
+    backup = parseBackup(record.backup);
+  } catch (error) {
+    throw new Error(
+      error instanceof Error
+        ? `The saved recovery copy is invalid: ${error.message}`
+        : "The saved recovery copy is invalid.",
+    );
+  }
+  return {
+    backup,
+    snapshotId: typeof record.snapshotId === "string" ? record.snapshotId : null,
+  };
+}
+
+/**
+ * Pause sync (and hide the premium client from the sync engine) for the whole
+ * restore so no interval, debounce or manual sync can interleave, then wait
+ * for an already-running cycle to finish.
+ */
+function withRestorePause<T>(action: () => Promise<T>): Promise<T> {
+  return withSyncPause(
+    (paused) => {
+      restoringWorkspace = paused;
+    },
+    () => syncEngine.idle(),
+    action,
+  );
+}
+
+/**
+ * Restore a previously inspected backup. Offline (signed out) the local
+ * workspace is replaced; online (signed in) the cloud workspace is replaced
+ * first and the local mirror follows, so both sides converge on the backup.
+ */
+async function restoreBackupFromHandle(handle: unknown): Promise<BackupRestoreResult> {
+  if (typeof handle !== "string" || !pendingBackup || pendingBackup.handle !== handle) {
+    throw new Error("Choose a backup file first.");
+  }
+  const backup = pendingBackup.backup;
+  const summary = summarizeBackup(backup);
+  const online = Boolean(session && premiumClient);
+
+  if (online) {
+    // Fail before touching the cloud or the local mirror. Cloud sync cannot
+    // accept oversized embedded free-workspace images reliably.
+    assertNoEmbeddedImagesForOnlineRestore(backup);
+    const pendingJournal = await getRestoreJournalStore()
+      .load()
+      .catch(() => null);
+    if (pendingJournal) {
+      if (pendingJournal.userId !== session!.user.id) {
+        throw new Error(
+          "A previous import for a different account has not finished. Sign in to that account to finish or recover it before starting another import.",
+        );
+      }
+      throw new Error(
+        "A previous import has not finished yet. Use “Restore previous workspace” or retry it before starting another import.",
+      );
+    }
+  }
+
+  const result = await withRestorePause<BackupRestoreResult>(async () => {
+    if (!session || !premiumClient) {
+      await restoreLocalWorkspaceOnly(backup, restoreLocalApi);
+      return { mode: "offline", summary, cleanupWarning: null, recoveryAction: null };
+    }
+
+    try {
+      await restoreCloudAndLocal(premiumClient, backup, restoreLocalApi, {
+        userId: session.user.id,
+        purpose: "restore",
+        journal: getRestoreJournalStore(),
+        onCloudRestored: (cloud) => saveCloudRecoveryCopy(cloud),
+      });
+    } catch (error) {
+      if (error instanceof LocalRestoreAfterCloudError) {
+        log(`[backup] cloud restore incomplete: ${String(error.cause ?? error.message)}`);
+        const persisted = await getRestoreJournalStore()
+          .load()
+          .catch(() => null);
+        const canUndo = Boolean(
+          error.cloud &&
+          persisted?.phase === "cloud-restored" &&
+          persisted.purpose === "restore" &&
+          persisted.cloud?.snapshotId,
+        );
+        if (canUndo) {
+          return {
+            mode: "online",
+            summary,
+            cleanupWarning:
+              "The cloud workspace was imported, but this device's local copy could not be updated. Restore the previous workspace to undo the cloud import, or import the export file again once the issue is resolved.",
+            recoveryAction: "restore-previous",
+          };
+        }
+        if (error.cloud) {
+          return {
+            mode: "online",
+            summary,
+            cleanupWarning:
+              "The cloud workspace was imported, but the result could not be saved on this device. Retry to finish the import safely without repeating it.",
+            recoveryAction: "retry",
+          };
+        }
+        return {
+          mode: "online",
+          summary,
+          cleanupWarning:
+            "Masar could not read the sync server's response, so the cloud workspace may have been imported. Retry the import to finish safely.",
+          recoveryAction: "retry",
+        };
+      }
+      throw error;
+    }
+    return { mode: "online", summary, cleanupWarning: null, recoveryAction: null };
+  });
+
+  if (result.mode === "online" && !result.cleanupWarning) {
+    void syncEngine.syncNow("restore");
+  }
+  return result;
+}
+
+/**
+ * One-click recovery:
+ * - A pending journal in `cloud-restored` state is undone by downloading the
+ *   server snapshot of the previous cloud workspace and restoring it.
+ * - A `cloud-pending` journal (ambiguous response) is retried with its
+ *   original idempotency key.
+ * - Otherwise, for a synced account, the saved local copy of the server
+ *   snapshot restores the previous cloud and local workspace.
+ * - Offline, the local API restores the latest automatic recovery snapshot.
+ */
+async function recoverWorkspace(): Promise<BackupRecoverResult> {
+  return withRestorePause(async () => {
+    const journal = await getRestoreJournalStore()
+      .load()
+      .catch(() => null);
+
+    if (session && premiumClient) {
+      const currentSession = session;
+      const client = premiumClient;
+      const userId = currentSession.user.id;
+      if (journal) {
+        if (journal.userId !== userId) {
+          throw new Error(
+            "The pending import belongs to a different account. Sign in to that account to recover it.",
+          );
+        }
+        const canUndoCloud =
+          journal.phase === "cloud-restored" &&
+          journal.purpose === "restore" &&
+          Boolean(journal.cloud?.snapshotId);
+        if (!canUndoCloud) {
+          // Either the cloud request was ambiguous (retry it with the same
+          // idempotency key) or an earlier recovery undo only needs its local
+          // apply finished.
+          const resumed = await resumeOnlineRestore(client, restoreLocalApi, {
+            userId,
+            journal: getRestoreJournalStore(),
+            onCloudRestored: (cloud) => saveCloudRecoveryCopy(cloud),
+          });
+          if (resumed) {
+            return {
+              summary: summarizeBackup(parseBackup(journal.backup)),
+              recovered: "cloud",
+            };
+          }
+        } else {
+          const snapshotId = journal.cloud!.snapshotId!;
+          let backup: BackupFile;
+          try {
+            const snapshot = await client.getRestoreSnapshot(snapshotId);
+            backup = parseBackup(snapshot.backup);
+          } catch (error) {
+            // The snapshot is downloaded best-effort right after a restore.
+            // If the server copy is unreachable, the matching local copy still
+            // lets the user undo the cloud restore.
+            const copy = await readCloudRecoveryCopy(userId).catch(() => null);
+            if (!copy || copy.snapshotId !== snapshotId) {
+              throw new Error(
+                `Could not download the previous cloud workspace snapshot: ${
+                  error instanceof Error ? error.message : String(error)
+                }`,
+              );
+            }
+            backup = copy.backup;
+          }
+          await restoreCloudAndLocal(client, backup, restoreLocalApi, {
+            userId,
+            purpose: "recovery",
+            journal: getRestoreJournalStore(),
+            onCloudRestored: (cloud) => saveCloudRecoveryCopy(cloud),
+          });
+          return { summary: summarizeBackup(backup), recovered: "cloud" };
+        }
+      }
+
+      const copy = await readCloudRecoveryCopy(userId);
+      if (!copy) {
+        throw new Error("No previous workspace recovery copy is available for this account.");
+      }
+      await restoreCloudAndLocal(client, copy.backup, restoreLocalApi, {
+        userId,
+        purpose: "recovery",
+        journal: getRestoreJournalStore(),
+        onCloudRestored: (cloud) => saveCloudRecoveryCopy(cloud),
+      });
+      return { summary: summarizeBackup(copy.backup), recovered: "cloud" };
+    }
+
+    if (journal) {
+      throw new Error(
+        "A workspace import for your synced account has not finished. Sign in to that account to finish or recover it.",
+      );
+    }
+
+    const result = await requestLocalApi<{ summary: BackupRecoverResult["summary"] }>(
+      "/api/backup/recover",
+      { method: "POST", timeoutMs: 120_000 },
+    );
+    return { summary: result.summary, recovered: "local" };
+  });
+}
+
+/**
+ * Finish an online restore that was interrupted between the cloud call and
+ * the local apply (or whose cloud response was lost) before the UI opens.
+ * Returns a warning message when recovery still needs attention.
+ */
+async function resumePendingRestoreOnStartup(): Promise<string | null> {
+  if (!session || !premiumClient) return null;
+  const journal = await getRestoreJournalStore()
+    .load()
+    .catch(() => null);
+  if (!journal) return null;
+  if (journal.userId !== session.user.id) return null;
+
+  const currentSession = session;
+  const client = premiumClient;
+  try {
+    await withRestorePause(async () => {
+      const resumed = await resumeOnlineRestore(client, restoreLocalApi, {
+        userId: currentSession.user.id,
+        journal: getRestoreJournalStore(),
+        onCloudRestored: (cloud) => saveCloudRecoveryCopy(cloud),
+      });
+      if (resumed) log("[backup] completed a pending workspace restore after restart");
+    });
+    return null;
+  } catch (error) {
+    log(`[backup] could not resume the pending restore: ${String(error)}`);
+    if (error instanceof LocalRestoreAfterCloudError) {
+      return error.cloud
+        ? "The cloud workspace was imported, but this device's local copy could not be updated. Open Settings → Import & Export to recover the previous workspace."
+        : "A workspace import could not be confirmed. Open Settings → Import & Export to retry it safely.";
+    }
+    return `A pending workspace restore could not be completed: ${
+      error instanceof Error ? error.message : String(error)
+    }`;
+  }
+}
+
 async function requestLocalApi<T = unknown>(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
   const apiOrigin = localApiOrigin || origin;
   if (!apiOrigin) throw new Error("The local workspace is not available.");
@@ -634,7 +1175,7 @@ async function requestLocalApi<T = unknown>(
     method: init.method ?? "GET",
     headers: init.body === undefined ? {} : { "Content-Type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(init.timeoutMs ?? 30_000),
   });
   let payload: unknown = null;
   try {
@@ -748,6 +1289,36 @@ function registerIpc(): void {
   ipcMain.handle("masar:import-local", async () => {
     const result = await importLocalWorkspace();
     void syncEngine.syncNow("import");
+    return result;
+  });
+
+  ipcMain.handle("masar:export-backup", async () => exportBackup());
+
+  ipcMain.handle("masar:inspect-backup", async () => inspectBackup());
+
+  ipcMain.handle("masar:restore-backup", async (_event, handle: unknown) => {
+    const result = await restoreBackupFromHandle(handle);
+    // A warning stays in the renderer so the user can trigger the one-click
+    // recovery action there. Only a fully complete restore reloads into the
+    // query-flagged success page.
+    if (result.cleanupWarning) return result;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      startUrl = rendererUrl("/account?restored=1");
+      void mainWindow.loadURL(startUrl).catch((error) => {
+        log(`[backup] could not reload after restore: ${String(error)}`);
+      });
+    }
+    return result;
+  });
+
+  ipcMain.handle("masar:recover-workspace", async () => {
+    const result = await recoverWorkspace();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      startUrl = rendererUrl("/account?recovered=1");
+      void mainWindow.loadURL(startUrl).catch((error) => {
+        log(`[backup] could not reload after recovery: ${String(error)}`);
+      });
+    }
     return result;
   });
 

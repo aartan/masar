@@ -13,6 +13,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import { AccountSettingsHeading } from "@/components/account/account-settings-heading";
+import { DataManagementCard } from "@/components/account/data-management-card";
 import { DeleteAccountLink } from "@/components/account/delete-account-link";
 import { SubscribeButton, SubscribeSection } from "@/components/account/subscribe-section";
 import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
@@ -100,6 +101,52 @@ export function AccountPage() {
     });
     navigate("/account", { replace: true });
   }, [deletedHandled, navigate]);
+
+  /**
+   * `?restored=1` arrives from the backup restore flow. Like the deleted
+   * notice, it is kept in state so it survives the history replacement that
+   * strips the query string.
+   */
+  const restoredRequested = React.useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get("restored") === "1";
+  }, [location.search]);
+
+  const [restoredHandled, setRestoredHandled] = React.useState(false);
+  if (restoredRequested && !restoredHandled) {
+    setRestoredHandled(true);
+    setNotice("Your workspace was imported from the export. The imported data is now active.");
+  }
+
+  React.useEffect(() => {
+    if (!restoredHandled) return;
+    toast.success("Workspace imported", {
+      description: "Your workspace now matches the export contents.",
+    });
+    navigate("/account", { replace: true });
+  }, [restoredHandled, navigate]);
+
+  /** `?recovered=1` arrives when the previous workspace recovery copy is restored. */
+  const recoveredRequested = React.useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get("recovered") === "1";
+  }, [location.search]);
+
+  const [recoveredHandled, setRecoveredHandled] = React.useState(false);
+  if (recoveredRequested && !recoveredHandled) {
+    setRecoveredHandled(true);
+    setNotice(
+      "Your previous workspace was restored from the automatic recovery copy and verified.",
+    );
+  }
+
+  React.useEffect(() => {
+    if (!recoveredHandled) return;
+    toast.success("Previous workspace restored", {
+      description: "The recovery copy was restored and verified against the saved snapshot.",
+    });
+    navigate("/account", { replace: true });
+  }, [recoveredHandled, navigate]);
 
   async function perform(label: string, action: () => Promise<PremiumStatus>) {
     if (busy) return;
@@ -225,15 +272,18 @@ export function AccountPage() {
       <PageSurface scroll>
         <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 lg:py-10">
           <AccountSettingsHeading
-            title="Account"
-            description="Manage your sign-in details, subscription, and cloud sync preferences. Your local workspace is always available offline."
+            title="Settings"
+            description="Manage your account, subscription, sync, and workspace data. Your local workspace is always available offline."
           />
+          {error && <Alert tone="error" title={error} />}
+          {notice && <Alert tone="info" title={notice} />}
           <Card className="mt-6">
             <CardContent className="px-5 py-6 text-[13px] leading-relaxed text-muted-foreground">
               Cloud sync is available in the Masar desktop application. This browser preview always
               uses the local SQLite workspace and works fully offline.
             </CardContent>
           </Card>
+          <DataManagementCard connected={false} />
         </div>
       </PageSurface>
     );
@@ -256,7 +306,7 @@ export function AccountPage() {
     }
 
     return (
-      <PageSkeleton label="Loading account" scroll>
+      <PageSkeleton label="Loading settings" scroll>
         <AccountSkeleton />
       </PageSkeleton>
     );
@@ -266,8 +316,8 @@ export function AccountPage() {
     <PageSurface scroll>
       <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 lg:py-10">
         <AccountSettingsHeading
-          title="Account"
-          description="Manage your sign-in details, subscription, and cloud sync preferences. Your local workspace is always available offline."
+          title="Settings"
+          description="Manage your account, subscription, sync, and workspace data. Your local workspace is always available offline."
         />
 
         {error && <Alert tone="error" title={error} />}
@@ -494,6 +544,9 @@ export function AccountPage() {
             </Card>
           </div>
         )}
+
+        <DataManagementCard connected={premium.connected} />
+        {premium.connected && <DeleteAccountLink />}
       </div>
     </PageSurface>
   );
@@ -691,7 +744,6 @@ function ConnectedAccount({
       {showSubscribe && hasEndedSubscription && (
         <SubscribeSection busy={busy} onCheckout={onCheckout} />
       )}
-      <DeleteAccountLink />
     </>
   );
 }

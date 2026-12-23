@@ -818,7 +818,7 @@ export function SidebarContent({
                 "flex w-full items-center gap-2 rounded-lg text-left transition-colors hover:bg-sidebar-accent/60",
                 collapsed ? "justify-center px-0 py-2" : "px-2 py-1.5",
               )}
-              aria-label={collapsed ? `Account menu for ${user.name}` : "Account menu"}
+              aria-label={collapsed ? `Settings menu for ${user.name}` : "Settings menu"}
               title={collapsed ? `${user.name} — ${syncLabel}` : undefined}
             >
               <span
@@ -848,7 +848,6 @@ export function SidebarContent({
             align={collapsed ? "end" : "start"}
             className="w-[248px]"
           >
-            <DropdownMenuLabel>Settings</DropdownMenuLabel>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Palette />
@@ -872,7 +871,7 @@ export function SidebarContent({
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={openAccount}>
               <UserRound />
-              Account
+              Settings
             </DropdownMenuItem>
             {sync?.lastSyncedAt && (
               <DropdownMenuLabel className="text-[10px] font-normal text-muted-foreground">

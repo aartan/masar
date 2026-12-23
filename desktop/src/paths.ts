@@ -13,8 +13,17 @@ function resolveResource(...segments: string[]): string {
   return path.join(base, ...segments);
 }
 
+export function userDataDirectory(): string {
+  return userDataDir();
+}
+
 export function databaseUrl(): string {
   return `file:${path.join(userDataDir(), "masar.db")}`;
+}
+
+/** Automatic pre-restore recovery snapshots and downloaded cloud snapshots. */
+export function recoveryDirectory(): string {
+  return path.join(userDataDir(), "recovery");
 }
 
 // Mirror files are deleted with their account, but the directory can still

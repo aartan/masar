@@ -238,6 +238,26 @@ export async function installDesktopBridge(
         getSyncStatus: async () => syncStatus(syncPhase),
         resolveSyncConflict: async () => undefined,
         importLocalWorkspace: async () => ({ boards: 0, tasks: 0 }),
+        exportBackup: async () => ({ canceled: true }),
+        inspectBackup: async () => ({ canceled: true }),
+        restoreBackup: async () => ({
+          mode: "offline",
+          summary: {
+            projects: 0,
+            folders: 0,
+            boards: 0,
+            columns: 0,
+            labels: 0,
+            tasks: 0,
+            taskLabels: 0,
+            subtasks: 0,
+            comments: 0,
+            taskImages: 0,
+            whiteboards: 0,
+            notes: 0,
+          },
+          cleanupWarning: null,
+        }),
         notifyDataChanged: async () => undefined,
         onSyncStatus: (listener: (status: unknown) => void) => {
           listeners.add(listener);

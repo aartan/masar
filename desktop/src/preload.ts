@@ -8,7 +8,14 @@ import type {
   PremiumStatus,
   SyncStatus,
 } from "../../src/lib/premium-types";
-import type { DesktopState, ThemePreference } from "../../src/lib/desktop-bridge";
+import type {
+  BackupExportResult,
+  BackupInspectionResult,
+  BackupRecoverResult,
+  BackupRestoreResult,
+  DesktopState,
+  ThemePreference,
+} from "../../src/lib/desktop-bridge";
 import { cleanError } from "./user-facing-error";
 
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
@@ -41,6 +48,10 @@ contextBridge.exposeInMainWorld("masarDesktop", {
   resolveSyncConflict: (conflictId: string, choice: "cloud" | "local") =>
     invoke<void>("masar:resolve-sync-conflict", { conflictId, choice }),
   importLocalWorkspace: () => invoke<{ boards: number; tasks: number }>("masar:import-local"),
+  exportBackup: () => invoke<BackupExportResult>("masar:export-backup"),
+  inspectBackup: () => invoke<BackupInspectionResult>("masar:inspect-backup"),
+  restoreBackup: (handle: string) => invoke<BackupRestoreResult>("masar:restore-backup", handle),
+  recoverWorkspace: () => invoke<BackupRecoverResult>("masar:recover-workspace"),
   notifyDataChanged: () => invoke<void>("masar:notify-data-change"),
   onSyncStatus: (listener: (status: SyncStatus) => void) => {
     const handler = (_event: unknown, status: SyncStatus) => listener(status);

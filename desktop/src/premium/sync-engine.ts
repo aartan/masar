@@ -84,6 +84,9 @@ export class SyncEngine {
   }
 
   syncNow(reason = "manual"): Promise<SyncStatus> {
+    // While account deletion or a workspace restore pauses sync there is no
+    // client. Do not start a cycle or reset the last meaningful status.
+    if (!this.options.getClient()) return Promise.resolve(this.status);
     if (this.inFlight) {
       // Do not lose a local-change notification that arrives during a long
       // request. Run one more cycle as soon as this one drains.

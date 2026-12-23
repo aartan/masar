@@ -15,6 +15,56 @@ export interface DesktopState {
   version: string;
 }
 
+export interface BackupSummaryView {
+  projects: number;
+  folders: number;
+  boards: number;
+  columns: number;
+  labels: number;
+  tasks: number;
+  taskLabels: number;
+  subtasks: number;
+  comments: number;
+  taskImages: number;
+  whiteboards: number;
+  notes: number;
+}
+
+export type BackupExportResult =
+  { canceled: true } | { canceled: false; filePath: string; bytes: number };
+
+export type BackupInspectionResult =
+  | { canceled: true }
+  | {
+      canceled: false;
+      handle: string;
+      fileName: string;
+      exportedAt: string;
+      summary: BackupSummaryView;
+    };
+
+export interface BackupRestoreResult {
+  mode: "offline" | "online";
+  summary: BackupSummaryView;
+  /**
+   * Set when the cloud workspace was restored (or may have been restored) but
+   * the local copy could not be updated, mirroring the account deletion
+   * cleanup warning.
+   */
+  cleanupWarning: string | null;
+  /**
+   * One-click recovery offered alongside `cleanupWarning`: either undo the
+   * cloud restore from the server snapshot, or retry an ambiguous restore via
+   * its idempotency key.
+   */
+  recoveryAction: "restore-previous" | "retry" | null;
+}
+
+export interface BackupRecoverResult {
+  summary: BackupSummaryView;
+  recovered: "local" | "cloud";
+}
+
 export interface MasarDesktopBridge {
   /** Synchronous startup value so the correct theme paints immediately. */
   initialTheme: ThemePreference;
@@ -35,6 +85,23 @@ export interface MasarDesktopBridge {
   resolveSyncConflict(conflictId: string, choice: "cloud" | "local"): Promise<void>;
   /** Explicit one-way copy of the local workspace into the premium account. */
   importLocalWorkspace(): Promise<{ boards: number; tasks: number }>;
+  /**
+   * Write a backup of the active workspace to a user-chosen file.
+   * Resolves to `{ canceled: true }` when the save dialog is dismissed.
+   */
+  exportBackup(): Promise<BackupExportResult>;
+  /**
+   * Let the user pick a backup file and validate it. The returned handle is
+   * used by `restoreBackup`; only one pending backup is kept at a time.
+   */
+  inspectBackup(): Promise<BackupInspectionResult>;
+  /** Restore the previously inspected backup into the active workspace. */
+  restoreBackup(handle: string): Promise<BackupRestoreResult>;
+  /**
+   * Restore the automatic pre-restore recovery snapshot. For a synced account
+   * this also restores the previous cloud workspace from its snapshot.
+   */
+  recoverWorkspace(): Promise<BackupRecoverResult>;
   notifyDataChanged(): Promise<void>;
   onSyncStatus(listener: (status: SyncStatus) => void): () => void;
 }

@@ -54,6 +54,7 @@ export function serializeBoard(
     type: row.type as BoardType,
     name: row.name,
     description: row.description,
+    rememberViewport: row.rememberViewport,
     noteFormat: row.type === "note" ? normalizeNoteFormat(counts.noteFormat) : null,
     position: row.position,
     createdAt: row.createdAt.toISOString(),

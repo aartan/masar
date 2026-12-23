@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  centerSceneScroll,
   collectSceneImageIds,
   fileIdsWithEmbeddedImages,
+  fitSceneZoom,
   imageReference,
   imageReferenceId,
   parseSceneDocument,
   referencedFileIds,
   sameSceneContent,
+  sceneContentBounds,
   sceneImageReferences,
   serializeWhiteboardScene,
+  withoutViewportAppState,
 } from "@/lib/whiteboard-scene";
 
 const EMBEDDED = "data:image/png;base64,cG5nLWJ5dGVz";
@@ -203,5 +207,182 @@ describe("fileIdsWithEmbeddedImages", () => {
     });
     expect(fileIdsWithEmbeddedImages(raw, new Map([["uploaded", "img-2"]]))).toEqual(["embedded"]);
     expect(fileIdsWithEmbeddedImages("not json")).toEqual([]);
+  });
+});
+
+describe("sceneContentBounds", () => {
+  it("returns null when no element is visible", () => {
+    expect(sceneContentBounds([])).toBeNull();
+    expect(sceneContentBounds([null, "text", 3])).toBeNull();
+    expect(sceneContentBounds([{ isDeleted: true, type: "rectangle", x: 0, y: 0 }])).toBeNull();
+  });
+
+  it("bounds shapes and text by position and size", () => {
+    const bounds = sceneContentBounds([
+      { id: "a", type: "rectangle", x: 60, y: 140, width: 200, height: 90 },
+      { id: "b", type: "text", x: 75, y: 165, width: 170, height: 30 },
+    ]);
+    expect(bounds).toEqual({ minX: 60, minY: 140, maxX: 260, maxY: 230 });
+  });
+
+  it("bounds linear elements by their points, not their origin and size", () => {
+    const bounds = sceneContentBounds([
+      {
+        id: "a",
+        type: "arrow",
+        x: 440,
+        y: 230,
+        width: 235,
+        height: 180,
+        points: [
+          [235, 180],
+          [0, 0],
+        ],
+      },
+      {
+        id: "b",
+        type: "arrow",
+        x: 260,
+        y: 185,
+        width: 80,
+        height: 0,
+        points: [
+          [0, 0],
+          [80, 0],
+        ],
+      },
+    ]);
+    expect(bounds).toEqual({ minX: 260, minY: 185, maxX: 675, maxY: 410 });
+  });
+
+  it("falls back to size for linear elements without points", () => {
+    const bounds = sceneContentBounds([
+      { id: "a", type: "arrow", x: 10, y: 20, width: 30, height: 40 },
+    ]);
+    expect(bounds).toEqual({ minX: 10, minY: 20, maxX: 40, maxY: 60 });
+  });
+
+  it("bounds rotated shapes by their rotated corners", () => {
+    const bounds = sceneContentBounds([
+      { id: "r", type: "rectangle", x: 100, y: 100, width: 100, height: 50, angle: 90 },
+    ]);
+    expect(bounds).not.toBeNull();
+    expect(bounds?.minX).toBeCloseTo(125);
+    expect(bounds?.maxX).toBeCloseTo(175);
+    expect(bounds?.minY).toBeCloseTo(75);
+    expect(bounds?.maxY).toBeCloseTo(175);
+  });
+
+  it("matches the sample launch roadmap geometry", () => {
+    const bounds = sceneContentBounds([
+      { id: "wb-title", type: "text", x: 60, y: 40, width: 420, height: 40 },
+      { id: "wb-phase-research", type: "rectangle", x: 60, y: 140, width: 200, height: 90 },
+      { id: "wb-phase-launch", type: "rectangle", x: 900, y: 140, width: 200, height: 90 },
+      {
+        id: "wb-arrow-review-launch",
+        type: "arrow",
+        x: 895,
+        y: 230,
+        width: 55,
+        height: 180,
+        points: [
+          [0, 180],
+          [55, 0],
+        ],
+      },
+      { id: "wb-sticky", type: "rectangle", x: 60, y: 380, width: 220, height: 130 },
+    ]);
+    expect(bounds).toEqual({ minX: 60, minY: 40, maxX: 1100, maxY: 510 });
+  });
+});
+
+describe("centerSceneScroll", () => {
+  it("centers the bounds in the viewport", () => {
+    expect(
+      centerSceneScroll(
+        { minX: 60, minY: 40, maxX: 1100, maxY: 510 },
+        { width: 760, height: 711 },
+        1,
+      ),
+    ).toEqual({ scrollX: 380 - 580, scrollY: 355.5 - 275 });
+  });
+
+  it("scales the offset by the zoom", () => {
+    expect(
+      centerSceneScroll({ minX: 0, minY: 0, maxX: 100, maxY: 50 }, { width: 400, height: 200 }, 2),
+    ).toEqual({ scrollX: 200 / 2 - 50, scrollY: 100 / 2 - 25 });
+  });
+
+  it("falls back to zoom 1 for a missing or invalid zoom", () => {
+    expect(
+      centerSceneScroll({ minX: 0, minY: 0, maxX: 100, maxY: 100 }, { width: 400, height: 400 }, 0),
+    ).toEqual({ scrollX: 150, scrollY: 150 });
+    expect(
+      centerSceneScroll(
+        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        { width: 400, height: 400 },
+        Number.NaN,
+      ),
+    ).toEqual({ scrollX: 150, scrollY: 150 });
+  });
+});
+
+describe("fitSceneZoom", () => {
+  it("zooms out when the content is wider than the viewport", () => {
+    expect(
+      fitSceneZoom({ minX: 60, minY: 40, maxX: 1100, maxY: 510 }, { width: 760, height: 711 }, 1),
+    ).toBeCloseTo(Math.min(760 / 1040, 711 / 470) * 0.9);
+  });
+
+  it("zooms out when the content is taller than the viewport", () => {
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 100, maxY: 2000 }, { width: 760, height: 711 }, 1),
+    ).toBeCloseTo((711 / 2000) * 0.9);
+  });
+
+  it("keeps the stored zoom when the content already fits", () => {
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 200, maxY: 100 }, { width: 760, height: 711 }, 0.9),
+    ).toBe(0.9);
+  });
+
+  it("never zooms in beyond the stored zoom", () => {
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 10, maxY: 10 }, { width: 760, height: 711 }, 0.9),
+    ).toBe(0.9);
+  });
+
+  it("keeps the stored zoom for degenerate bounds or viewports", () => {
+    expect(
+      fitSceneZoom({ minX: 10, minY: 10, maxX: 10, maxY: 10 }, { width: 760, height: 711 }, 0.9),
+    ).toBe(0.9);
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 100, maxY: 100 }, { width: 0, height: 0 }, 0.9),
+    ).toBe(0.9);
+  });
+
+  it("falls back to zoom 1 for an invalid zoom", () => {
+    expect(
+      fitSceneZoom({ minX: 0, minY: 0, maxX: 2000, maxY: 100 }, { width: 760, height: 711 }, 0),
+    ).toBeCloseTo((760 / 2000) * 0.9);
+  });
+});
+
+describe("withoutViewportAppState", () => {
+  it("strips scroll and zoom but keeps other app state", () => {
+    expect(
+      withoutViewportAppState({
+        scrollX: 120,
+        scrollY: -40,
+        zoom: { value: 1.5 },
+        viewBackgroundColor: "#ffffff",
+        theme: "dark",
+      }),
+    ).toEqual({ viewBackgroundColor: "#ffffff", theme: "dark" });
+  });
+
+  it("handles missing app state", () => {
+    expect(withoutViewportAppState(undefined)).toEqual({});
+    expect(withoutViewportAppState(null)).toEqual({});
   });
 });

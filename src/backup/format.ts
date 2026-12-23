@@ -66,6 +66,7 @@ const boardSchema = z.object({
   type: z.enum(["kanban", "whiteboard", "note"]),
   name: z.string().min(1).max(80),
   description: z.string().max(400).nullable(),
+  remember_viewport: z.boolean().optional(),
   position: z.number().int(),
   created_at: timestampMs,
   updated_at: timestampMs,

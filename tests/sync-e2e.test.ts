@@ -606,6 +606,27 @@ describe("cross-device premium sync lifecycle", () => {
     expect(await boardNames(localB)).toEqual(["Private local board"]);
   });
 
+  it("syncs the remember-viewport board setting across devices", async () => {
+    const user = testUser("user-remember-viewport");
+    const client = clientFor(user);
+    const mirrorA = await freshDatabase();
+    const mirrorB = await freshDatabase();
+
+    await withApi(mirrorA, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      await engine.syncNow("startup");
+      const board = await createBoard({ name: "Viewport board" }, "local-user", getDb());
+      await updateBoard(board.id, { rememberViewport: true }, "local-user", getDb());
+      await engine.syncNow("local-change");
+    });
+
+    await withApi(mirrorB, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("startup");
+      const [row] = await getDb().select().from(boards);
+      expect(row?.rememberViewport).toBe(true);
+    });
+  });
+
   it("keeps different accounts' cloud workspaces isolated on the same machine", async () => {
     const alice = testUser("user-isolation-alice");
     const bob = testUser("user-isolation-bob");

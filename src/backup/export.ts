@@ -42,7 +42,7 @@ export async function exportWorkspaceFrom(
      from folders order by position, created_at, id`,
   );
   const boards = await client.execute(
-    `select id, project_id, folder_id, type, name, description, position, created_at, updated_at
+    `select id, project_id, folder_id, type, name, description, remember_viewport, position, created_at, updated_at
      from boards order by position, created_at, id`,
   );
   const columns = await client.execute(

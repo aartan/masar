@@ -34,6 +34,8 @@ export interface BoardSummary {
   type: BoardType;
   name: string;
   description: string | null;
+  /** When true the whiteboard restores its saved zoom and scroll on load. */
+  rememberViewport: boolean;
   noteFormat?: NoteFormat | null;
   position: number;
   createdAt: string;

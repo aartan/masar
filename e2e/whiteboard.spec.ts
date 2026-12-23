@@ -8,6 +8,7 @@ import {
   deleteBoard,
   deleteProject,
   dropFiles,
+  installDesktopBridge,
   mockPremiumImageStorage,
   PNG,
   uniqueName,
@@ -41,6 +42,45 @@ async function drawRectangle(page: Page): Promise<void> {
   await page.mouse.down();
   await page.mouse.move(startX + 150, startY + 100, { steps: 8 });
   await page.mouse.up();
+}
+
+/** Bounding box of the pixels of an exact fill color on the static canvas. */
+async function scanCanvasFill(
+  page: Page,
+  color: [number, number, number],
+): Promise<{
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  width: number;
+  height: number;
+} | null> {
+  return page.evaluate((target) => {
+    const canvasElement = document.querySelector<HTMLCanvasElement>(".excalidraw canvas.static");
+    if (!canvasElement) return null;
+    const ctx = canvasElement.getContext("2d");
+    if (!ctx) return null;
+    const { width, height } = canvasElement;
+    const data = ctx.getImageData(0, 0, width, height).data;
+    let minX = width;
+    let minY = height;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const i = (y * width + x) * 4;
+        if (data[i] === target[0] && data[i + 1] === target[1] && data[i + 2] === target[2]) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+    return { minX, minY, maxX, maxY, width, height };
+  }, color);
 }
 
 test("shows image storage feedback while a whiteboard scene saves", async ({ page }) => {
@@ -158,6 +198,353 @@ test("opens a whiteboard from the sidebar, autosaves drawings and renames it", a
     expect(errors).toEqual([]);
   } finally {
     await deleteProject(page.request, project.id);
+  }
+});
+
+test("centers an off-origin scene when the whiteboard opens", async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const project = await createProject(page.request, uniqueName("Whiteboard centering"));
+  const boardName = uniqueName("Centered canvas");
+  let boardId: string | undefined;
+
+  const contentCenters = async (): Promise<{
+    contentCenterX: number;
+    contentCenterY: number;
+    canvasCenterX: number;
+    canvasCenterY: number;
+  } | null> => {
+    const scan = await page.evaluate(() => {
+      const canvasElement = document.querySelector<HTMLCanvasElement>(".excalidraw canvas.static");
+      if (!canvasElement) return null;
+      const ctx = canvasElement.getContext("2d");
+      if (!ctx) return null;
+      const { width, height } = canvasElement;
+      const data = ctx.getImageData(0, 0, width, height).data;
+      let minX = width;
+      let minY = height;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const i = (y * width + x) * 4;
+          if (data[i] === 231 && data[i + 1] === 245 && data[i + 2] === 255) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) return null;
+      return { width, height, minX, minY, maxX, maxY };
+    });
+    if (!scan) return null;
+    return {
+      contentCenterX: (scan.minX + scan.maxX) / 2,
+      contentCenterY: (scan.minY + scan.maxY) / 2,
+      canvasCenterX: scan.width / 2,
+      canvasCenterY: scan.height / 2,
+    };
+  };
+
+  try {
+    const board = await createBoard(page.request, boardName, {
+      projectId: project.id,
+      type: "whiteboard",
+    });
+    boardId = board.id;
+
+    // A rectangle far from the scene origin: Excalidraw's scroll-to-content
+    // heuristic would settle on a skewed view, but the app centers the
+    // content bounds when the board opens.
+    const scene = JSON.stringify({
+      elements: [
+        {
+          id: "off-origin-rect",
+          type: "rectangle",
+          x: 1200,
+          y: 800,
+          width: 200,
+          height: 100,
+          backgroundColor: "#e7f5ff",
+        },
+      ],
+      appState: { scrollX: 0, scrollY: 0, zoom: { value: 1 } },
+      files: {},
+    });
+    const saved = await page.request.put(`/api/boards/${boardId}/scene`, {
+      data: { scene },
+    });
+    expect(saved.ok()).toBe(true);
+
+    await page.goto(`/boards/${boardId}`);
+    const canvas = page.locator(".excalidraw canvas.static");
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+
+    let centers: Awaited<ReturnType<typeof contentCenters>> = null;
+    await expect
+      .poll(async () => {
+        centers = await contentCenters();
+        return centers;
+      })
+      .not.toBeNull();
+    expect(centers).not.toBeNull();
+
+    expect(Math.abs(centers!.contentCenterX - centers!.canvasCenterX)).toBeLessThanOrEqual(12);
+    expect(Math.abs(centers!.contentCenterY - centers!.canvasCenterY)).toBeLessThanOrEqual(12);
+    expect(errors).toEqual([]);
+  } finally {
+    if (boardId) await deleteBoard(page.request, boardId);
+    await deleteProject(page.request, project.id);
+  }
+});
+
+test("fits overflowing content into the canvas by default", async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const project = await createProject(page.request, uniqueName("Whiteboard fit"));
+  const boardName = uniqueName("Fitted canvas");
+  let boardId: string | undefined;
+
+  try {
+    const board = await createBoard(page.request, boardName, {
+      projectId: project.id,
+      type: "whiteboard",
+    });
+    boardId = board.id;
+
+    // Wider than the whiteboard canvas, so the default view must zoom out.
+    const scene = JSON.stringify({
+      elements: [
+        {
+          id: "wide-rect",
+          type: "rectangle",
+          x: 400,
+          y: 300,
+          width: 2000,
+          height: 100,
+          backgroundColor: "#e7f5ff",
+        },
+      ],
+      appState: { scrollX: 0, scrollY: 0, zoom: { value: 1 } },
+      files: {},
+    });
+    const saved = await page.request.put(`/api/boards/${boardId}/scene`, {
+      data: { scene },
+    });
+    expect(saved.ok()).toBe(true);
+
+    await page.goto(`/boards/${boardId}`);
+    const canvas = page.locator(".excalidraw canvas.static");
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+
+    let rect: Awaited<ReturnType<typeof scanCanvasFill>> = null;
+    await expect
+      .poll(async () => {
+        rect = await scanCanvasFill(page, [231, 245, 255]);
+        return rect;
+      })
+      .not.toBeNull();
+
+    // The whole rectangle is visible (no clipping) and centered.
+    expect(rect!.minX).toBeGreaterThanOrEqual(0);
+    expect(rect!.minY).toBeGreaterThanOrEqual(0);
+    expect(rect!.maxX).toBeLessThanOrEqual(rect!.width);
+    expect(rect!.maxY).toBeLessThanOrEqual(rect!.height);
+    expect(Math.abs((rect!.minX + rect!.maxX) / 2 - rect!.width / 2)).toBeLessThanOrEqual(12);
+    expect(Math.abs((rect!.minY + rect!.maxY) / 2 - rect!.height / 2)).toBeLessThanOrEqual(12);
+    expect(errors).toEqual([]);
+  } finally {
+    if (boardId) await deleteBoard(page.request, boardId);
+    await deleteProject(page.request, project.id);
+  }
+});
+
+test("restores the saved viewport when Remember my view is on", async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const boardName = uniqueName("Remember my view");
+  let boardId: string | undefined;
+
+  try {
+    const board = await createBoard(page.request, boardName, {
+      type: "whiteboard",
+    });
+    boardId = board.id;
+
+    // A saved viewport: the rectangle is at scene (100,100) and the stored
+    // scroll renders it at canvas (400,450) at zoom 1.
+    const scene = JSON.stringify({
+      elements: [
+        {
+          id: "remember-rect",
+          type: "rectangle",
+          x: 100,
+          y: 100,
+          width: 200,
+          height: 100,
+          backgroundColor: "#e7f5ff",
+        },
+      ],
+      appState: { scrollX: 300, scrollY: 350, zoom: { value: 1 } },
+      files: {},
+    });
+    const saved = await page.request.put(`/api/boards/${boardId}/scene`, {
+      data: { scene },
+    });
+    expect(saved.ok()).toBe(true);
+
+    await page.goto(`/boards/${boardId}`);
+    const canvas = page.locator(".excalidraw canvas.static");
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+
+    // Enable the preference and wait for the patch to persist.
+    await page.getByRole("button", { name: "Whiteboard view options" }).click();
+    const preferenceUpdate = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === `/api/boards/${boardId}` &&
+        response.request().method() === "PATCH",
+    );
+    await page.getByRole("menuitemcheckbox", { name: "Remember my view" }).click();
+    await preferenceUpdate;
+
+    await page.reload();
+    await expect(page.locator(".excalidraw canvas.static")).toBeVisible({ timeout: 15_000 });
+
+    let rect: Awaited<ReturnType<typeof scanCanvasFill>> = null;
+    await expect
+      .poll(async () => {
+        rect = await scanCanvasFill(page, [231, 245, 255]);
+        return rect;
+      })
+      .not.toBeNull();
+
+    // The saved viewport wins: the rectangle renders at (400,450) at full
+    // scale instead of being re-fitted into the center of the canvas.
+    expect(Math.abs(rect!.minX - 400)).toBeLessThanOrEqual(8);
+    expect(Math.abs(rect!.minY - 450)).toBeLessThanOrEqual(8);
+    expect(Math.abs(rect!.maxX - rect!.minX - 200)).toBeLessThanOrEqual(10);
+    expect(Math.abs(rect!.maxY - rect!.minY - 100)).toBeLessThanOrEqual(10);
+    expect(Math.abs((rect!.minY + rect!.maxY) / 2 - rect!.height / 2)).toBeGreaterThan(20);
+
+    // The preference persists across reloads.
+    await page.getByRole("button", { name: "Whiteboard view options" }).click();
+    await expect(page.getByRole("menuitemcheckbox", { name: "Remember my view" })).toHaveAttribute(
+      "data-state",
+      "checked",
+    );
+    expect(errors).toEqual([]);
+  } finally {
+    if (boardId) await deleteBoard(page.request, boardId);
+  }
+});
+
+test("keeps the current viewport when sync applies a remote scene", async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const boardName = uniqueName("Whiteboard sync viewport");
+  let boardId: string | undefined;
+
+  // updateScene applies raw elements without Excalidraw's restore defaults,
+  // so synced elements must carry the full element shape.
+  const rectElement = (
+    id: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    backgroundColor: string,
+  ): Record<string, unknown> => ({
+    id,
+    type: "rectangle",
+    x,
+    y,
+    width,
+    height,
+    backgroundColor,
+    angle: 0,
+    strokeColor: "#1e1e1e",
+    fillStyle: "solid",
+    strokeWidth: 2,
+    strokeStyle: "solid",
+    roughness: 1,
+    opacity: 100,
+    groupIds: [],
+    frameId: null,
+    seed: 1,
+    version: 1,
+    versionNonce: 1,
+    isDeleted: false,
+    boundElements: [],
+    updated: 1,
+    link: null,
+    locked: false,
+  });
+
+  try {
+    const board = await createBoard(page.request, boardName, {
+      type: "whiteboard",
+    });
+    boardId = board.id;
+
+    const localRect = rectElement("local-rect", 100, 100, 200, 100, "#e7f5ff");
+    const scene = (appState: Record<string, unknown>, extra: unknown[] = []) =>
+      JSON.stringify({
+        elements: [localRect, ...extra],
+        appState: { scrollX: 0, scrollY: 0, zoom: { value: 1 }, ...appState },
+        files: {},
+      });
+    const saved = await page.request.put(`/api/boards/${boardId}/scene`, {
+      data: { scene: scene({}) },
+    });
+    expect(saved.ok()).toBe(true);
+
+    await installDesktopBridge(page);
+    await page.goto(`/boards/${boardId}`);
+    const canvas = page.locator(".excalidraw canvas.static");
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+
+    let before: Awaited<ReturnType<typeof scanCanvasFill>> = null;
+    await expect
+      .poll(async () => {
+        before = await scanCanvasFill(page, [231, 245, 255]);
+        return before;
+      })
+      .not.toBeNull();
+
+    // The initial fitted scene is saved right after load; wait for that save
+    // to drain so it cannot overwrite the remote scene below.
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 15_000 });
+
+    // A remote device saves the same rectangle with a wildly different
+    // viewport plus a new element.
+    const remoteSaved = await page.request.put(`/api/boards/${boardId}/scene`, {
+      data: {
+        scene: scene({ scrollX: 3000, scrollY: 2000, zoom: { value: 2 } }, [
+          rectElement("remote-rect", 400, 400, 150, 80, "#d3f9d8"),
+        ]),
+      },
+    });
+    expect(remoteSaved.ok()).toBe(true);
+
+    await page.evaluate(() => {
+      const testWindow = window as unknown as { __masarEmitSync?: (phase: string) => void };
+      testWindow.__masarEmitSync?.("syncing");
+      testWindow.__masarEmitSync?.("idle");
+    });
+
+    // The new element appears…
+    await expect
+      .poll(async () => scanCanvasFill(page, [211, 249, 216]), { timeout: 15_000 })
+      .not.toBeNull();
+
+    // …and the current viewport is untouched.
+    const after = await scanCanvasFill(page, [231, 245, 255]);
+    expect(after).not.toBeNull();
+    expect(Math.abs(after!.minX - before!.minX)).toBeLessThanOrEqual(2);
+    expect(Math.abs(after!.minY - before!.minY)).toBeLessThanOrEqual(2);
+    expect(Math.abs(after!.maxX - before!.maxX)).toBeLessThanOrEqual(2);
+    expect(Math.abs(after!.maxY - before!.maxY)).toBeLessThanOrEqual(2);
+    expect(errors).toEqual([]);
+  } finally {
+    if (boardId) await deleteBoard(page.request, boardId);
   }
 });
 

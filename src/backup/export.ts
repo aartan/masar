@@ -1,0 +1,200 @@
+import type { Client } from "@libsql/client";
+
+import type { BackupFile } from "./format";
+
+/**
+ * Read every workspace table from the active database and build a backup
+ * document. Rows keep their original ids, relationships and epoch-millisecond
+ * timestamps. `owner_id` is intentionally not exported: a restored workspace
+ * always belongs to the active workspace owner.
+ */
+
+function asNumber(value: unknown, fallback = 0): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : fallback;
+}
+
+function asBoolean(value: unknown): boolean {
+  return Number(value) === 1 || value === true;
+}
+
+function asNullableString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function asNullableNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : null;
+}
+
+export async function exportWorkspace(
+  client: Client,
+  exportedAt = new Date(),
+  app: { name: string; version: string } = { name: "masar", version: "unknown" },
+): Promise<BackupFile> {
+  const projects = await client.execute(
+    `select id, name, description, position, archived, archived_at, created_at, updated_at
+     from projects order by position, created_at, id`,
+  );
+  const folders = await client.execute(
+    `select id, project_id, parent_id, name, position, created_at, updated_at
+     from folders order by position, created_at, id`,
+  );
+  const boards = await client.execute(
+    `select id, project_id, folder_id, type, name, description, position, created_at, updated_at
+     from boards order by position, created_at, id`,
+  );
+  const columns = await client.execute(
+    `select id, board_id, name, position, is_done, created_at, updated_at
+     from columns order by board_id, position, id`,
+  );
+  const labels = await client.execute(
+    `select id, board_id, name, color, created_at, updated_at
+     from labels order by board_id, name, id`,
+  );
+  const tasks = await client.execute(
+    `select id, board_id, column_id, title, description, priority, complexity, due_date,
+            assignee, position, completed_at, created_at, updated_at
+     from tasks order by board_id, column_id, position, id`,
+  );
+  const taskImages = await client.execute(
+    `select id, task_id, url, name, position, created_at, updated_at
+     from task_images order by task_id, position, id`,
+  );
+  const taskLabels = await client.execute(
+    `select task_id, label_id from task_labels order by task_id, label_id`,
+  );
+  const subtasks = await client.execute(
+    `select id, task_id, title, completed, position, created_at, updated_at
+     from subtasks order by task_id, position, id`,
+  );
+  const comments = await client.execute(
+    `select id, task_id, author, body, created_at, updated_at
+     from comments order by task_id, created_at, id`,
+  );
+  const whiteboards = await client.execute(
+    `select board_id, scene, updated_at from whiteboards order by board_id`,
+  );
+  const notes = await client.execute(
+    `select board_id, document, format, markdown, updated_at from notes order by board_id`,
+  );
+
+  return {
+    format: "masar-backup",
+    version: 1,
+    exportedAt: exportedAt.toISOString(),
+    app,
+    workspace: {
+      projects: projects.rows.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+        description: asNullableString(row.description),
+        position: asNumber(row.position),
+        archived: asBoolean(row.archived),
+        archived_at: asNullableNumber(row.archived_at),
+        created_at: asNumber(row.created_at),
+        updated_at: asNumber(row.updated_at),
+      })),
+      folders: folders.rows.map((row) => ({
+        id: String(row.id),
+        project_id: String(row.project_id),
+        parent_id: asNullableString(row.parent_id),
+        name: String(row.name),
+        position: asNumber(row.position),
+        created_at: asNumber(row.created_at),
+        updated_at: asNumber(row.updated_at),
+      })),
+      boards: boards.rows.map((row) => ({
+        id: String(row.id),
+        project_id: asNullableString(row.project_id),
+        folder_id: asNullableString(row.folder_id),
+        type: String(row.type) as "kanban" | "whiteboard" | "note",
+        name: String(row.name),
+        description: asNullableString(row.description),
+        position: asNumber(row.position),
+        created_at: asNumber(row.created_at),
+        updated_at: asNumber(row.updated_at),
+      })),
+      columns: columns.rows.map((row) => ({
+        id: String(row.id),
+        board_id: String(row.board_id),
+        name: String(row.name),
+        position: asNumber(row.position),
+        is_done: asBoolean(row.is_done),
+        created_at: asNumber(row.created_at),
+        updated_at: asNumber(row.updated_at),
+      })),
+      labels: labels.rows.map((row) => ({
+        id: String(row.id),
+        board_id: String(row.board_id),
+        name: String(row.name),
+        color: String(row.color),
+        created_at: asNumber(row.created_at),
+        updated_at: asNullableNumber(row.updated_at),
+      })),
+      tasks: tasks.rows.map((row) => ({
+        id: String(row.id),
+        board_id: String(row.board_id),
+        column_id: String(row.column_id),
+        title: String(row.title),
+        description: asNullableString(row.description),
+        priority: String(row.priority),
+        complexity: asNullableString(row.complexity) as "XS" | "S" | "M" | "L" | "XL" | null,
+        due_date: asNullableString(row.due_date),
+        assignee: asNullableString(row.assignee),
+        position: asNumber(row.position),
+        completed_at: asNullableNumber(row.completed_at),
+        created_at: asNumber(row.created_at),
+        updated_at: asNumber(row.updated_at),
+      })),
+      task_images: taskImages.rows.map((row) => ({
+        id: String(row.id),
+        task_id: String(row.task_id),
+        url: String(row.url),
+        name: asNullableString(row.name),
+        position: asNumber(row.position),
+        created_at: asNumber(row.created_at),
+        updated_at: asNumber(row.updated_at),
+      })),
+      task_labels: taskLabels.rows.map((row) => ({
+        task_id: String(row.task_id),
+        label_id: String(row.label_id),
+      })),
+      subtasks: subtasks.rows.map((row) => ({
+        id: String(row.id),
+        task_id: String(row.task_id),
+        title: String(row.title),
+        completed: asBoolean(row.completed),
+        position: asNumber(row.position),
+        created_at: asNumber(row.created_at),
+        updated_at: asNullableNumber(row.updated_at),
+      })),
+      comments: comments.rows.map((row) => ({
+        id: String(row.id),
+        task_id: String(row.task_id),
+        author: String(row.author),
+        body: String(row.body),
+        created_at: asNumber(row.created_at),
+        updated_at: asNullableNumber(row.updated_at),
+      })),
+      whiteboards: whiteboards.rows.map((row) => {
+        const boardId = String(row.board_id);
+        return {
+          id: boardId,
+          board_id: boardId,
+          scene: String(row.scene),
+          updated_at: asNumber(row.updated_at),
+        };
+      }),
+      notes: notes.rows.map((row) => {
+        const boardId = String(row.board_id);
+        return {
+          id: boardId,
+          board_id: boardId,
+          document: String(row.document),
+          format: String(row.format) === "markdown" ? "markdown" : "rich",
+          markdown: asNullableString(row.markdown),
+          updated_at: asNumber(row.updated_at),
+        };
+      }),
+    },
+  };
+}

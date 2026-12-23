@@ -6,7 +6,9 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 import { handleRouteError } from "@/lib/api";
+import { maxBackupBytes } from "@/backup/format";
 import { boardRoutes } from "./routes/boards";
+import { backupRoutes } from "./routes/backup";
 import { folderRoutes } from "./routes/folders";
 import { imageRoutes } from "./routes/images";
 import { projectRoutes } from "./routes/projects";
@@ -25,7 +27,9 @@ export function createLocalApp(options: LocalAppOptions = {}): Hono {
   app.use(
     "*",
     bodyLimit({
-      maxSize: 32 * 1024 * 1024,
+      // Backup restores can carry free-workspace images embedded as data URLs,
+      // so they are allowed to be considerably larger than ordinary bodies.
+      maxSize: Math.max(32 * 1024 * 1024, maxBackupBytes()),
       onError: (c) => c.json({ error: "The request is too large." }, 413),
     }),
   );
@@ -40,6 +44,7 @@ export function createLocalApp(options: LocalAppOptions = {}): Hono {
   app.route("/api", folderRoutes);
   app.route("/api", imageRoutes);
   app.route("/api", taskRoutes);
+  app.route("/api", backupRoutes);
   app.route("/api", syncRoutes);
 
   app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));

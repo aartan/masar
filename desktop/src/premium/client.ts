@@ -299,6 +299,22 @@ export class PremiumApiClient {
     );
   }
 
+  /**
+   * Replace the cloud workspace with a validated backup. The response carries
+   * the revisions assigned to every restored entity (and the tombstones for
+   * removed entities) so the local mirror can seed its revision table instead
+   * of re-pushing the restored data.
+   */
+  restoreWorkspace(backup: unknown): Promise<{
+    workspaceRevision: number;
+    entities: Array<{ entityType: string; entityId: string; revision: number }>;
+  }> {
+    return this.request("POST", "/v1/sync/restore", {
+      body: { backup },
+      timeoutMs: 120_000,
+    });
+  }
+
   pushChanges(
     changes: PushChange[],
     idempotencyKey: string,

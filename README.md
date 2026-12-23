@@ -93,6 +93,31 @@ Masar is distributed as a desktop application. Download the latest build for you
 
 The local workspace is free and does not require an account. Cloud sync keeps projects, folders, spaces, and their contents consistent across devices and requires an active subscription.
 
+## Backup & restore
+
+Account settings include a **Backup & restore** section. Workspaces can be exported to a
+single versioned JSON file and restored later, on the same device or another one.
+
+- **Export workspace** writes a backup file containing every project, folder, space,
+  column, task, label, subtask, comment, task image, whiteboard scene and note. Original
+  ids, relationships and timestamps are preserved, so a restored workspace is an exact
+  copy, never a merge or a duplication.
+- **Restore from backup** replaces the active workspace with the backup contents. The
+  restore requires typing `RESTORE` to confirm, and the confirmation explains exactly
+  what is overwritten and discarded.
+
+Restore behaviour follows the workspace mode:
+
+- **Offline mode** (not signed in): the backup replaces the local workspace on this
+  device only. Cloud data is never touched.
+- **Online-sync mode** (signed in): the backup replaces the cloud workspace first, then
+  the local synced copy. Pending unsynced changes and unresolved conflicts are discarded
+  with the confirmation warning, and every device converges on the restored data on its
+  next sync.
+
+Free-workspace images are embedded in the backup file; images stored in cloud storage
+travel as references and remain available to the same account after a restore.
+
 ## Technology
 
 Built with Electron, React, Vite, Tailwind CSS, Hono, Drizzle ORM, and SQLite (libSQL).

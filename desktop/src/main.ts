@@ -1,5 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, shell } from "electron";
+import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { DELETE_ACCOUNT_PHRASE } from "../../src/lib/premium-types";
@@ -11,11 +13,28 @@ import {
   requireTrimmedString,
 } from "../../src/lib/premium-credentials";
 import type { DesktopState, ThemePreference } from "../../src/lib/desktop-bridge";
+import type {
+  BackupExportResult,
+  BackupInspectionResult,
+  BackupRestoreResult,
+} from "../../src/lib/desktop-bridge";
+import {
+  maxBackupBytes,
+  parseBackup,
+  summarizeBackup,
+  type BackupFile,
+} from "../../src/backup/format";
 import { installAppMenu } from "./menu";
 import { registerLifecycle } from "./lifecycle";
 import { databaseUrl, logFile, rendererDir, syncDatabaseUrl, syncDirectory } from "./paths";
 import { PremiumApiClient, PremiumApiError } from "./premium/client";
 import { removeSyncMirrorFiles } from "./premium/local-data";
+import {
+  LocalRestoreAfterCloudError,
+  restoreCloudAndLocal,
+  restoreLocalWorkspaceOnly,
+  type LocalApi,
+} from "./premium/restore";
 import { SyncEngine } from "./premium/sync-engine";
 import {
   clearPremiumSession,
@@ -44,6 +63,13 @@ let shuttingDown = false;
 let activeSyncUserId: string | null = null;
 /** Prevents the sync interval from starting a new cycle during deletion. */
 let deletingPremiumAccount = false;
+/** The most recently inspected backup, awaiting the user's confirmation. */
+let pendingBackup: {
+  handle: string;
+  fileName: string;
+  exportedAt: string;
+  backup: BackupFile;
+} | null = null;
 
 function log(line: string): void {
   console.log(line);
@@ -269,6 +295,7 @@ function serverEnvFor(
     HOSTNAME: "127.0.0.1",
     DATABASE_URL: targetDatabaseUrl,
     MASAR_STATIC_DIR: rendererDir(),
+    MASAR_APP_VERSION: app.getVersion(),
     NODE_ENV: "production",
     ...(syncUser
       ? {
@@ -624,9 +651,166 @@ async function importLocalWorkspace(): Promise<{ boards: number; tasks: number }
   return payload as { boards: number; tasks: number };
 }
 
+/** The local API adapter the restore orchestrator posts through. */
+const restoreLocalApi: LocalApi = {
+  request: <T>(
+    requestPath: string,
+    init?: { method?: string; body?: unknown; timeoutMs?: number },
+  ) => requestLocalApi<T>(requestPath, init),
+};
+
+function backupTimestamp(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+async function showSaveDialogFor(
+  options: Electron.SaveDialogOptions,
+): Promise<Electron.SaveDialogReturnValue> {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    return dialog.showSaveDialog(mainWindow, options);
+  }
+  return dialog.showSaveDialog(options);
+}
+
+async function showOpenDialogFor(
+  options: Electron.OpenDialogOptions,
+): Promise<Electron.OpenDialogReturnValue> {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    return dialog.showOpenDialog(mainWindow, options);
+  }
+  return dialog.showOpenDialog(options);
+}
+
+/**
+ * Export the active workspace to a user-chosen JSON file. The local API owns
+ * the database, so the backup document is fetched over HTTP and written
+ * verbatim.
+ */
+async function exportBackup(): Promise<BackupExportResult> {
+  const apiOrigin = localApiOrigin || origin;
+  if (!apiOrigin) throw new Error("The local workspace is not available.");
+  const response = await fetch(`${apiOrigin}/api/backup/export`, {
+    signal: AbortSignal.timeout(120_000),
+  });
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const message =
+      payload && typeof payload === "object" && "error" in payload
+        ? String((payload as { error: unknown }).error)
+        : `Could not export the workspace (${response.status}).`;
+    throw new Error(message);
+  }
+  const text = JSON.stringify(payload);
+  const defaultPath = path.join(app.getPath("documents"), `masar-backup-${backupTimestamp()}.json`);
+  const result = await showSaveDialogFor({
+    title: "Export Masar backup",
+    defaultPath,
+    filters: [{ name: "Masar backup", extensions: ["json"] }],
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
+  await writeFile(result.filePath, text, "utf8");
+  return { canceled: false, filePath: result.filePath, bytes: Buffer.byteLength(text, "utf8") };
+}
+
+/**
+ * Read and validate a user-chosen backup file. The parsed backup is held in
+ * memory until the user confirms the restore, so the file bytes never travel
+ * through the renderer.
+ */
+async function inspectBackup(): Promise<BackupInspectionResult> {
+  const result = await showOpenDialogFor({
+    title: "Choose a Masar backup",
+    properties: ["openFile"],
+    filters: [{ name: "Masar backup", extensions: ["json"] }],
+  });
+  if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+  const filePath = result.filePaths[0]!;
+
+  const info = await stat(filePath);
+  const limit = maxBackupBytes();
+  if (info.size > limit) {
+    throw new Error(
+      `This backup file is too large (${Math.round(limit / 1024 / 1024)} MiB limit).`,
+    );
+  }
+
+  const text = await readFile(filePath, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("This file is not a valid Masar backup.");
+  }
+
+  let backup: BackupFile;
+  try {
+    backup = parseBackup(parsed);
+  } catch (error) {
+    throw new Error(
+      error instanceof Error ? error.message : "This file is not a valid Masar backup.",
+    );
+  }
+
+  pendingBackup = {
+    handle: randomUUID(),
+    fileName: path.basename(filePath),
+    exportedAt: backup.exportedAt,
+    backup,
+  };
+  return {
+    canceled: false,
+    handle: pendingBackup.handle,
+    fileName: pendingBackup.fileName,
+    exportedAt: pendingBackup.exportedAt,
+    summary: summarizeBackup(backup),
+  };
+}
+
+/**
+ * Restore a previously inspected backup. Offline (signed out) the local
+ * workspace is replaced; online (signed in) the cloud workspace is replaced
+ * first and the local mirror follows, so both sides converge on the backup.
+ */
+async function restoreBackupFromHandle(handle: unknown): Promise<BackupRestoreResult> {
+  if (typeof handle !== "string" || !pendingBackup || pendingBackup.handle !== handle) {
+    throw new Error("Choose a backup file first.");
+  }
+  const backup = pendingBackup.backup;
+  const summary = summarizeBackup(backup);
+
+  // Stop new sync cycles and let the current one drain so the mirror and the
+  // cloud cannot change while the restore runs.
+  await syncEngine.idle();
+
+  if (!session || !premiumClient) {
+    await restoreLocalWorkspaceOnly(backup, restoreLocalApi);
+    return { mode: "offline", summary, cleanupWarning: null };
+  }
+
+  try {
+    await restoreCloudAndLocal(premiumClient, backup, restoreLocalApi);
+  } catch (error) {
+    if (error instanceof LocalRestoreAfterCloudError) {
+      log(`[backup] cloud restored but local mirror failed: ${String(error.cause)}`);
+      return { mode: "online", summary, cleanupWarning: error.message };
+    }
+    throw error;
+  }
+
+  void syncEngine.syncNow("restore");
+  return { mode: "online", summary, cleanupWarning: null };
+}
+
 async function requestLocalApi<T = unknown>(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
   const apiOrigin = localApiOrigin || origin;
   if (!apiOrigin) throw new Error("The local workspace is not available.");
@@ -634,7 +818,7 @@ async function requestLocalApi<T = unknown>(
     method: init.method ?? "GET",
     headers: init.body === undefined ? {} : { "Content-Type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(init.timeoutMs ?? 30_000),
   });
   let payload: unknown = null;
   try {
@@ -748,6 +932,38 @@ function registerIpc(): void {
   ipcMain.handle("masar:import-local", async () => {
     const result = await importLocalWorkspace();
     void syncEngine.syncNow("import");
+    return result;
+  });
+
+  ipcMain.handle("masar:export-backup", async () => exportBackup());
+
+  ipcMain.handle("masar:inspect-backup", async () => inspectBackup());
+
+  ipcMain.handle("masar:restore-backup", async (_event, handle: unknown) => {
+    const result = await restoreBackupFromHandle(handle);
+    if (result.cleanupWarning && mainWindow && !mainWindow.isDestroyed()) {
+      // The cloud workspace was replaced but the local mirror could not be.
+      // Surface the warning without navigating, mirroring account deletion.
+      await dialog
+        .showMessageBox(mainWindow, {
+          type: "warning",
+          title: "Workspace restored",
+          message: result.cleanupWarning,
+          buttons: ["OK"],
+        })
+        .catch((error) => {
+          log(`[backup] could not show the restore warning: ${String(error)}`);
+        });
+      return result;
+    }
+    // Reload into a query-flagged page so the success notice survives the
+    // fresh workspace state, like the `?deleted=1` account deletion flow.
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      startUrl = rendererUrl("/account?restored=1");
+      void mainWindow.loadURL(startUrl).catch((error) => {
+        log(`[backup] could not reload after restore: ${String(error)}`);
+      });
+    }
     return result;
   });
 

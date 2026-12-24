@@ -113,7 +113,7 @@ export function BoardView({
   refreshToken?: number;
 }) {
   const navigate = useNavigate();
-  const { refreshBoards } = useWorkspace();
+  const { boards, refreshBoards } = useWorkspace();
   const [board, setBoard] = React.useState<BoardSummary>(initialData.board);
   const [columns, setColumns] = React.useState<BoardColumnType[]>(initialData.columns);
   const [tasks, setTasks] = React.useState<Task[]>(initialData.tasks);
@@ -336,6 +336,30 @@ export function BoardView({
       void refreshBoards();
     } catch (error) {
       toast.error("Could not duplicate task", {
+        description: errorMessage(error),
+      });
+    }
+  }
+
+  async function moveTaskToBoard(task: Task, targetBoardId: string) {
+    try {
+      await api(`/api/tasks/${task.id}/move`, {
+        method: "POST",
+        body: JSON.stringify({ boardId: targetBoardId }),
+      });
+      taskMutationVersionRef.current += 1;
+      setTasks((current) => current.filter((item) => item.id !== task.id));
+      if (selectedTaskId === task.id) {
+        setSelectedTaskId(null);
+        window.history.replaceState(null, "", `/boards/${board.id}`);
+      }
+      const targetBoard = boards.find((item) => item.id === targetBoardId);
+      toast.success("Task moved", {
+        description: `Now in ${targetBoard?.name ?? "another space"}`,
+      });
+      void refreshBoards();
+    } catch (error) {
+      toast.error("Could not move task", {
         description: errorMessage(error),
       });
     }
@@ -878,6 +902,7 @@ export function BoardView({
                     onOpenTask: openTask,
                     onDuplicateTask: (task) => void duplicateTask(task),
                     onMoveTask: (taskId, columnId) => void moveTask(taskId, columnId),
+                    onMoveTaskToBoard: (task, boardId) => void moveTaskToBoard(task, boardId),
                     onDeleteTask: (task) => setDeleteTaskTarget(task),
                   }}
                 />

@@ -32,6 +32,7 @@ export interface ColumnTaskHandlers {
   onOpenTask: (taskId: string) => void;
   onDuplicateTask: (task: Task) => void;
   onMoveTask: (taskId: string, columnId: string) => void;
+  onMoveTaskToBoard: (task: Task, boardId: string) => void;
   onDeleteTask: (task: Task) => void;
 }
 
@@ -237,6 +238,7 @@ export function BoardColumn({
                 onOpen={() => taskHandlers.onOpenTask(task.id)}
                 onDuplicate={() => taskHandlers.onDuplicateTask(task)}
                 onMoveTo={(columnId) => taskHandlers.onMoveTask(task.id, columnId)}
+                onMoveToBoard={(boardId) => taskHandlers.onMoveTaskToBoard(task, boardId)}
                 onDelete={() => taskHandlers.onDeleteTask(task)}
               />
             ))}

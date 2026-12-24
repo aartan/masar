@@ -6,11 +6,17 @@ import { getDb, type AppDatabase } from "@/db";
 import { columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { Comment, Subtask, Task, TaskDetail } from "@/lib/types";
-import type { ReorderTasksInput, TaskCreateInput, TaskUpdateInput } from "@/lib/validation";
+import type {
+  ReorderTasksInput,
+  TaskCreateInput,
+  TaskMoveInput,
+  TaskUpdateInput,
+} from "@/lib/validation";
 import {
   assertBoardWritable,
   assertLabelsBelongToBoard,
   assertTaskWritable,
+  fetchColumns,
   fetchTasks,
   nextTaskPosition,
   requireColumn,
@@ -177,6 +183,58 @@ export async function updateTask(
         await tx.insert(taskLabels).values(labelIds.map((labelId) => ({ taskId, labelId })));
       }
     }
+  });
+
+  return getTaskDetail(taskId, ownerId, database);
+}
+
+/**
+ * Moves a task to another Kanban board. The task keeps its title, description,
+ * priority, complexity and due date, and its subtasks, comments and images
+ * follow because they are task-scoped. Labels are board-scoped, so the task's
+ * label associations are dropped; the labels themselves remain on the source
+ * board. The task lands in the destination board's default column ("To Do",
+ * falling back to the first column) at the end of that column.
+ */
+export async function moveTaskToBoard(
+  taskId: string,
+  input: TaskMoveInput,
+  ownerId: string,
+  database: AppDatabase = getDb(),
+): Promise<TaskDetail> {
+  const task = await assertTaskWritable(database, taskId, ownerId);
+  if (input.boardId === task.boardId) {
+    throw new ApiError("The task is already on this space.", 400);
+  }
+
+  const targetBoard = await assertBoardWritable(database, input.boardId, ownerId);
+  if (targetBoard.type !== "kanban") {
+    throw new ApiError("Tasks can only be moved to Kanban spaces.", 400);
+  }
+
+  const targetColumns = await fetchColumns(database, input.boardId, ownerId);
+  const targetColumn =
+    targetColumns.find((column) => column.name.toLowerCase() === "to do") ?? targetColumns[0];
+  if (!targetColumn) {
+    throw new ApiError("The destination space has no columns.", 400);
+  }
+
+  const position = await nextTaskPosition(database, targetColumn.id);
+  const now = new Date();
+
+  await database.transaction(async (tx) => {
+    await tx
+      .update(tasks)
+      .set({
+        boardId: input.boardId,
+        columnId: targetColumn.id,
+        position,
+        completedAt: targetColumn.isDone ? now : null,
+        updatedAt: now,
+      })
+      .where(eq(tasks.id, taskId));
+
+    await tx.delete(taskLabels).where(eq(taskLabels.taskId, taskId));
   });
 
   return getTaskDetail(taskId, ownerId, database);

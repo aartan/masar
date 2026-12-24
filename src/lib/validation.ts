@@ -178,6 +178,10 @@ export const reorderTasksSchema = z.object({
     .max(50),
 });
 
+export const taskMoveSchema = z.object({
+  boardId: idSchema,
+});
+
 function isSupportedImageDataUrl(value: string): boolean {
   if (!value.startsWith("data:")) return false;
   const comma = value.indexOf(",");
@@ -273,6 +277,7 @@ export type ColumnCreateInput = z.infer<typeof columnCreateSchema>;
 export type ColumnUpdateInput = z.infer<typeof columnUpdateSchema>;
 export type TaskCreateInput = z.infer<typeof taskCreateSchema>;
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
+export type TaskMoveInput = z.infer<typeof taskMoveSchema>;
 export type ReorderTasksInput = z.infer<typeof reorderTasksSchema>;
 export type SubtaskUpdateInput = z.infer<typeof subtaskUpdateSchema>;
 export type LabelCreateInput = z.infer<typeof labelCreateSchema>;

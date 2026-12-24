@@ -4,6 +4,7 @@ import {
   collectPageErrors,
   columnByName,
   createBoard,
+  createFolder,
   createTask,
   deleteBoard,
   emitSyncStatus,
@@ -812,6 +813,214 @@ test.describe("board workflows", () => {
       expect(errors).toEqual([]);
     } finally {
       if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("moves a task to another space from the task context menu", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const sourceName = uniqueName("E2E Move Source");
+    const targetName = uniqueName("E2E Move Target");
+    const folderName = uniqueName("E2E Move Folder");
+    const folderBoardName = uniqueName("E2E Folder Board");
+    const taskTitle = "Board move task";
+    const folderTaskTitle = "Folder move task";
+    const dueDate = "2030-08-12";
+    let sourceId: string | undefined;
+    let targetId: string | undefined;
+    let folderBoardId: string | undefined;
+    let folderId: string | undefined;
+
+    try {
+      const source = await createBoard(page.request, sourceName);
+      sourceId = source.id;
+      const target = await createBoard(page.request, targetName);
+      targetId = target.id;
+
+      // A folder inside the default project holds a third destination board.
+      const projectsResponse = await page.request.get("/api/projects");
+      const projectsBody = (await projectsResponse.json()) as { projects: ApiProject[] };
+      const general = projectsBody.projects.find((project) => project.name === "General");
+      if (!general) throw new Error("Default project missing");
+      const folder = await createFolder(page.request, folderName, general.id);
+      folderId = folder.id;
+      const folderBoard = await createBoard(page.request, folderBoardName, {
+        folderId: folder.id,
+      });
+      folderBoardId = folderBoard.id;
+
+      const sourceDetail = await getBoardDetail(page.request, source.id);
+      const todo = columnByName(sourceDetail.columns, "To Do");
+      const task = await createTask(page.request, source.id, {
+        columnId: todo.id,
+        title: taskTitle,
+        priority: "high",
+        dueDate,
+      });
+      const folderTask = await createTask(page.request, source.id, {
+        columnId: todo.id,
+        title: folderTaskTitle,
+      });
+
+      await page.goto(`/boards/${source.id}`);
+      const card = page.getByRole("button", { name: `Open task: ${taskTitle}` });
+      await expect(card).toBeVisible();
+
+      await page.getByRole("button", { name: `Task actions for ${taskTitle}` }).click();
+      await page.getByRole("menuitem", { name: "Move to board" }).click();
+
+      // The current space is listed but cannot be selected; destinations are
+      // grouped under their project, and boards inside folders show their
+      // folder path.
+      const currentItem = page.getByRole("menuitem").filter({ hasText: sourceName });
+      await expect(currentItem).toBeVisible();
+      await expect(currentItem).toBeDisabled();
+
+      await page.getByRole("menuitem", { name: "General" }).click();
+      await expect(page.getByRole("menuitem").filter({ hasText: targetName })).toBeVisible();
+      const folderBoardItem = page.getByRole("menuitem").filter({ hasText: folderBoardName });
+      await expect(folderBoardItem).toBeVisible();
+      await expect(folderBoardItem).toContainText(folderName);
+
+      const moveResponse = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === `/api/tasks/${task.id}/move` &&
+          response.request().method() === "POST",
+      );
+      await page.getByRole("menuitem").filter({ hasText: targetName }).click();
+      const moveResult = await moveResponse;
+      expect(moveResult.ok()).toBe(true);
+      expect(moveResult.request().postDataJSON()).toMatchObject({ boardId: target.id });
+
+      await expect(page.getByText("Task moved", { exact: true })).toBeVisible();
+      await expect(card).toHaveCount(0);
+
+      // A second task moves to the board that sits inside the folder.
+      const folderCard = page.getByRole("button", { name: `Open task: ${folderTaskTitle}` });
+      await expect(folderCard).toBeVisible();
+      await page.getByRole("button", { name: `Task actions for ${folderTaskTitle}` }).click();
+      await page.getByRole("menuitem", { name: "Move to board" }).click();
+      await page.getByRole("menuitem", { name: "General" }).click();
+      const folderMoveResponse = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === `/api/tasks/${folderTask.id}/move` &&
+          response.request().method() === "POST",
+      );
+      await page.getByRole("menuitem").filter({ hasText: folderBoardName }).click();
+      expect((await folderMoveResponse).ok()).toBe(true);
+      await expect(folderCard).toHaveCount(0);
+
+      // Both tasks land in their destination's To Do column and persist
+      // across a reload.
+      await page.goto(`/boards/${folderBoard.id}`);
+      await expect(
+        page
+          .getByRole("region", { name: "To Do column" })
+          .getByRole("button", { name: `Open task: ${folderTaskTitle}` }),
+      ).toBeVisible();
+
+      await page.goto(`/boards/${target.id}`);
+      const targetTodo = page.getByRole("region", { name: "To Do column" });
+      await expect(
+        targetTodo.getByRole("button", { name: `Open task: ${taskTitle}` }),
+      ).toBeVisible();
+
+      await page.reload();
+      await expect(
+        page
+          .getByRole("region", { name: "To Do column" })
+          .getByRole("button", { name: `Open task: ${taskTitle}` }),
+      ).toBeVisible();
+
+      // The task keeps its due date and priority, and now belongs to the
+      // destination space's To Do column.
+      const targetDetail = await getBoardDetail(page.request, target.id);
+      const targetTodoId = columnByName(targetDetail.columns, "To Do").id;
+      expect(targetDetail.tasks.find((item) => item.id === task.id)).toMatchObject({
+        columnId: targetTodoId,
+      });
+      const fetched = await page.request.get(`/api/tasks/${task.id}`);
+      const body = (await fetched.json()) as {
+        task: { boardId: string; columnId: string; dueDate: string | null; priority: string };
+      };
+      expect(body.task).toMatchObject({
+        boardId: target.id,
+        columnId: targetTodoId,
+        dueDate,
+        priority: "high",
+      });
+
+      const folderDetail = await getBoardDetail(page.request, folderBoard.id);
+      const folderTodoId = columnByName(folderDetail.columns, "To Do").id;
+      expect(folderDetail.tasks.find((item) => item.id === folderTask.id)).toMatchObject({
+        columnId: folderTodoId,
+      });
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (sourceId) await deleteBoard(page.request, sourceId);
+      if (targetId) await deleteBoard(page.request, targetId);
+      if (folderBoardId) await deleteBoard(page.request, folderBoardId);
+      if (folderId) await page.request.delete(`/api/folders/${folderId}`);
+    }
+  });
+
+  test("hides move entries from the task context menu when there are no destinations", async ({
+    page,
+  }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Move Entry Hide");
+    const otherName = uniqueName("E2E Move Entry Other");
+    const taskTitle = "Solo task";
+    let boardId: string | undefined;
+    let otherId: string | undefined;
+
+    const openMenu = async () => {
+      await page.getByRole("button", { name: `Task actions for ${taskTitle}` }).click();
+    };
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, board.id);
+      const todo = columnByName(detail.columns, "To Do");
+      await createTask(page.request, board.id, { columnId: todo.id, title: taskTitle });
+
+      // Only Kanban space in the workspace: no board destinations to show.
+      await page.goto(`/boards/${board.id}`);
+      await openMenu();
+      await expect(page.getByRole("menuitem", { name: "Move to column" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Move to board" })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+
+      // A second Kanban space makes "Move to board" appear.
+      const other = await createBoard(page.request, otherName);
+      otherId = other.id;
+      await page.reload();
+      await expect(page.getByRole("button", { name: `Open task: ${taskTitle}` })).toBeVisible();
+      await openMenu();
+      await expect(page.getByRole("menuitem", { name: "Move to board" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Move to column" })).toBeVisible();
+      await page.keyboard.press("Escape");
+
+      // Leave a single column on the source board: no column destinations.
+      const refreshed = await getBoardDetail(page.request, board.id);
+      for (const column of refreshed.columns.filter((item) => item.name !== "To Do")) {
+        const response = await page.request.delete(`/api/columns/${column.id}`);
+        expect(response.ok()).toBe(true);
+      }
+      await page.reload();
+      await expect(page.getByRole("button", { name: `Open task: ${taskTitle}` })).toBeVisible();
+      await openMenu();
+      await expect(page.getByRole("menuitem", { name: "Move to board" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Move to column" })).toHaveCount(0);
+      await expect(page.getByRole("menuitem", { name: "Open task" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Duplicate" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Delete task" })).toBeVisible();
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+      if (otherId) await deleteBoard(page.request, otherId);
     }
   });
 

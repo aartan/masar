@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import {
+  ArrowDownWideNarrow,
   ArrowUpDown,
+  ArrowUpNarrowWide,
   CalendarClock,
   ChevronDown,
   CircleX,
@@ -38,7 +40,12 @@ import {
 } from "@/lib/constants";
 import type { TaskSort, DueFilter, Priority } from "@/lib/constants";
 import type { BoardColumn, Label } from "@/lib/types";
-import { EMPTY_FILTERS, hasActiveFilters, type TaskFilters } from "@/lib/task-utils";
+import {
+  DEFAULT_SORT_DIRECTION,
+  EMPTY_FILTERS,
+  hasActiveFilters,
+  type TaskFilters,
+} from "@/lib/task-utils";
 import { cn } from "@/lib/utils";
 
 export function FilterBar({
@@ -236,7 +243,10 @@ export function FilterBar({
             <DropdownMenuLabel>Sort tasks</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={filters.sort}
-              onValueChange={(value) => update({ sort: value as TaskSort })}
+              onValueChange={(value) => {
+                const sort = value as TaskSort;
+                update({ sort, sortDirection: DEFAULT_SORT_DIRECTION[sort] });
+              }}
             >
               {TASK_SORTS.map((sort) => (
                 <DropdownMenuRadioItem key={sort} value={sort}>
@@ -246,6 +256,31 @@ export function FilterBar({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={filters.sortDirection === "asc" ? "Sorted ascending" : "Sorted descending"}
+          aria-pressed={filters.sortDirection === "desc"}
+          title={
+            filters.sort === "manual"
+              ? "Manual order has no direction"
+              : filters.sortDirection === "asc"
+                ? "Switch to descending"
+                : "Switch to ascending"
+          }
+          disabled={filters.sort === "manual"}
+          onClick={() =>
+            update({ sortDirection: filters.sortDirection === "asc" ? "desc" : "asc" })
+          }
+          className="h-8"
+        >
+          {filters.sortDirection === "asc" ? (
+            <ArrowUpNarrowWide className="size-3.5" />
+          ) : (
+            <ArrowDownWideNarrow className="size-3.5" />
+          )}
+        </Button>
 
         {active && (
           <Button

@@ -557,10 +557,15 @@ test.describe("board workflows", () => {
         expect(saved.ok()).toBeTruthy();
       }
 
+      // The direction toggle is disabled while the manual order is active.
+      const directionToggle = page.getByRole("button", { name: /Sorted (ascending|descending)/ });
+      await expect(directionToggle).toBeDisabled();
+
       // Due date: Zulu (Aug 10) lands between Whiskey (Aug 1) and Victor (Aug 20).
       await chooseSort("Due date");
       await dragCardToInProgress("Zulu");
       expect(await inProgressOrder()).toEqual([whiskey.id, zulu.id, victor.id]);
+      await expect(directionToggle).toBeEnabled();
 
       // Priority: Xray (no priority) lands after Whiskey (low).
       await chooseSort("Priority");
@@ -572,17 +577,30 @@ test.describe("board workflows", () => {
       await dragCardToInProgress("Yankee");
       expect(await inProgressOrder()).toEqual([victor.id, whiskey.id, xray.id, yankee.id, zulu.id]);
 
-      // Effort: Foxtrot (L) lands between Yankee (XL) and Zulu (M, earlier due
-      // than Victor's equal M).
+      // Effort (largest first): Foxtrot (L) lands between Yankee (XL) and
+      // Victor (M, later due than Zulu's equal M).
       await chooseSort("Effort");
       await dragCardToInProgress("Foxtrot");
       expect(await inProgressOrder()).toEqual([
         yankee.id,
         foxtrot.id,
-        zulu.id,
         victor.id,
+        zulu.id,
         xray.id,
         whiskey.id,
+      ]);
+
+      // Flipping the direction reverses the sort: smallest effort first.
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted descending");
+      await directionToggle.click();
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted ascending");
+      expect(await inProgressOrder()).toEqual([
+        whiskey.id,
+        xray.id,
+        zulu.id,
+        victor.id,
+        foxtrot.id,
+        yankee.id,
       ]);
 
       // Within-column drags are no-ops while cards are sorted automatically.
@@ -604,25 +622,25 @@ test.describe("board workflows", () => {
       await page.getByRole("menuitem", { name: "In Progress", exact: true }).click();
       expect((await reorder).ok()).toBeTruthy();
       expect(await inProgressOrder()).toEqual([
-        yankee.id,
-        foxtrot.id,
-        zulu.id,
-        victor.id,
+        whiskey.id,
         xray.id,
         golf.id,
-        whiskey.id,
+        zulu.id,
+        victor.id,
+        foxtrot.id,
+        yankee.id,
       ]);
 
       await page.reload();
       await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(7);
       expect(await inProgressOrder()).toEqual([
-        yankee.id,
-        foxtrot.id,
-        zulu.id,
-        victor.id,
+        whiskey.id,
         xray.id,
         golf.id,
-        whiskey.id,
+        zulu.id,
+        victor.id,
+        foxtrot.id,
+        yankee.id,
       ]);
 
       expect(errors).toEqual([]);

@@ -313,6 +313,18 @@ describe("moveTaskSortedIntoColumn", () => {
     expect(getOrderedTasks(result, "todo")).toEqual([]);
   });
 
+  it("respects the sort direction when placing a card", () => {
+    const source = [
+      task({ id: "a", columnId: "todo", position: 0, complexity: "M", dueDate: "2026-06-20" }),
+      task({ id: "b", columnId: "done", position: 0, complexity: "XL", dueDate: "2026-06-15" }),
+      task({ id: "c", columnId: "done", position: 1, complexity: "S", dueDate: "2026-06-10" }),
+      task({ id: "d", columnId: "done", position: 2, complexity: null, dueDate: null }),
+    ];
+
+    const ascending = moveTaskSortedIntoColumn(source, "a", "done", "effort", "asc");
+    expect(getOrderedTasks(ascending, "done").map((item) => item.id)).toEqual(["c", "a", "b", "d"]);
+  });
+
   it("moves a card into a column that has no tasks yet", () => {
     const result = moveTaskSortedIntoColumn(tasks, "a", "empty", "due");
     expect(result.find((item) => item.id === "a")).toEqual(
@@ -532,7 +544,86 @@ describe("sortTasks", () => {
       task({ id: "c", complexity: "M", dueDate: "2026-06-20", priority: "high" }),
     ];
 
-    expect(sortTasks(ties, "effort").map((item) => item.id)).toEqual(["c", "a", "b"]);
+    // Ascending: earliest due first, priority breaks ties, undated last.
+    expect(sortTasks(ties, "effort", "asc").map((item) => item.id)).toEqual(["c", "a", "b"]);
+    // Descending (the default): latest due first, undated still last.
+    expect(sortTasks(ties, "effort", "desc").map((item) => item.id)).toEqual(["a", "c", "b"]);
+  });
+
+  it("sorts by due date in either direction with undated tasks always last", () => {
+    const dated = [
+      task({ id: "a", priority: "low", dueDate: "2026-06-20" }),
+      task({ id: "b", priority: "urgent", dueDate: null }),
+      task({ id: "c", priority: "high", dueDate: "2026-06-15" }),
+      task({ id: "d", priority: "high", dueDate: "2026-06-10" }),
+    ];
+
+    expect(sortTasks(dated, "due", "asc").map((item) => item.id)).toEqual(["d", "c", "a", "b"]);
+    expect(sortTasks(dated, "due", "desc").map((item) => item.id)).toEqual(["a", "c", "d", "b"]);
+  });
+
+  it("sorts by priority in either direction with due date as a tiebreak", () => {
+    const ranked = [
+      task({ id: "a", priority: "low", dueDate: "2026-06-20" }),
+      task({ id: "b", priority: "urgent", dueDate: null }),
+      task({ id: "c", priority: "high", dueDate: "2026-06-15" }),
+      task({ id: "d", priority: "high", dueDate: "2026-06-10" }),
+    ];
+
+    expect(sortTasks(ranked, "priority", "asc").map((item) => item.id)).toEqual([
+      "b",
+      "d",
+      "c",
+      "a",
+    ]);
+    expect(sortTasks(ranked, "priority", "desc").map((item) => item.id)).toEqual([
+      "a",
+      "c",
+      "d",
+      "b",
+    ]);
+  });
+
+  it("sorts by creation time in either direction", () => {
+    expect(sortTasks(tasks, "newest", "asc").map((item) => item.id)).toEqual([
+      "a",
+      "b",
+      "d",
+      "c",
+      "e",
+    ]);
+    expect(sortTasks(tasks, "newest", "desc").map((item) => item.id)).toEqual([
+      "e",
+      "c",
+      "d",
+      "b",
+      "a",
+    ]);
+  });
+
+  it("sorts by effort in either direction with unestimated tasks always last", () => {
+    const withEffort = [
+      task({ id: "a", complexity: "M", priority: "low", dueDate: "2026-06-20" }),
+      task({ id: "b", complexity: null, priority: "urgent", dueDate: null }),
+      task({ id: "c", complexity: "XL", priority: "medium", dueDate: "2026-06-15" }),
+      task({ id: "d", complexity: "L", priority: "high", dueDate: "2026-06-10" }),
+      task({ id: "e", complexity: "XS", priority: "high", dueDate: "2026-07-01" }),
+    ];
+
+    expect(sortTasks(withEffort, "effort", "desc").map((item) => item.id)).toEqual([
+      "c",
+      "d",
+      "a",
+      "e",
+      "b",
+    ]);
+    expect(sortTasks(withEffort, "effort", "asc").map((item) => item.id)).toEqual([
+      "e",
+      "a",
+      "d",
+      "c",
+      "b",
+    ]);
   });
 });
 

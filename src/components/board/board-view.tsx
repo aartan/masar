@@ -471,7 +471,7 @@ export function BoardView({
     const target = columns.find((column) => column.id === columnId);
     if (!current || !target || current.columnId === columnId) return;
     const next = sortActive
-      ? moveTaskSortedIntoColumn(tasks, taskId, columnId, filters.sort)
+      ? moveTaskSortedIntoColumn(tasks, taskId, columnId, filters.sort, filters.sortDirection)
       : moveTaskToColumnEnd(tasks, taskId, columnId);
     setTasks(next);
     await commitTaskOrder(next, tasks, target.name);
@@ -681,6 +681,7 @@ export function BoardView({
             taskId,
             targetColumnId,
             filters.sort,
+            filters.sortDirection,
           );
         } else if (overData?.type === "task" && overData.taskId) {
           // Mirror dnd-kit's array-move preview using the current order, so

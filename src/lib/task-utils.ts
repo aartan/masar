@@ -102,6 +102,7 @@ export function moveTaskSortedIntoColumn(
   taskId: string,
   targetColumnId: string,
   sort: TaskFilters["sort"],
+  direction: SortDirection = DEFAULT_SORT_DIRECTION[sort],
 ): Task[] {
   const active = tasks.find((task) => task.id === taskId);
   if (!active || active.columnId === targetColumnId) return tasks;
@@ -110,6 +111,7 @@ export function moveTaskSortedIntoColumn(
   const sortedTarget = sortTasks(
     [...tasks.filter((task) => task.columnId === targetColumnId), moved],
     sort,
+    direction,
   );
   const rest = tasks.filter((task) => task.id !== taskId);
 
@@ -163,7 +165,19 @@ export interface TaskFilters {
   due: "any" | "overdue" | "today" | "week" | "none";
   columnId: string | null;
   sort: TaskSort;
+  sortDirection: SortDirection;
 }
+
+export type SortDirection = "asc" | "desc";
+
+/** The direction each criterion starts in, matching its historical default. */
+export const DEFAULT_SORT_DIRECTION: Record<TaskSort, SortDirection> = {
+  manual: "asc",
+  due: "asc",
+  priority: "asc",
+  newest: "desc",
+  effort: "desc",
+};
 
 export const EMPTY_FILTERS: TaskFilters = {
   query: "",
@@ -172,6 +186,7 @@ export const EMPTY_FILTERS: TaskFilters = {
   due: "any",
   columnId: null,
   sort: "manual",
+  sortDirection: "asc",
 };
 
 export function hasActiveFilters(filters: TaskFilters): boolean {
@@ -221,38 +236,57 @@ export function matchesFilters(
   return true;
 }
 
-export function sortTasks(tasks: Task[], sort: TaskFilters["sort"]): Task[] {
+export function sortTasks(
+  tasks: Task[],
+  sort: TaskFilters["sort"],
+  direction: SortDirection = DEFAULT_SORT_DIRECTION[sort],
+): Task[] {
   const sorted = [...tasks];
+  if (sort === "manual") {
+    sorted.sort((a, b) => a.position - b.position);
+    return sorted;
+  }
+
+  const factor = direction === "desc" ? -1 : 1;
   if (sort === "due") {
     sorted.sort((a, b) => {
       if (a.dueDate === b.dueDate) {
-        return PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank;
+        return factor * (PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank);
       }
+      // Undated tasks have no date to invert: they stay last in both directions.
       if (!a.dueDate) return 1;
       if (!b.dueDate) return -1;
-      return a.dueDate.localeCompare(b.dueDate);
+      return factor * a.dueDate.localeCompare(b.dueDate);
     });
   } else if (sort === "priority") {
     sorted.sort(
       (a, b) =>
-        PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank ||
-        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
+        factor * (PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank) ||
+        factor * (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
     );
   } else if (sort === "newest") {
-    sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  } else if (sort === "effort") {
+    sorted.sort((a, b) => factor * a.createdAt.localeCompare(b.createdAt));
+  } else {
     // Unknown complexity values (for example from older synced data) sort
     // with the unestimated tasks at the bottom.
     const effortPoints = (task: Task): number =>
       task.complexity ? (TASK_COMPLEXITY_META[task.complexity]?.effortPoints ?? -1) : -1;
-    sorted.sort(
-      (a, b) =>
-        effortPoints(b) - effortPoints(a) ||
-        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") ||
-        PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank,
-    );
-  } else {
-    sorted.sort((a, b) => a.position - b.position);
+    sorted.sort((a, b) => {
+      const pointsA = effortPoints(a);
+      const pointsB = effortPoints(b);
+      // Unestimated tasks have no size to invert: they stay last both ways.
+      if (pointsA !== pointsB) {
+        if (pointsA === -1) return 1;
+        if (pointsB === -1) return -1;
+        return factor * (pointsA - pointsB);
+      }
+      if (a.dueDate === b.dueDate) {
+        return factor * (PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank);
+      }
+      if (!a.dueDate) return 1;
+      if (!b.dueDate) return -1;
+      return factor * a.dueDate.localeCompare(b.dueDate);
+    });
   }
   return sorted;
 }
@@ -265,6 +299,7 @@ export function filterAndSortTasks(
   return sortTasks(
     tasks.filter((task) => matchesFilters(task, filters, referenceIso)),
     filters.sort,
+    filters.sortDirection,
   );
 }
 
@@ -279,6 +314,7 @@ export function getFilteredColumnTasks(
       (task) => task.columnId === columnId && matchesFilters(task, filters, referenceIso),
     ),
     filters.sort,
+    filters.sortDirection,
   );
 }
 

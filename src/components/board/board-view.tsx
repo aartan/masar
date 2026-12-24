@@ -607,6 +607,12 @@ export function BoardView({
     const taskId = activeData?.taskId;
     if (activeData?.type !== "task" || !taskId) return;
 
+    // Under an automatic sort the drop position is decided by the sort, not
+    // the pointer, so the task order only changes on drop. Mutating the state
+    // here makes dnd-kit flip between containers mid-drag and re-measure its
+    // sortable contexts in a loop that crashes the app.
+    if (sortActive) return;
+
     const overData = event.over?.data.current as DragData | undefined;
     const targetColumnId = overData?.columnId;
     const overType = overData?.type;
@@ -617,12 +623,6 @@ export function BoardView({
     setTasks((currentTasks) => {
       const currentTask = currentTasks.find((task) => task.id === taskId);
       if (!currentTask) return currentTasks;
-
-      if (sortActive) {
-        // The sort owns the within-column order: same-column drags are no-ops
-        // and cards entering the column snap straight to their sorted slot.
-        return moveTaskSortedIntoColumn(currentTasks, taskId, targetColumnId, filters.sort);
-      }
 
       if (currentTask.columnId === targetColumnId) {
         // Task-to-task moves in the same column are previewed by
@@ -673,8 +673,9 @@ export function BoardView({
       const targetColumnId = overData?.columnId;
       if (targetColumnId) {
         if (sortActive) {
-          // Recompute from the drag snapshot so the card lands at exactly the
-          // slot the active sort dictates, regardless of the drop point.
+          // The sort decides the landing slot: place the card from the drag
+          // snapshot at exactly the position the active sort dictates,
+          // regardless of the drop point.
           nextTasks = moveTaskSortedIntoColumn(
             snapshot.tasks,
             taskId,

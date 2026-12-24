@@ -603,6 +603,122 @@ test.describe("board workflows", () => {
     }
   });
 
+  test("does not crash when hovering a card over the target column under a sort", async ({
+    page,
+  }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Sorted hover");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+      const inProgress = columnByName(detail.columns, "In Progress");
+
+      // Creation order (and therefore stored positions) runs against the due
+      // dates, so the sorted display order differs from the position order —
+      // the shape that made dnd-kit re-measure its sortable contexts in a
+      // loop and crash the board while a card hovered the target column.
+      const late = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Late card",
+        priority: "low",
+        dueDate: "2026-08-10",
+      });
+      const early = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Early card",
+        priority: "medium",
+        dueDate: "2026-08-01",
+      });
+      const mid = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Mid card",
+        priority: "high",
+        dueDate: "2026-08-05",
+      });
+      const firstInProgress = await createTask(page.request, boardId, {
+        columnId: inProgress.id,
+        title: "First target",
+        priority: "none",
+        dueDate: "2026-07-25",
+      });
+      const lastInProgress = await createTask(page.request, boardId, {
+        columnId: inProgress.id,
+        title: "Last target",
+        priority: "urgent",
+        dueDate: "2026-08-20",
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      await page.getByRole("button", { name: "Sort tasks" }).click();
+      await page.getByRole("menuitemradio", { name: "Due date" }).click();
+
+      const inProgressRegion = page.getByRole("region", { name: "In Progress column" });
+      const inProgressOrder = () =>
+        inProgressRegion
+          .locator("[data-task-id]")
+          .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id")));
+
+      // "Early card" is the first card in To Do under the due-date sort.
+      const sourceBox = await page
+        .getByRole("button", { name: "Open task: Early card", exact: true })
+        .boundingBox();
+      const firstTargetBox = await page
+        .getByRole("button", { name: "Open task: First target", exact: true })
+        .boundingBox();
+      if (!sourceBox || !firstTargetBox) throw new Error("Missing drag geometry");
+
+      const reorder = page.waitForResponse(
+        (response) =>
+          response.url().includes("/tasks/reorder") && response.request().method() === "POST",
+      );
+      await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + 24);
+      await page.mouse.down();
+      await page.mouse.move(sourceBox.x + sourceBox.width / 2 + 10, sourceBox.y + 34, {
+        steps: 4,
+      });
+      // Hover over a card in the target column and hold: the exact sequence
+      // that used to crash the board before the drop.
+      await page.mouse.move(firstTargetBox.x + firstTargetBox.width / 2, firstTargetBox.y + 24, {
+        steps: 20,
+      });
+      await page.waitForTimeout(300);
+      await page.mouse.up();
+      const saved = await reorder;
+      expect(saved.ok()).toBeTruthy();
+
+      await expect(page.getByText("Something went wrong")).toHaveCount(0);
+
+      // The card lands at its due-date slot, not at the drop point.
+      expect(await inProgressOrder()).toEqual([firstInProgress.id, early.id, lastInProgress.id]);
+
+      await page.reload();
+      await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(3);
+      // The sort choice is local to the page, so pick it again after reload.
+      await page.getByRole("button", { name: "Sort tasks" }).click();
+      await page.getByRole("menuitemradio", { name: "Due date" }).click();
+      await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(3);
+      await expect.poll(inProgressOrder).toEqual([firstInProgress.id, early.id, lastInProgress.id]);
+
+      // The leftover cards keep their sorted display order.
+      await expect
+        .poll(() =>
+          page
+            .getByRole("region", { name: "To Do column" })
+            .locator("[data-task-id]")
+            .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id"))),
+        )
+        .toEqual([mid.id, late.id]);
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
   test("confirms destructive actions before deleting tasks and boards", async ({ page }) => {
     const errors = collectPageErrors(page);
     const boardName = uniqueName("E2E Delete");

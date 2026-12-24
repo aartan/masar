@@ -174,6 +174,66 @@ test("collapses and expands all projects and folders from the sidebar", async ({
   }
 });
 
+test("persists collapsed projects and folders in the sidebar across reloads", async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const project = await createProject(page.request, uniqueName("Persisted state project"));
+  const folderName = uniqueName("Persisted folder");
+  const boardName = uniqueName("Persisted board");
+
+  try {
+    const folder = await createFolder(page.request, folderName, project.id);
+    await createBoard(page.request, boardName, { projectId: project.id, folderId: folder.id });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+    const sidebar = page.locator("aside#workspace-sidebar");
+    const projectRow = sidebar.locator(`li[data-project-id="${project.id}"]`);
+    const collapseProject = () =>
+      projectRow.getByRole("button", { name: "Collapse project", exact: true });
+    const expandProject = () =>
+      projectRow.getByRole("button", { name: "Expand project", exact: true });
+
+    // Everything starts expanded.
+    await expect(collapseProject()).toBeVisible();
+    await expect(sidebar.getByRole("button", { name: `Collapse ${folderName}` })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: boardName })).toBeVisible();
+
+    // Collapse the project; its folder and space hide with it.
+    await collapseProject().click();
+    await expect(expandProject()).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: boardName })).toHaveCount(0);
+
+    // The collapsed project stays collapsed after a reload.
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(expandProject()).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: boardName })).toHaveCount(0);
+
+    // Expanding again is remembered too.
+    await expandProject().click();
+    await expect(sidebar.getByRole("button", { name: `Collapse ${folderName}` })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(collapseProject()).toBeVisible();
+    await expect(sidebar.getByRole("button", { name: `Collapse ${folderName}` })).toBeVisible();
+
+    // Folder-level collapse persists as well.
+    await sidebar.getByRole("button", { name: `Collapse ${folderName}` }).click();
+    await expect(sidebar.getByRole("link", { name: boardName })).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(sidebar.getByRole("button", { name: `Expand ${folderName}` })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: boardName })).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  } finally {
+    await deleteProject(page.request, project.id);
+  }
+});
+
 test("project overview shows description, board mix, tasks, and activity", async ({ page }) => {
   const errors = collectPageErrors(page);
   const project = await createProject(

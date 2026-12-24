@@ -9,6 +9,16 @@ import type {
 
 export type ThemePreference = "light" | "dark" | "system";
 
+/** Collapsed navigation-tree ids and rail mode, persisted across desktop launches. */
+export interface SidebarState {
+  collapsedProjects: string[];
+  collapsedFolders: string[];
+  railCollapsed: boolean;
+}
+
+/** Partial update; the main process merges each present field into the stored state. */
+export type SidebarStatePatch = Partial<SidebarState>;
+
 export interface DesktopState {
   isDesktop: true;
   mode: "local";
@@ -68,7 +78,10 @@ export interface BackupRecoverResult {
 export interface MasarDesktopBridge {
   /** Synchronous startup value so the correct theme paints immediately. */
   initialTheme: ThemePreference;
+  /** Synchronous startup value so the sidebar restores its state without a flash. */
+  initialSidebarState: SidebarState;
   setTheme(theme: ThemePreference): Promise<ThemePreference>;
+  setSidebarState(patch: SidebarStatePatch): Promise<void>;
   getState(): Promise<DesktopState>;
   getPremiumStatus(): Promise<PremiumStatus>;
   login(input: PremiumCredentials): Promise<PremiumStatus>;

@@ -90,6 +90,43 @@ export function moveTaskOverTask(
   return moveTaskToIndex(tasks, taskId, targetColumnId, overIndex);
 }
 
+/**
+ * Moves a task into another column and reorders that column to the active
+ * sort order, so the card lands at exactly the slot the sort dictates.
+ * Automatic sorts own the within-column order: moving within the same column
+ * is a no-op, and positions in the target column are renumbered to match the
+ * sorted display. The source column keeps its current relative order.
+ */
+export function moveTaskSortedIntoColumn(
+  tasks: Task[],
+  taskId: string,
+  targetColumnId: string,
+  sort: TaskFilters["sort"],
+): Task[] {
+  const active = tasks.find((task) => task.id === taskId);
+  if (!active || active.columnId === targetColumnId) return tasks;
+
+  const moved = { ...active, columnId: targetColumnId };
+  const sortedTarget = sortTasks(
+    [...tasks.filter((task) => task.columnId === targetColumnId), moved],
+    sort,
+  );
+  const rest = tasks.filter((task) => task.id !== taskId);
+
+  const columnIds = Array.from(new Set(tasks.map((task) => task.columnId)));
+  if (!columnIds.includes(targetColumnId)) columnIds.push(targetColumnId);
+
+  const result: Task[] = [];
+  for (const columnId of columnIds) {
+    const columnTasks =
+      columnId === targetColumnId ? sortedTarget : getOrderedTasks(rest, columnId);
+    columnTasks.forEach((task, index) => {
+      result.push({ ...task, position: index });
+    });
+  }
+  return result;
+}
+
 export function buildTaskOrderPayload(
   tasks: Task[],
   columns: BoardColumn[],

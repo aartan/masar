@@ -223,6 +223,7 @@ export function FilterBar({
             <Button
               variant="ghost"
               size="sm"
+              aria-label="Sort tasks"
               className="h-8 gap-1.5 px-2 text-[12px] text-muted-foreground"
             >
               <ArrowUpDown className="size-3.5" />

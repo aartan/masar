@@ -65,6 +65,7 @@ import {
   hasActiveFilters,
   moveColumn,
   moveTaskOverTask,
+  moveTaskSortedIntoColumn,
   moveTaskToColumnEnd,
   type TaskFilters,
 } from "@/lib/task-utils";
@@ -203,8 +204,11 @@ export function BoardView({
 
   const filteredTasks = React.useMemo(() => filterAndSortTasks(tasks, filters), [tasks, filters]);
   const filtersActive = hasActiveFilters(filters);
-  const reorderPaused = filtersActive || filters.sort !== "manual";
-  const dragDisabled = readOnly || reorderPaused || isReordering;
+  const sortActive = filters.sort !== "manual";
+  // Automatic sorts never freeze the board: cards stay draggable and drops
+  // snap to the column's sorted slot. Filters still pause dragging because
+  // hidden cards would make the landing position ambiguous.
+  const dragDisabled = readOnly || filtersActive || isReordering;
   const doneColumnIds = new Set(
     columns.filter((column) => column.isDone).map((column) => column.id),
   );
@@ -226,30 +230,43 @@ export function BoardView({
     }),
   );
 
-  const collisionDetection = React.useCallback<CollisionDetection>((args) => {
-    const activeType = (args.active.data.current as DragData | undefined)?.type;
-    const droppableContainers = args.droppableContainers.filter((container) => {
-      const type = (container.data.current as DragData | undefined)?.type;
-      if (activeType === "column") return type === "column";
-      return type === "task" || type === "column-drop";
-    });
+  const collisionDetection = React.useCallback<CollisionDetection>(
+    (args) => {
+      const activeData = args.active.data.current as DragData | undefined;
+      const activeType = activeData?.type;
+      const activeColumnId = activeData?.columnId;
+      const droppableContainers = args.droppableContainers.filter((container) => {
+        const data = container.data.current as DragData | undefined;
+        if (activeType === "column") return data?.type === "column";
+        if (data?.type !== "task" && data?.type !== "column-drop") return false;
+        // Under an automatic sort the within-column order belongs to the sort,
+        // so sibling cards in the dragged card's own column are not drop
+        // targets; cards in other columns and column bodies still are.
+        if (sortActive && data?.type === "task" && data?.columnId === activeColumnId) {
+          return false;
+        }
+        return true;
+      });
 
-    if (activeType === "column") {
-      return closestCenter({ ...args, droppableContainers });
-    }
+      if (activeType === "column") {
+        return closestCenter({ ...args, droppableContainers });
+      }
 
-    const pointerCollisions = pointerWithin({
-      ...args,
-      droppableContainers,
-    });
-    const taskCollision = pointerCollisions.find(
-      (collision) =>
-        (collision.data?.droppableContainer.data.current as DragData | undefined)?.type === "task",
-    );
-    if (taskCollision) return [taskCollision];
-    if (pointerCollisions.length > 0) return pointerCollisions;
-    return closestCorners({ ...args, droppableContainers });
-  }, []);
+      const pointerCollisions = pointerWithin({
+        ...args,
+        droppableContainers,
+      });
+      const taskCollision = pointerCollisions.find(
+        (collision) =>
+          (collision.data?.droppableContainer.data.current as DragData | undefined)?.type ===
+          "task",
+      );
+      if (taskCollision) return [taskCollision];
+      if (pointerCollisions.length > 0) return pointerCollisions;
+      return closestCorners({ ...args, droppableContainers });
+    },
+    [sortActive],
+  );
 
   function openTask(taskId: string) {
     setSelectedTaskId(taskId);
@@ -453,7 +470,9 @@ export function BoardView({
     const current = tasks.find((task) => task.id === taskId);
     const target = columns.find((column) => column.id === columnId);
     if (!current || !target || current.columnId === columnId) return;
-    const next = moveTaskToColumnEnd(tasks, taskId, columnId);
+    const next = sortActive
+      ? moveTaskSortedIntoColumn(tasks, taskId, columnId, filters.sort)
+      : moveTaskToColumnEnd(tasks, taskId, columnId);
     setTasks(next);
     await commitTaskOrder(next, tasks, target.name);
   }
@@ -599,6 +618,12 @@ export function BoardView({
       const currentTask = currentTasks.find((task) => task.id === taskId);
       if (!currentTask) return currentTasks;
 
+      if (sortActive) {
+        // The sort owns the within-column order: same-column drags are no-ops
+        // and cards entering the column snap straight to their sorted slot.
+        return moveTaskSortedIntoColumn(currentTasks, taskId, targetColumnId, filters.sort);
+      }
+
       if (currentTask.columnId === targetColumnId) {
         // Task-to-task moves in the same column are previewed by
         // SortableContext; only sync explicit drops on the column itself.
@@ -647,7 +672,16 @@ export function BoardView({
       const overData = event.over.data.current as DragData | undefined;
       const targetColumnId = overData?.columnId;
       if (targetColumnId) {
-        if (overData?.type === "task" && overData.taskId) {
+        if (sortActive) {
+          // Recompute from the drag snapshot so the card lands at exactly the
+          // slot the active sort dictates, regardless of the drop point.
+          nextTasks = moveTaskSortedIntoColumn(
+            snapshot.tasks,
+            taskId,
+            targetColumnId,
+            filters.sort,
+          );
+        } else if (overData?.type === "task" && overData.taskId) {
           // Mirror dnd-kit's array-move preview using the current order, so
           // the card lands exactly where the placeholder was shown.
           nextTasks = moveTaskOverTask(tasks, taskId, targetColumnId, overData.taskId);
@@ -838,11 +872,12 @@ export function BoardView({
           />
         </div>
 
-        {view === "board" && reorderPaused && (
+        {view === "board" && (filtersActive || sortActive) && (
           <div className="flex items-center gap-2 border-t border-border/50 bg-muted/25 px-4 py-1.5 text-[10.5px] text-muted-foreground sm:px-6">
             <Info className="size-3" />
-            {filtersActive ? "Filters are active" : "Cards are sorted automatically"} — reordering
-            is paused.
+            {filtersActive
+              ? "Filters are active — reordering is paused."
+              : "Cards are sorted automatically — drag cards between columns to move them."}
             <button
               type="button"
               onClick={() => {

@@ -13,6 +13,7 @@ import {
   matchesFilters,
   moveColumn,
   moveTaskOverTask,
+  moveTaskSortedIntoColumn,
   moveTaskToColumnEnd,
   moveTaskToIndex,
   sortTasks,
@@ -210,6 +211,125 @@ describe("moveTaskOverTask", () => {
 
   it("is a no-op when dropped on itself", () => {
     expect(moveTaskOverTask(tasks, "b", "todo", "b")).toBe(tasks);
+  });
+});
+
+describe("moveTaskSortedIntoColumn", () => {
+  // Same fixture as sortTasks, with "a" parked in another column: expected
+  // sorted orders for the done column are ["d","c","e","a","b"] by due date,
+  // ["b","d","c","e","a"] by priority and ["e","c","d","b","a"] newest first.
+  const tasks = [
+    task({
+      id: "a",
+      columnId: "todo",
+      position: 0,
+      priority: "low",
+      dueDate: "2026-06-20",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    }),
+    task({
+      id: "b",
+      columnId: "done",
+      position: 0,
+      priority: "urgent",
+      dueDate: null,
+      createdAt: "2026-02-01T00:00:00.000Z",
+    }),
+    task({
+      id: "c",
+      columnId: "done",
+      position: 1,
+      priority: "high",
+      dueDate: "2026-06-15",
+      createdAt: "2026-04-01T00:00:00.000Z",
+    }),
+    task({
+      id: "d",
+      columnId: "done",
+      position: 2,
+      priority: "high",
+      dueDate: "2026-06-10",
+      createdAt: "2026-03-01T00:00:00.000Z",
+    }),
+    task({
+      id: "e",
+      columnId: "done",
+      position: 3,
+      priority: "medium",
+      dueDate: "2026-06-20",
+      createdAt: "2026-05-01T00:00:00.000Z",
+    }),
+  ];
+
+  it("places a card at its due-date slot when moving across columns", () => {
+    const result = moveTaskSortedIntoColumn(tasks, "a", "done", "due");
+
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual([
+      "d",
+      "c",
+      "e",
+      "a",
+      "b",
+    ]);
+    expect(getOrderedTasks(result, "done").map((item) => item.position)).toEqual([0, 1, 2, 3, 4]);
+    expect(getOrderedTasks(result, "todo")).toEqual([]);
+    expect(result.find((item) => item.id === "a")?.columnId).toBe("done");
+  });
+
+  it("places a card at its priority slot when moving across columns", () => {
+    const result = moveTaskSortedIntoColumn(tasks, "a", "done", "priority");
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual([
+      "b",
+      "d",
+      "c",
+      "e",
+      "a",
+    ]);
+  });
+
+  it("places a card at its newest-first slot when moving across columns", () => {
+    const result = moveTaskSortedIntoColumn(tasks, "a", "done", "newest");
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual([
+      "e",
+      "c",
+      "d",
+      "b",
+      "a",
+    ]);
+  });
+
+  it("moves a card into a column that has no tasks yet", () => {
+    const result = moveTaskSortedIntoColumn(tasks, "a", "empty", "due");
+    expect(result.find((item) => item.id === "a")).toEqual(
+      expect.objectContaining({ columnId: "empty", position: 0 }),
+    );
+    expect(getOrderedTasks(result, "empty").map((item) => item.id)).toEqual(["a"]);
+  });
+
+  it("keeps the source column intact, renumbers positions, and does not mutate input", () => {
+    const source = [
+      task({ id: "x", columnId: "todo", position: 0, priority: "medium", dueDate: "2026-07-01" }),
+      task({ id: "a", columnId: "todo", position: 1, priority: "low", dueDate: "2026-06-20" }),
+      task({ id: "b", columnId: "done", position: 0, priority: "urgent", dueDate: null }),
+    ];
+    const before = source.map((item) => item.id);
+
+    const result = moveTaskSortedIntoColumn(source, "a", "done", "due");
+
+    expect(getOrderedTasks(result, "todo").map((item) => item.id)).toEqual(["x"]);
+    expect(getOrderedTasks(result, "todo").map((item) => item.position)).toEqual([0]);
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual(["a", "b"]);
+    expect(getOrderedTasks(result, "done").map((item) => item.position)).toEqual([0, 1]);
+    expect(source.map((item) => item.id)).toEqual(before);
+  });
+
+  it("is a no-op when the target column is the card's current column", () => {
+    expect(moveTaskSortedIntoColumn(tasks, "b", "done", "due")).toBe(tasks);
+    expect(moveTaskSortedIntoColumn(tasks, "b", "done", "newest")).toBe(tasks);
+  });
+
+  it("returns the same array for unknown tasks", () => {
+    expect(moveTaskSortedIntoColumn(tasks, "missing", "done", "due")).toBe(tasks);
   });
 });
 

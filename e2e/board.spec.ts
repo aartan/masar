@@ -7,6 +7,7 @@ import {
   createFolder,
   createTask,
   deleteBoard,
+  dragWithMouse,
   emitSyncStatus,
   getBoardDetail,
   installDesktopBridge,
@@ -458,6 +459,143 @@ test.describe("board workflows", () => {
       await page.reload();
       await expect(todoRegion.locator("[data-task-id]")).toHaveCount(3);
       expect(await cardOrder()).toEqual([second.id, first.id, third.id]);
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("moves cards between columns under every sort order", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Sorted drag");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+      const inProgress = columnByName(detail.columns, "In Progress");
+
+      // Creation order doubles as the "newest" sort order: Zulu, Yankee, Xray,
+      // Foxtrot in To Do; Whiskey and Victor in In Progress.
+      const zulu = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Zulu",
+        priority: "urgent",
+        dueDate: "2026-08-10",
+      });
+      const yankee = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Yankee",
+        priority: "high",
+        dueDate: null,
+      });
+      const xray = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Xray",
+        priority: "none",
+        dueDate: "2026-08-05",
+      });
+      const foxtrot = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Foxtrot",
+        priority: "high",
+        dueDate: "2026-08-08",
+      });
+      const whiskey = await createTask(page.request, boardId, {
+        columnId: inProgress.id,
+        title: "Whiskey",
+        priority: "low",
+        dueDate: "2026-08-01",
+      });
+      const victor = await createTask(page.request, boardId, {
+        columnId: inProgress.id,
+        title: "Victor",
+        priority: "medium",
+        dueDate: "2026-08-20",
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      const inProgressRegion = page.getByRole("region", { name: "In Progress column" });
+      const inProgressOrder = () =>
+        inProgressRegion
+          .locator("[data-task-id]")
+          .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id")));
+
+      async function chooseSort(label: string) {
+        await page.getByRole("button", { name: "Sort tasks" }).click();
+        await page.getByRole("menuitemradio", { name: label }).click();
+      }
+
+      async function dragCardToInProgress(title: string) {
+        const reorder = page.waitForResponse(
+          (response) =>
+            response.url().includes("/tasks/reorder") && response.request().method() === "POST",
+        );
+        await inProgressRegion.scrollIntoViewIfNeeded();
+        await dragWithMouse(
+          page,
+          page.getByRole("button", { name: `Open task: ${title}`, exact: true }),
+          inProgressRegion,
+        );
+        const saved = await reorder;
+        expect(saved.ok()).toBeTruthy();
+      }
+
+      // Due date: Zulu (Aug 10) lands between Whiskey (Aug 1) and Victor (Aug 20).
+      await chooseSort("Due date");
+      await dragCardToInProgress("Zulu");
+      expect(await inProgressOrder()).toEqual([whiskey.id, zulu.id, victor.id]);
+
+      // Priority: Xray (no priority) lands after Whiskey (low).
+      await chooseSort("Priority");
+      await dragCardToInProgress("Xray");
+      expect(await inProgressOrder()).toEqual([zulu.id, victor.id, whiskey.id, xray.id]);
+
+      // Newest first: Yankee (2nd created) lands between Xray (3rd) and Zulu (1st).
+      await chooseSort("Newest first");
+      await dragCardToInProgress("Yankee");
+      expect(await inProgressOrder()).toEqual([victor.id, whiskey.id, xray.id, yankee.id, zulu.id]);
+
+      // Within-column drags are no-ops while cards are sorted automatically.
+      const beforeSameColumn = await inProgressOrder();
+      await dragWithMouse(
+        page,
+        page.getByRole("button", { name: "Open task: Victor", exact: true }),
+        inProgressRegion,
+      );
+      expect(await inProgressOrder()).toEqual(beforeSameColumn);
+
+      // The card menu's "Move to column" follows the active sort too.
+      await page.getByRole("button", { name: "Task actions for Foxtrot" }).click();
+      await page.getByRole("menuitem", { name: "Move to column" }).hover();
+      const reorder = page.waitForResponse(
+        (response) =>
+          response.url().includes("/tasks/reorder") && response.request().method() === "POST",
+      );
+      await page.getByRole("menuitem", { name: "In Progress", exact: true }).click();
+      expect((await reorder).ok()).toBeTruthy();
+      expect(await inProgressOrder()).toEqual([
+        victor.id,
+        whiskey.id,
+        foxtrot.id,
+        xray.id,
+        yankee.id,
+        zulu.id,
+      ]);
+
+      await page.reload();
+      await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(6);
+      expect(await inProgressOrder()).toEqual([
+        victor.id,
+        whiskey.id,
+        foxtrot.id,
+        xray.id,
+        yankee.id,
+        zulu.id,
+      ]);
 
       expect(errors).toEqual([]);
     } finally {

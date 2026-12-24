@@ -5,6 +5,12 @@ const STORAGE_KEY = "masar:sidebar";
 export type SidebarMode = "expanded" | "collapsed";
 
 function readMode(): SidebarMode {
+  if (typeof window === "undefined") return "expanded";
+  // The desktop app launches on a random port, so localStorage does not
+  // survive a restart; the persisted rail mode comes from the Electron bridge.
+  const rail = window.masarDesktop?.initialSidebarState?.railCollapsed;
+  if (rail === true) return "collapsed";
+  if (rail === false) return "expanded";
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw === "collapsed" || raw === "expanded") return raw;
@@ -27,6 +33,10 @@ export function useSidebarPreference() {
       window.localStorage.setItem(STORAGE_KEY, mode);
     } catch {
       /* localStorage can be unavailable in restricted contexts. */
+    }
+    const bridge = window.masarDesktop;
+    if (bridge) {
+      void bridge.setSidebarState({ railCollapsed: mode === "collapsed" }).catch(() => undefined);
     }
   }, [mode]);
 

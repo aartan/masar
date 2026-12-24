@@ -14,6 +14,8 @@ import type {
   BackupRecoverResult,
   BackupRestoreResult,
   DesktopState,
+  SidebarState,
+  SidebarStatePatch,
   ThemePreference,
 } from "../../src/lib/desktop-bridge";
 import { cleanError } from "./user-facing-error";
@@ -27,10 +29,13 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 }
 
 const initialTheme = ipcRenderer.sendSync("masar:get-theme") as ThemePreference;
+const initialSidebarState = ipcRenderer.sendSync("masar:get-sidebar-state") as SidebarState;
 
 contextBridge.exposeInMainWorld("masarDesktop", {
   initialTheme,
+  initialSidebarState,
   setTheme: (theme: ThemePreference) => invoke<ThemePreference>("masar:set-theme", theme),
+  setSidebarState: (patch: SidebarStatePatch) => invoke<void>("masar:set-sidebar-state", patch),
   getState: () => invoke<DesktopState>("masar:get-state"),
   getPremiumStatus: () => invoke<PremiumStatus>("masar:get-premium-status"),
   login: (input: PremiumCredentials) => invoke<PremiumStatus>("masar:premium-login", input),

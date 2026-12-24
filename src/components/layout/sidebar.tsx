@@ -95,6 +95,10 @@ import {
   type FolderTreeNode,
   type ProjectHierarchy,
 } from "@/lib/folder-tree";
+import {
+  useSidebarCollapsedFolders,
+  useSidebarCollapsedProjects,
+} from "@/lib/use-sidebar-navigation";
 import { useSyncStatus } from "@/lib/use-sync-status";
 import type { BoardSummary, FolderSummary, ProjectSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -211,8 +215,8 @@ export function SidebarContent({
 
   const [createProjectOpen, setCreateProjectOpen] = React.useState(false);
   const [deleteProject, setDeleteProject] = React.useState<ProjectSummary | null>(null);
-  const [collapsedProjects, setCollapsedProjects] = React.useState<Set<string>>(() => new Set());
-  const [collapsedFolders, setCollapsedFolders] = React.useState<Set<string>>(() => new Set());
+  const [collapsedProjects, setCollapsedProjects] = useSidebarCollapsedProjects();
+  const [collapsedFolders, setCollapsedFolders] = useSidebarCollapsedFolders();
   const [createFolder, setCreateFolder] = React.useState<{
     projectId: string;
     parentId: string | null;

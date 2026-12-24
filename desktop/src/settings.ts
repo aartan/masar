@@ -2,6 +2,7 @@ import { app } from "electron";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import type { SidebarState } from "../../src/lib/desktop-bridge";
 import { DEFAULT_API_URL, selectApiUrl } from "./api-config";
 
 export type ThemePreference = "light" | "dark" | "system";
@@ -38,6 +39,53 @@ export function writeThemePreference(theme: ThemePreference): void {
   if (!THEMES.has(theme)) throw new Error("Invalid theme preference.");
   const next = { ...readRawPreferences(), theme };
   writeFileSync(preferencesFile(), JSON.stringify(next, null, 2), {
+    mode: 0o600,
+  });
+}
+
+function parseStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+}
+
+function parseSidebarState(value: unknown): SidebarState {
+  const record =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  return {
+    collapsedProjects: parseStringArray(record.collapsedProjects),
+    collapsedFolders: parseStringArray(record.collapsedFolders),
+    railCollapsed: record.railCollapsed === true,
+  };
+}
+
+export function readSidebarState(): SidebarState {
+  return parseSidebarState(readRawPreferences().sidebar);
+}
+
+/**
+ * Merge a partial update into the stored sidebar state. Each present field is
+ * validated and replaced; absent fields keep their current value. A malformed
+ * field is ignored rather than clearing the stored state.
+ */
+export function writeSidebarState(patch: unknown): void {
+  const current = readSidebarState();
+  const record =
+    patch && typeof patch === "object" && !Array.isArray(patch)
+      ? (patch as Record<string, unknown>)
+      : {};
+  const next: SidebarState = {
+    collapsedProjects: Array.isArray(record.collapsedProjects)
+      ? parseStringArray(record.collapsedProjects)
+      : current.collapsedProjects,
+    collapsedFolders: Array.isArray(record.collapsedFolders)
+      ? parseStringArray(record.collapsedFolders)
+      : current.collapsedFolders,
+    railCollapsed:
+      typeof record.railCollapsed === "boolean" ? record.railCollapsed : current.railCollapsed,
+  };
+  const preferences = { ...readRawPreferences(), sidebar: next };
+  writeFileSync(preferencesFile(), JSON.stringify(preferences, null, 2), {
     mode: 0o600,
   });
 }

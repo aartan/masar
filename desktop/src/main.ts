@@ -57,7 +57,13 @@ import {
   savePremiumSession,
   type StoredPremiumSession,
 } from "./premium/token-store";
-import { readThemePreference, resolveApiUrl, writeThemePreference } from "./settings";
+import {
+  readThemePreference,
+  readSidebarState,
+  resolveApiUrl,
+  writeSidebarState,
+  writeThemePreference,
+} from "./settings";
 import { getFreePort } from "./server/free-port";
 import { waitForHealth } from "./server/health";
 import { runMigrations, startServer, type ServerHandle } from "./server/start";
@@ -1235,6 +1241,12 @@ function registerIpc(): void {
     event.returnValue = readThemePreference();
   });
 
+  // Synchronous so the renderer can paint the persisted sidebar state before
+  // first render, mirroring `masar:get-theme`.
+  ipcMain.on("masar:get-sidebar-state", (event) => {
+    event.returnValue = readSidebarState();
+  });
+
   ipcMain.handle("masar:set-theme", (_event, value: unknown) => {
     if (value !== "light" && value !== "dark" && value !== "system") {
       throw new Error("Invalid theme preference.");
@@ -1243,6 +1255,10 @@ function registerIpc(): void {
     writeThemePreference(theme);
     nativeTheme.themeSource = theme;
     return theme;
+  });
+
+  ipcMain.handle("masar:set-sidebar-state", (_event, patch: unknown) => {
+    writeSidebarState(patch);
   });
 
   ipcMain.handle("masar:get-premium-status", () => getPremiumStatus());

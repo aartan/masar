@@ -216,7 +216,13 @@ export async function installDesktopBridge(
       };
       testWindow.masarDesktop = {
         initialTheme: "system",
+        initialSidebarState: {
+          collapsedProjects: [],
+          collapsedFolders: [],
+          railCollapsed: false,
+        },
         setTheme: async (theme: string) => theme,
+        setSidebarState: async () => undefined,
         getState: async () => ({
           isDesktop: true,
           mode: "local",

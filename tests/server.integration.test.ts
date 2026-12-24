@@ -52,6 +52,7 @@ import {
   deleteTask,
   duplicateTask,
   getTaskDetail,
+  moveTaskToBoard,
   reorderTasks,
   updateTask,
 } from "@/lib/server/tasks";
@@ -974,6 +975,144 @@ describe("task reordering", () => {
     await expect(
       reorderTasks(board.id, { columns: emptyOrder.slice(1) }, owner.id, test.db),
     ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("task board moves", () => {
+  it("moves a task to another board's To Do column and preserves its data", async () => {
+    const source = await makeBoard("Source");
+    const target = await makeBoard("Target");
+    const label = await createLabel(source.board.id, { name: "Design" }, owner.id, test.db);
+    const task = await createTask(
+      source.board.id,
+      {
+        columnId: source.todo.id,
+        title: "Carried over",
+        description: "Details",
+        priority: "high",
+        complexity: "M",
+        dueDate: "2026-12-01",
+        labelIds: [label.id],
+      },
+      owner.id,
+      test.db,
+    );
+
+    const moved = await moveTaskToBoard(task.id, { boardId: target.board.id }, owner.id, test.db);
+    expect(moved).toMatchObject({
+      boardId: target.board.id,
+      columnId: target.todo.id,
+      title: "Carried over",
+      description: "Details",
+      priority: "high",
+      complexity: "M",
+      dueDate: "2026-12-01",
+    });
+    expect(moved.completedAt).toBeNull();
+    expect(moved.labelIds).toEqual([]);
+
+    const sourceDetail = await getBoardDetail(source.board.id, owner.id, test.db);
+    expect(sourceDetail.board.taskCount).toBe(0);
+    const targetDetail = await getBoardDetail(target.board.id, owner.id, test.db);
+    expect(targetDetail.board.taskCount).toBe(1);
+    expect(targetDetail.tasks[0]?.id).toBe(task.id);
+  });
+
+  it("appends the task at the end of the destination column", async () => {
+    const source = await makeBoard("Source");
+    const target = await makeBoard("Target");
+    await createTask(
+      target.board.id,
+      { columnId: target.todo.id, title: "First" },
+      owner.id,
+      test.db,
+    );
+    await createTask(
+      target.board.id,
+      { columnId: target.todo.id, title: "Second" },
+      owner.id,
+      test.db,
+    );
+    const task = await createTask(
+      source.board.id,
+      { columnId: source.todo.id, title: "Moved in" },
+      owner.id,
+      test.db,
+    );
+
+    const moved = await moveTaskToBoard(task.id, { boardId: target.board.id }, owner.id, test.db);
+    expect(moved.columnId).toBe(target.todo.id);
+    expect(moved.position).toBe(2);
+  });
+
+  it("stamps completion when the destination's default column is a completion column", async () => {
+    const source = await makeBoard("Source");
+    const target = await makeBoard("Target");
+    await updateColumn(target.todo.id, { isDone: true }, owner.id, test.db);
+    const task = await createTask(
+      source.board.id,
+      { columnId: source.todo.id, title: "Done on arrival" },
+      owner.id,
+      test.db,
+    );
+
+    const moved = await moveTaskToBoard(task.id, { boardId: target.board.id }, owner.id, test.db);
+    expect(moved.columnId).toBe(target.todo.id);
+    expect(moved.completedAt).not.toBeNull();
+  });
+
+  it("falls back to the first column when the destination has no To Do column", async () => {
+    const source = await makeBoard("Source");
+    const target = await makeBoard("Target");
+    await updateColumn(target.todo.id, { name: "Queue" }, owner.id, test.db);
+    const task = await createTask(
+      source.board.id,
+      { columnId: source.todo.id, title: "Fallback" },
+      owner.id,
+      test.db,
+    );
+
+    const moved = await moveTaskToBoard(task.id, { boardId: target.board.id }, owner.id, test.db);
+    expect(moved.columnId).toBe(target.backlog.id);
+  });
+
+  it("rejects invalid destinations", async () => {
+    const source = await makeBoard("Source");
+    const task = await createTask(
+      source.board.id,
+      { columnId: source.todo.id, title: "Stay put" },
+      owner.id,
+      test.db,
+    );
+
+    await expect(
+      moveTaskToBoard(task.id, { boardId: source.board.id }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 400 });
+
+    const sketch = await createBoard({ name: "Sketch", type: "whiteboard" }, owner.id, test.db);
+    await expect(
+      moveTaskToBoard(task.id, { boardId: sketch.id }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 400 });
+
+    await expect(
+      moveTaskToBoard(randomUUID(), { boardId: source.board.id }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 404 });
+
+    const theirs = await makeBoard("Theirs", other.id);
+    await expect(
+      moveTaskToBoard(task.id, { boardId: theirs.board.id }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 404 });
+
+    const frozen = await createProject({ name: "Frozen" }, owner.id, test.db);
+    const frozenBoard = await createBoard(
+      { name: "Frozen board", projectId: frozen.id },
+      owner.id,
+      test.db,
+    );
+    await archiveProject(frozen.id, owner.id, test.db);
+    await expect(
+      moveTaskToBoard(task.id, { boardId: frozenBoard.id }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 409 });
   });
 });
 

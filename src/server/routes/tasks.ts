@@ -8,7 +8,13 @@ import { searchTasks } from "@/lib/server/search";
 import { getDashboardData } from "@/lib/server/stats";
 import { createSubtask, deleteSubtask, listSubtasks, updateSubtask } from "@/lib/server/subtasks";
 import { addTaskImage, deleteTaskImage, reuploadTaskImage } from "@/lib/server/task-images";
-import { deleteTask, duplicateTask, getTaskDetail, updateTask } from "@/lib/server/tasks";
+import {
+  deleteTask,
+  duplicateTask,
+  getTaskDetail,
+  moveTaskToBoard,
+  updateTask,
+} from "@/lib/server/tasks";
 import {
   commentCreateSchema,
   searchQuerySchema,
@@ -16,6 +22,7 @@ import {
   subtaskUpdateSchema,
   taskImageCreateSchema,
   taskImageReuploadSchema,
+  taskMoveSchema,
   taskUpdateSchema,
 } from "@/lib/validation";
 
@@ -84,6 +91,18 @@ taskRoutes.post("/tasks/:taskId/duplicate", async (c) => {
   try {
     const user = await requireApiUser();
     return jsonOk({ task: await duplicateTask(c.req.param("taskId"), user.id) }, 201);
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+taskRoutes.post("/tasks/:taskId/move", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, taskMoveSchema);
+    return jsonOk({
+      task: await moveTaskToBoard(c.req.param("taskId"), input, user.id),
+    });
   } catch (error) {
     return handleRouteError(error);
   }

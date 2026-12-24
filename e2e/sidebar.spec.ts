@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   collectPageErrors,
   createBoard,
+  createFolder,
   createProject,
   createTask,
   deleteProject,
@@ -100,6 +101,77 @@ test("collapses and expands the navigation rail", async ({ page }) => {
   await expect.poll(mainWidth).toBeCloseTo(expandedMainWidth, 0);
 
   expect(errors).toEqual([]);
+});
+
+test("collapses and expands all projects and folders from the sidebar", async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const first = await createProject(page.request, uniqueName("Bulk collapse one"));
+  const second = await createProject(page.request, uniqueName("Bulk collapse two"));
+  const folderName = uniqueName("Bulk folder");
+  const boardName = uniqueName("Bulk board");
+
+  try {
+    const folder = await createFolder(page.request, folderName, first.id);
+    await createBoard(page.request, boardName, { projectId: first.id, folderId: folder.id });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+    const sidebar = page.locator("aside#workspace-sidebar");
+    const projectRow = (id: string) => sidebar.locator(`li[data-project-id="${id}"]`);
+    const collapseAll = sidebar.getByRole("button", { name: "Collapse all", exact: true });
+    const expandAll = sidebar.getByRole("button", { name: "Expand all", exact: true });
+
+    // Everything starts expanded.
+    await expect(
+      projectRow(first.id).getByRole("button", { name: "Collapse project" }),
+    ).toBeVisible();
+    await expect(
+      projectRow(second.id).getByRole("button", { name: "Collapse project" }),
+    ).toBeVisible();
+    await expect(sidebar.getByRole("button", { name: `Collapse ${folderName}` })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: boardName })).toBeVisible();
+    await expect(collapseAll).toBeVisible();
+
+    // Collapse everything at once.
+    await collapseAll.click();
+    await expect(
+      projectRow(first.id).getByRole("button", { name: "Expand project" }),
+    ).toBeVisible();
+    await expect(
+      projectRow(second.id).getByRole("button", { name: "Expand project" }),
+    ).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: boardName })).toHaveCount(0);
+    await expect(expandAll).toBeVisible();
+
+    // Expand everything at once; folders open with it.
+    await expandAll.click();
+    await expect(
+      projectRow(first.id).getByRole("button", { name: "Collapse project" }),
+    ).toBeVisible();
+    await expect(
+      projectRow(second.id).getByRole("button", { name: "Collapse project" }),
+    ).toBeVisible();
+    await expect(sidebar.getByRole("button", { name: `Collapse ${folderName}` })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: boardName })).toBeVisible();
+    await expect(collapseAll).toBeVisible();
+
+    // Collapse everything again, then expand one project individually: the
+    // button must stay in sync with the individual project states.
+    await collapseAll.click();
+    await expect(expandAll).toBeVisible();
+    await projectRow(first.id).getByRole("button", { name: "Expand project" }).click();
+    await expect(collapseAll).toBeVisible();
+
+    // Collapsing all again flips the button back to "Expand all".
+    await collapseAll.click();
+    await expect(expandAll).toBeVisible();
+
+    expect(errors).toEqual([]);
+  } finally {
+    await deleteProject(page.request, first.id);
+    await deleteProject(page.request, second.id);
+  }
 });
 
 test("project overview shows description, board mix, tasks, and activity", async ({ page }) => {

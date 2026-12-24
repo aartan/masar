@@ -24,6 +24,7 @@ import {
   ArchiveRestore,
   CalendarDays,
   ChevronRight,
+  ChevronsDownUp,
   ChevronsUpDown,
   ExternalLink,
   FileText,
@@ -341,6 +342,19 @@ export function SidebarContent({
 
   const active = React.useMemo(() => projects.filter((project) => !project.archived), [projects]);
   const archived = React.useMemo(() => projects.filter((project) => project.archived), [projects]);
+
+  const allProjectsCollapsed =
+    active.length > 0 && active.every((project) => collapsedProjects.has(project.id));
+
+  function toggleAllProjects() {
+    if (allProjectsCollapsed) {
+      setCollapsedProjects(new Set());
+      setCollapsedFolders(new Set());
+    } else {
+      setCollapsedProjects(new Set(active.map((project) => project.id)));
+      setCollapsedFolders(new Set(folders.map((folder) => folder.id)));
+    }
+  }
 
   const hierarchies = React.useMemo(() => {
     const map = new Map<string, ReturnType<typeof buildProjectHierarchy>>();
@@ -688,22 +702,45 @@ export function SidebarContent({
               Projects
             </span>
           )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => setCreateProjectOpen(true)}
-                className={cn(
-                  "grid place-items-center text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                  collapsed ? "size-8 rounded-lg" : "size-5 rounded",
-                )}
-                aria-label="Create project"
-              >
-                <FolderPlus className={collapsed ? "size-4" : "size-3.5"} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right">New project</TooltipContent>
-          </Tooltip>
+          <div className="flex items-center gap-0.5">
+            {!collapsed && active.length > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={toggleAllProjects}
+                    className="grid size-5 place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                    aria-label={allProjectsCollapsed ? "Expand all" : "Collapse all"}
+                  >
+                    {allProjectsCollapsed ? (
+                      <ChevronsUpDown className="size-3.5" />
+                    ) : (
+                      <ChevronsDownUp className="size-3.5" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  {allProjectsCollapsed ? "Expand all" : "Collapse all"}
+                </TooltipContent>
+              </Tooltip>
+            )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setCreateProjectOpen(true)}
+                  className={cn(
+                    "grid place-items-center text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                    collapsed ? "size-8 rounded-lg" : "size-5 rounded",
+                  )}
+                  aria-label="Create project"
+                >
+                  <FolderPlus className={collapsed ? "size-4" : "size-3.5"} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">New project</TooltipContent>
+            </Tooltip>
+          </div>
         </div>
 
         <div

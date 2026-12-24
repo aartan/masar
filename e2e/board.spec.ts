@@ -479,42 +479,55 @@ test.describe("board workflows", () => {
       const inProgress = columnByName(detail.columns, "In Progress");
 
       // Creation order doubles as the "newest" sort order: Zulu, Yankee, Xray,
-      // Foxtrot in To Do; Whiskey and Victor in In Progress.
+      // Foxtrot, Golf in To Do; Whiskey and Victor in In Progress.
       const zulu = await createTask(page.request, boardId, {
         columnId: todo.id,
         title: "Zulu",
         priority: "urgent",
         dueDate: "2026-08-10",
+        complexity: "M",
       });
       const yankee = await createTask(page.request, boardId, {
         columnId: todo.id,
         title: "Yankee",
         priority: "high",
         dueDate: null,
+        complexity: "XL",
       });
       const xray = await createTask(page.request, boardId, {
         columnId: todo.id,
         title: "Xray",
         priority: "none",
         dueDate: "2026-08-05",
+        complexity: "S",
       });
       const foxtrot = await createTask(page.request, boardId, {
         columnId: todo.id,
         title: "Foxtrot",
         priority: "high",
         dueDate: "2026-08-08",
+        complexity: "L",
+      });
+      const golf = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Golf",
+        priority: "low",
+        dueDate: "2026-08-12",
+        complexity: "S",
       });
       const whiskey = await createTask(page.request, boardId, {
         columnId: inProgress.id,
         title: "Whiskey",
         priority: "low",
         dueDate: "2026-08-01",
+        complexity: "XS",
       });
       const victor = await createTask(page.request, boardId, {
         columnId: inProgress.id,
         title: "Victor",
         priority: "medium",
         dueDate: "2026-08-20",
+        complexity: "M",
       });
 
       await page.goto(`/boards/${boardId}`);
@@ -559,6 +572,19 @@ test.describe("board workflows", () => {
       await dragCardToInProgress("Yankee");
       expect(await inProgressOrder()).toEqual([victor.id, whiskey.id, xray.id, yankee.id, zulu.id]);
 
+      // Effort: Foxtrot (L) lands between Yankee (XL) and Zulu (M, earlier due
+      // than Victor's equal M).
+      await chooseSort("Effort");
+      await dragCardToInProgress("Foxtrot");
+      expect(await inProgressOrder()).toEqual([
+        yankee.id,
+        foxtrot.id,
+        zulu.id,
+        victor.id,
+        xray.id,
+        whiskey.id,
+      ]);
+
       // Within-column drags are no-ops while cards are sorted automatically.
       const beforeSameColumn = await inProgressOrder();
       await dragWithMouse(
@@ -569,7 +595,7 @@ test.describe("board workflows", () => {
       expect(await inProgressOrder()).toEqual(beforeSameColumn);
 
       // The card menu's "Move to column" follows the active sort too.
-      await page.getByRole("button", { name: "Task actions for Foxtrot" }).click();
+      await page.getByRole("button", { name: "Task actions for Golf" }).click();
       await page.getByRole("menuitem", { name: "Move to column" }).hover();
       const reorder = page.waitForResponse(
         (response) =>
@@ -578,23 +604,25 @@ test.describe("board workflows", () => {
       await page.getByRole("menuitem", { name: "In Progress", exact: true }).click();
       expect((await reorder).ok()).toBeTruthy();
       expect(await inProgressOrder()).toEqual([
-        victor.id,
-        whiskey.id,
-        foxtrot.id,
-        xray.id,
         yankee.id,
+        foxtrot.id,
         zulu.id,
+        victor.id,
+        xray.id,
+        golf.id,
+        whiskey.id,
       ]);
 
       await page.reload();
-      await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(6);
+      await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(7);
       expect(await inProgressOrder()).toEqual([
-        victor.id,
-        whiskey.id,
-        foxtrot.id,
-        xray.id,
         yankee.id,
+        foxtrot.id,
         zulu.id,
+        victor.id,
+        xray.id,
+        golf.id,
+        whiskey.id,
       ]);
 
       expect(errors).toEqual([]);

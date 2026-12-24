@@ -1,4 +1,4 @@
-import { PRIORITY_META, type Priority } from "@/lib/constants";
+import { PRIORITY_META, TASK_COMPLEXITY_META, type Priority, type TaskSort } from "@/lib/constants";
 import type { BoardColumn, Task } from "@/lib/types";
 import { dueDayDelta, todayIso } from "@/lib/dates";
 
@@ -162,7 +162,7 @@ export interface TaskFilters {
   labelIds: string[];
   due: "any" | "overdue" | "today" | "week" | "none";
   columnId: string | null;
-  sort: "manual" | "due" | "priority" | "newest";
+  sort: TaskSort;
 }
 
 export const EMPTY_FILTERS: TaskFilters = {
@@ -240,6 +240,17 @@ export function sortTasks(tasks: Task[], sort: TaskFilters["sort"]): Task[] {
     );
   } else if (sort === "newest") {
     sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } else if (sort === "effort") {
+    // Unknown complexity values (for example from older synced data) sort
+    // with the unestimated tasks at the bottom.
+    const effortPoints = (task: Task): number =>
+      task.complexity ? (TASK_COMPLEXITY_META[task.complexity]?.effortPoints ?? -1) : -1;
+    sorted.sort(
+      (a, b) =>
+        effortPoints(b) - effortPoints(a) ||
+        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") ||
+        PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank,
+    );
   } else {
     sorted.sort((a, b) => a.position - b.position);
   }

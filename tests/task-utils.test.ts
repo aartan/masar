@@ -298,6 +298,21 @@ describe("moveTaskSortedIntoColumn", () => {
     ]);
   });
 
+  it("places a card at its effort slot when moving across columns", () => {
+    const source = [
+      task({ id: "a", columnId: "todo", position: 0, complexity: "M", dueDate: "2026-06-20" }),
+      task({ id: "b", columnId: "done", position: 0, complexity: "XL", dueDate: "2026-06-15" }),
+      task({ id: "c", columnId: "done", position: 1, complexity: "S", dueDate: "2026-06-10" }),
+      task({ id: "d", columnId: "done", position: 2, complexity: null, dueDate: null }),
+    ];
+
+    const result = moveTaskSortedIntoColumn(source, "a", "done", "effort");
+
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual(["b", "a", "c", "d"]);
+    expect(getOrderedTasks(result, "done").map((item) => item.position)).toEqual([0, 1, 2, 3]);
+    expect(getOrderedTasks(result, "todo")).toEqual([]);
+  });
+
   it("moves a card into a column that has no tasks yet", () => {
     const result = moveTaskSortedIntoColumn(tasks, "a", "empty", "due");
     expect(result.find((item) => item.id === "a")).toEqual(
@@ -490,6 +505,34 @@ describe("sortTasks", () => {
 
   it("sorts manually by position", () => {
     expect(sortTasks(tasks, "manual").map((item) => item.id)).toEqual(["b", "d", "c", "a", "e"]);
+  });
+
+  it("sorts by effort, largest first, with unestimated tasks last", () => {
+    const withEffort = [
+      task({ id: "a", complexity: "M", priority: "low", dueDate: "2026-06-20" }),
+      task({ id: "b", complexity: null, priority: "urgent", dueDate: null }),
+      task({ id: "c", complexity: "XL", priority: "medium", dueDate: "2026-06-15" }),
+      task({ id: "d", complexity: "L", priority: "high", dueDate: "2026-06-10" }),
+      task({ id: "e", complexity: "XS", priority: "high", dueDate: "2026-07-01" }),
+    ];
+
+    expect(sortTasks(withEffort, "effort").map((item) => item.id)).toEqual([
+      "c",
+      "d",
+      "a",
+      "e",
+      "b",
+    ]);
+  });
+
+  it("breaks effort ties by due date, then priority", () => {
+    const ties = [
+      task({ id: "a", complexity: "M", dueDate: "2026-06-20", priority: "low" }),
+      task({ id: "b", complexity: "M", dueDate: null, priority: "urgent" }),
+      task({ id: "c", complexity: "M", dueDate: "2026-06-20", priority: "high" }),
+    ];
+
+    expect(sortTasks(ties, "effort").map((item) => item.id)).toEqual(["c", "a", "b"]);
   });
 });
 

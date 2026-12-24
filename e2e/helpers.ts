@@ -116,6 +116,7 @@ export async function createTask(
     title: string;
     priority?: string;
     dueDate?: string | null;
+    complexity?: string;
   },
 ): Promise<ApiTask> {
   const response = await request.post(`/api/boards/${boardId}/tasks`, {

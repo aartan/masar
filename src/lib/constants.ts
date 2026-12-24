@@ -43,7 +43,7 @@ export const DEFAULT_COLUMNS = [
   { name: "Done", isDone: true },
 ] as const;
 
-export const TASK_SORTS = ["manual", "due", "priority", "newest"] as const;
+export const TASK_SORTS = ["manual", "due", "priority", "newest", "effort"] as const;
 export type TaskSort = (typeof TASK_SORTS)[number];
 
 export const DUE_FILTERS = ["any", "overdue", "today", "week", "none"] as const;
@@ -54,6 +54,7 @@ export const SORT_LABELS: Record<TaskSort, string> = {
   due: "Due date",
   priority: "Priority",
   newest: "Newest first",
+  effort: "Effort",
 };
 
 export const DUE_FILTER_LABELS: Record<DueFilter, string> = {

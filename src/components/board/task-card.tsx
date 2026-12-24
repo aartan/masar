@@ -25,6 +25,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { MoveToBoardMenu } from "@/components/board/move-to-board-menu";
 import { SizeBadge, DueDateChip, LabelChip, PriorityBars } from "@/components/shared/task-meta";
 import type { BoardColumn, Label, Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,7 @@ export function TaskCard({
   onOpen,
   onDuplicate,
   onMoveTo,
+  onMoveToBoard,
   onDelete,
 }: {
   task: Task;
@@ -50,6 +52,7 @@ export function TaskCard({
   onOpen: () => void;
   onDuplicate: () => void;
   onMoveTo: (columnId: string) => void;
+  onMoveToBoard: (boardId: string) => void;
   onDelete: () => void;
 }) {
   const {
@@ -156,25 +159,28 @@ export function TaskCard({
                   <Copy />
                   Duplicate
                 </DropdownMenuItem>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger disabled={otherColumns.length === 0}>
-                    <Check />
-                    Move to
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-44">
-                    {otherColumns.map((item) => (
-                      <DropdownMenuItem key={item.id} onSelect={() => onMoveTo(item.id)}>
-                        <span
-                          className={cn(
-                            "size-1.5 rounded-full",
-                            item.isDone ? "bg-primary" : "bg-muted-foreground/40",
-                          )}
-                        />
-                        {item.name}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
+                {otherColumns.length > 0 && (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <Check />
+                      Move to column
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="w-44">
+                      {otherColumns.map((item) => (
+                        <DropdownMenuItem key={item.id} onSelect={() => onMoveTo(item.id)}>
+                          <span
+                            className={cn(
+                              "size-1.5 rounded-full",
+                              item.isDone ? "bg-primary" : "bg-muted-foreground/40",
+                            )}
+                          />
+                          {item.name}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                )}
+                <MoveToBoardMenu task={task} onMoveToBoard={onMoveToBoard} />
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={onDelete}>
                   <Trash2 />

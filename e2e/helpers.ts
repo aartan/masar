@@ -222,8 +222,10 @@ export async function installDesktopBridge(
           collapsedFolders: [],
           railCollapsed: false,
         },
+        initialBoardSorts: {},
         setTheme: async (theme: string) => theme,
         setSidebarState: async () => undefined,
+        setBoardSort: async () => undefined,
         getState: async () => ({
           isDesktop: true,
           mode: "local",

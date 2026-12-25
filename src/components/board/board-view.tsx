@@ -77,6 +77,7 @@ import type {
   Task,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useBoardSortPreference } from "@/lib/use-board-sort-preference";
 
 type DragData = {
   type?: "task" | "column" | "column-drop";
@@ -119,9 +120,12 @@ export function BoardView({
   const [columns, setColumns] = React.useState<BoardColumnType[]>(initialData.columns);
   const [tasks, setTasks] = React.useState<Task[]>(initialData.tasks);
   const [labels, setLabels] = React.useState<Label[]>(initialData.labels);
-  const [filters, setFilters] = React.useState<TaskFilters>({
+  const [boardSort, setBoardSort] = useBoardSortPreference(board.id);
+  const [filters, setFilters] = React.useState<TaskFilters>(() => ({
     ...EMPTY_FILTERS,
-  });
+    sort: boardSort.sort,
+    sortDirection: boardSort.sortDirection,
+  }));
   const view = React.useSyncExternalStore(subscribeToView, readStoredView);
   const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(initialTaskId ?? null);
   const [newTaskOpen, setNewTaskOpen] = React.useState(false);
@@ -167,6 +171,14 @@ export function BoardView({
       }
     }
   }
+
+  // The selected sort and its direction are preferences: keep them across
+  // restarts so the board reopens in the same order. A layout effect keeps the
+  // write in the same task as the user's change, so a fast reload never loses
+  // the latest selection.
+  React.useLayoutEffect(() => {
+    setBoardSort({ sort: filters.sort, sortDirection: filters.sortDirection });
+  }, [filters.sort, filters.sortDirection, setBoardSort]);
 
   React.useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {

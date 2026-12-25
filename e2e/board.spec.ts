@@ -632,6 +632,9 @@ test.describe("board workflows", () => {
       ]);
 
       await page.reload();
+      // The selected sort and its direction survive the reload.
+      await expect(page.getByRole("button", { name: "Sort tasks" })).toContainText("Effort");
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted ascending");
       await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(7);
       expect(await inProgressOrder()).toEqual([
         whiskey.id,
@@ -642,6 +645,58 @@ test.describe("board workflows", () => {
         foxtrot.id,
         yankee.id,
       ]);
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("persists the selected sort option and direction across reloads", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Sort persistence");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+
+      // Effort descending puts XL before S; flipping the direction reverses it.
+      const big = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Big task",
+        complexity: "XL",
+      });
+      const small = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Small task",
+        complexity: "S",
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      const todoRegion = page.getByRole("region", { name: "To Do column" });
+      const cardOrder = () =>
+        todoRegion
+          .locator("[data-task-id]")
+          .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id")));
+
+      await page.getByRole("button", { name: "Sort tasks" }).click();
+      await page.getByRole("menuitemradio", { name: "Effort" }).click();
+      // Effort starts largest-first.
+      await expect.poll(cardOrder).toEqual([big.id, small.id]);
+
+      const directionToggle = page.getByRole("button", { name: /Sorted (ascending|descending)/ });
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted descending");
+      await directionToggle.click();
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted ascending");
+      await expect.poll(cardOrder).toEqual([small.id, big.id]);
+
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Sort tasks" })).toContainText("Effort");
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted ascending");
+      await expect.poll(cardOrder).toEqual([small.id, big.id]);
 
       expect(errors).toEqual([]);
     } finally {
@@ -743,10 +798,8 @@ test.describe("board workflows", () => {
 
       await page.reload();
       await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(3);
-      // The sort choice is local to the page, so pick it again after reload.
-      await page.getByRole("button", { name: "Sort tasks" }).click();
-      await page.getByRole("menuitemradio", { name: "Due date" }).click();
-      await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(3);
+      // The sort choice persists across the reload.
+      await expect(page.getByRole("button", { name: "Sort tasks" })).toContainText("Due date");
       await expect.poll(inProgressOrder).toEqual([firstInProgress.id, early.id, lastInProgress.id]);
 
       // The leftover cards keep their sorted display order.

@@ -6,8 +6,16 @@ import type {
   PremiumStatus,
   SyncStatus,
 } from "./premium-types";
+import type { TaskSort } from "./constants";
+import type { SortDirection } from "./task-utils";
 
 export type ThemePreference = "light" | "dark" | "system";
+
+/** Per-board task sort preference, persisted across desktop launches. */
+export interface BoardSortPreference {
+  sort: TaskSort;
+  sortDirection: SortDirection;
+}
 
 /** Collapsed navigation-tree ids and rail mode, persisted across desktop launches. */
 export interface SidebarState {
@@ -80,8 +88,12 @@ export interface MasarDesktopBridge {
   initialTheme: ThemePreference;
   /** Synchronous startup value so the sidebar restores its state without a flash. */
   initialSidebarState: SidebarState;
+  /** Synchronous startup value so boards restore their sort preferences without a flash. */
+  initialBoardSorts: Record<string, BoardSortPreference>;
   setTheme(theme: ThemePreference): Promise<ThemePreference>;
   setSidebarState(patch: SidebarStatePatch): Promise<void>;
+  /** Persist one board's task sort preference across desktop launches. */
+  setBoardSort(boardId: string, preference: BoardSortPreference): Promise<void>;
   getState(): Promise<DesktopState>;
   getPremiumStatus(): Promise<PremiumStatus>;
   login(input: PremiumCredentials): Promise<PremiumStatus>;

@@ -135,7 +135,7 @@ function BoardSkeleton({ columnCount }: { columnCount: number }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-border/60 bg-background/65">
-        <div className="px-4 pt-4 sm:px-6 sm:pt-5">
+        <div className="px-4 view-header-pad sm:px-6">
           <div className="flex min-h-4 items-center gap-1.5">
             <Skeleton className="h-2.5 w-16" />
             <Skeleton className="h-2.5 w-2" />
@@ -249,7 +249,7 @@ function NoteSkeleton() {
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[800px] px-5 py-8 sm:px-8 sm:py-12">
+        <div className="page-pad mx-auto w-full max-w-[800px] sm:py-12">
           <div className="space-y-4">
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-11/12" />

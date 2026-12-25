@@ -46,6 +46,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     folderId: string | null;
   }>({ open: false, projectId: null, folderId: null });
 
+  // Frameless desktop windows (macOS, Windows, Linux) keep a slim drag band
+  // above the content column; the sidebar's first row aligns with the page
+  // content at the same height.
+  const desktopPlatform = window.masarDesktop?.platform;
+  const desktopChrome =
+    desktopPlatform === "win32" || desktopPlatform === "linux" || desktopPlatform === "darwin";
+
   React.useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
@@ -78,13 +85,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (error) {
     return (
-      <div className="grid h-dvh place-items-center bg-background px-6">
-        <div className="max-w-sm text-center">
-          <h1 className="font-display text-xl font-semibold">Masar could not open the workspace</h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{error}</p>
-          <Button className="mt-5" onClick={() => void refresh()}>
-            Try again
-          </Button>
+      <div className="flex h-dvh flex-col bg-background">
+        {desktopChrome && <DesktopDragBand />}
+        <div className="grid min-h-0 flex-1 place-items-center px-6">
+          <div className="max-w-sm text-center">
+            <h1 className="font-display text-xl font-semibold">
+              Masar could not open the workspace
+            </h1>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{error}</p>
+            <Button className="mt-5" onClick={() => void refresh()}>
+              Try again
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -113,6 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 conflictCount={conflictCount}
                 user={user}
                 collapsed={sidebarCollapsed}
+                flushTop={desktopChrome}
                 onToggleCollapse={toggleSidebarCollapsed}
                 onOpenSearch={() => setSearchOpen(true)}
                 onCreateBoard={openCreateBoard}
@@ -166,6 +179,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {desktopChrome && <DesktopDragBand />}
         <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 bg-background/80 px-3 backdrop-blur lg:hidden">
           <Button
             variant="ghost"
@@ -189,7 +203,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {conflictCount > 0 && (
-          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/25 bg-warning/10 px-4 py-2 text-[12px]">
+          <div
+            className={cn(
+              "flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/25 bg-warning/10 px-4 py-2 text-[12px]",
+              desktopChrome && "mt-3",
+            )}
+          >
             <span className="inline-flex items-center gap-1.5 font-medium text-warning">
               <TriangleAlert className="size-3.5" />
               {conflictCount} sync conflict{conflictCount === 1 ? "" : "s"} need your review
@@ -225,6 +244,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onCreated={() => void refresh()}
       />
     </div>
+  );
+}
+
+/**
+ * Desktop chrome: a slim drag band along the top of the content column. The
+ * native window controls float above its right edge (Windows/Linux buttons,
+ * macOS traffic lights sit over the sidebar spacer instead). The sidebar's
+ * first row and the page content below the band share the same baseline,
+ * sized by `.desktop-drag-band` (taller on macOS for the traffic lights).
+ */
+function DesktopDragBand() {
+  return (
+    <div
+      aria-hidden="true"
+      className="desktop-drag-band w-full shrink-0 select-none bg-background"
+      style={
+        {
+          WebkitAppRegion: "drag",
+        } as React.CSSProperties
+      }
+    />
   );
 }
 

@@ -121,6 +121,11 @@ interface SidebarContentProps {
   onNavigate?: () => void;
   showClose?: boolean;
   onClose?: () => void;
+  /**
+   * Frameless desktop chrome: reserve a drag spacer at the top and align the
+   * header's first row with the page content baseline.
+   */
+  flushTop?: boolean;
 }
 
 interface DragData {
@@ -205,6 +210,7 @@ export function SidebarContent({
   onNavigate,
   showClose,
   onClose,
+  flushTop = false,
 }: SidebarContentProps) {
   const pathname = useLocation().pathname;
   const navigate = useNavigate();
@@ -586,12 +592,23 @@ export function SidebarContent({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+      {flushTop && (
+        <div
+          aria-hidden="true"
+          className="desktop-drag-band w-full shrink-0 select-none"
+          style={
+            {
+              WebkitAppRegion: "drag",
+            } as React.CSSProperties
+          }
+        />
+      )}
       <div
         className={cn(
           "flex",
           collapsed
-            ? "flex-col items-center gap-2 px-2 pt-4 pb-1"
-            : "flex-row items-center justify-between pt-5 pb-4 px-4",
+            ? cn("flex-col items-center gap-2 px-2 pb-1", flushTop ? "pt-0" : "pt-4")
+            : cn("flex-row items-center justify-between pb-4 px-4", flushTop ? "pt-0" : "pt-5"),
         )}
       >
         <Logo compact={collapsed} showTagline={!collapsed} />

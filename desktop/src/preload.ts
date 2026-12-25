@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld("masarDesktop", {
   initialTheme,
   initialSidebarState,
   initialBoardSorts,
+  platform: process.platform,
   setTheme: (theme: ThemePreference) => invoke<ThemePreference>("masar:set-theme", theme),
   setSidebarState: (patch: SidebarStatePatch) => invoke<void>("masar:set-sidebar-state", patch),
   setBoardSort: (boardId: string, preference: BoardSortPreference) =>

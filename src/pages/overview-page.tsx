@@ -120,7 +120,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
 
   return (
     <PageSurface scroll>
-      <div className="mx-auto w-full max-w-[1220px] px-5 py-8 sm:px-8 lg:py-10">
+      <div className="page-pad mx-auto w-full max-w-[1220px] lg:py-10">
         <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="animate-rise">
             <p className="text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
@@ -575,7 +575,7 @@ function OverviewSkeleton({
   const empty = projectCount === 0 && boardCount === 0;
 
   return (
-    <div className="mx-auto w-full max-w-[1220px] px-5 py-8 sm:px-8 lg:py-10">
+    <div className="page-pad mx-auto w-full max-w-[1220px] lg:py-10">
       <header>
         <Skeleton className="h-3 w-36" />
         <Skeleton className="mt-3 h-8 w-52 max-w-full" />

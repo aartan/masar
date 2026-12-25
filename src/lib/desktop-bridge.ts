@@ -90,6 +90,8 @@ export interface MasarDesktopBridge {
   initialSidebarState: SidebarState;
   /** Synchronous startup value so boards restore their sort preferences without a flash. */
   initialBoardSorts: Record<string, BoardSortPreference>;
+  /** Synchronous startup value identifying the OS, for platform-specific chrome. */
+  platform: NodeJS.Platform;
   setTheme(theme: ThemePreference): Promise<ThemePreference>;
   setSidebarState(patch: SidebarStatePatch): Promise<void>;
   /** Persist one board's task sort preference across desktop launches. */

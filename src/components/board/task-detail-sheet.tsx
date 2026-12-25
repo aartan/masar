@@ -593,6 +593,17 @@ export function TaskDetailSheet({
             Edit task properties, subtasks, labels, and comments.
           </SheetDescription>
 
+          {/*
+           * Keep the sheet's header controls clear of the native window
+           * controls (top-right on Windows/Linux). `titlebar-area-height` is
+           * 0 on macOS and the web, where there is no overlay.
+           */}
+          <div
+            aria-hidden="true"
+            className="shrink-0"
+            style={{ height: "env(titlebar-area-height, 0px)" }}
+          />
+
           <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border/70 px-4">
             <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
               <span className="size-1.5 shrink-0 rounded-full bg-primary/60" />

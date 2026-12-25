@@ -196,7 +196,7 @@ export function ConflictsPage() {
 
   return (
     <PageSurface scroll>
-      <div className="mx-auto w-full max-w-[1000px] px-5 py-8 sm:px-8">
+      <div className="page-pad mx-auto w-full max-w-[1000px]">
         <header>
           <p className="text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
             Sync

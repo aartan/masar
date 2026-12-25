@@ -159,6 +159,58 @@
   --label-slate-dot: oklch(0.65 0.02 120);
 }
 
+@layer components {
+  /**
+   * Standard page container padding, shared by every route's outer shell.
+   * Kept in the components layer so Tailwind utilities (e.g. `lg:py-10`) can
+   * still refine it on top.
+   */
+  .page-pad {
+    padding: 2rem 1.25rem;
+  }
+
+  @media (min-width: 640px) {
+    .page-pad {
+      padding-left: 2rem;
+      padding-right: 2rem;
+    }
+  }
+
+  /** Top padding for the board/calendar view headers (replaces pt-4 sm:pt-5). */
+  .view-header-pad {
+    padding-top: 1rem;
+  }
+
+  @media (min-width: 640px) {
+    .view-header-pad {
+      padding-top: 1.25rem;
+    }
+  }
+}
+
+/*
+ * Frameless desktop windows reserve a drag band above the content column, so
+ * page content starts directly below it (unlayered: wins over the layered
+ * `py-*` utilities). The sidebar's first row shares the same baseline.
+ */
+.masar-desktop-chrome .page-pad,
+.masar-desktop-chrome .view-header-pad {
+  padding-top: 0;
+}
+
+/*
+ * Height of the top drag band and the sidebar drag spacer, which together set
+ * the content baseline. macOS is taller so the traffic lights keep clear of
+ * the sidebar content.
+ */
+.desktop-drag-band {
+  height: 1.75rem;
+}
+
+.masar-darwin .desktop-drag-band {
+  height: 2.25rem;
+}
+
 @layer base {
   * {
     @apply border-border;

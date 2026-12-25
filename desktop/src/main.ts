@@ -228,6 +228,67 @@ function getSyncStatus(): SyncStatus {
   return syncEngine.getStatus();
 }
 
+/**
+ * The Window Controls Overlay style for the frameless Windows/Linux window.
+ * The background `color` is fully transparent so the region behind the native
+ * window controls always shows whatever the page renders there: the app
+ * background normally, and a dimmed backdrop + panel surface when a sheet or
+ * dialog (e.g. the task details panel) is open. A static theme colour would
+ * keep that strip undimmed and mismatch the sheet in every theme.
+ * `symbolColor` matches the `--foreground` theme tokens in
+ * `src/styles/globals.css` so the button symbols keep their theme contrast.
+ */
+function titleBarOverlayStyle(dark: boolean): Electron.TitleBarOverlayOptions {
+  return dark
+    ? { color: "#00000000", symbolColor: "#e9e8e2" }
+    : { color: "#00000000", symbolColor: "#161b16" };
+}
+
+/**
+ * Window chrome per platform. Every platform uses a frameless window so the
+ * renderer can draw one consistent, minimal top layout: a slim drag band
+ * above the content column and the sidebar's first row aligned with the page
+ * content at the same height (slightly taller on macOS to keep the traffic
+ * lights clear of the sidebar).
+ *
+ * - macOS keeps the native traffic lights (top-left), which float over the
+ *   sidebar's drag spacer; the window corners round natively.
+ * - Windows and Linux use the Window Controls Overlay (the native
+ *   minimise/maximise/close buttons, top-right) with a 36px height; the
+ *   buttons extend 12px below the band over content that is left-aligned
+ *   there, keeping the visible top gap minimal.
+ * - Windows 11 (build >= 22000): DWM rounds the window via `roundedCorners`.
+ *   Windows 10 has no native rounding; Electron documents `roundedCorners` as
+ *   a no-op there.
+ * - Linux: frameless windows get native rounded corners when the desktop
+ *   environment supports client-side decorations (Electron 43+).
+ *
+ * The transparent-window + CSS border-radius fallback for the remaining
+ * environments was deliberately rejected: Electron documents transparent
+ * windows as non-resizable and unable to maximise on Windows, which would
+ * regress this window. Those environments keep square corners, matching the
+ * platform's own look.
+ */
+function windowChromeOptions(): Electron.BrowserWindowConstructorOptions {
+  if (process.platform === "darwin") {
+    return { titleBarStyle: "hidden" };
+  }
+  return {
+    titleBarStyle: "hidden",
+    titleBarOverlay: { ...titleBarOverlayStyle(nativeTheme.shouldUseDarkColors), height: 36 },
+    roundedCorners: true,
+  };
+}
+
+/** Keep the Window Controls Overlay colour in step with the resolved theme. */
+function syncWindowOverlay(): void {
+  if (process.platform === "darwin") return;
+  const overlay = titleBarOverlayStyle(nativeTheme.shouldUseDarkColors);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setTitleBarOverlay(overlay);
+  }
+}
+
 function createWindow(): void {
   if (mainWindow || !origin) return;
   mainWindow = new BrowserWindow({
@@ -236,7 +297,7 @@ function createWindow(): void {
     minWidth: 720,
     minHeight: 480,
     show: false,
-    titleBarStyle: "default",
+    ...windowChromeOptions(),
     title: "Masar",
     backgroundColor: "#0b0b0c",
     icon: devWindowIcon(),
@@ -1262,6 +1323,7 @@ function registerIpc(): void {
     const theme: ThemePreference = value;
     writeThemePreference(theme);
     nativeTheme.themeSource = theme;
+    syncWindowOverlay();
     return theme;
   });
 
@@ -1424,6 +1486,11 @@ if (!app.requestSingleInstanceLock()) {
     log("[boot] app ready");
     try {
       nativeTheme.themeSource = readThemePreference();
+      if (process.platform !== "darwin") {
+        // The overlay colours follow the resolved theme, including OS theme
+        // flips while the preference is "system".
+        nativeTheme.on("updated", syncWindowOverlay);
+      }
       registerIpc();
       installAppMenu();
       await bootstrap();

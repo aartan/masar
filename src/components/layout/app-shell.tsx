@@ -46,6 +46,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     folderId: string | null;
   }>({ open: false, projectId: null, folderId: null });
 
+  // Frameless Windows/Linux desktop windows keep a drag band under the native
+  // Window Controls Overlay (top-right) and draw the sidebar flush to the
+  // window top; macOS keeps the native title bar.
+  const desktopPlatform = window.masarDesktop?.platform;
+  const desktopChrome = desktopPlatform === "win32" || desktopPlatform === "linux";
+
   React.useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
@@ -78,13 +84,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (error) {
     return (
-      <div className="grid h-dvh place-items-center bg-background px-6">
-        <div className="max-w-sm text-center">
-          <h1 className="font-display text-xl font-semibold">Masar could not open the workspace</h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{error}</p>
-          <Button className="mt-5" onClick={() => void refresh()}>
-            Try again
-          </Button>
+      <div className="flex h-dvh flex-col bg-background">
+        {desktopChrome && <DesktopDragBand />}
+        <div className="grid min-h-0 flex-1 place-items-center px-6">
+          <div className="max-w-sm text-center">
+            <h1 className="font-display text-xl font-semibold">
+              Masar could not open the workspace
+            </h1>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{error}</p>
+            <Button className="mt-5" onClick={() => void refresh()}>
+              Try again
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -113,6 +124,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 conflictCount={conflictCount}
                 user={user}
                 collapsed={sidebarCollapsed}
+                flushTop={desktopChrome}
                 onToggleCollapse={toggleSidebarCollapsed}
                 onOpenSearch={() => setSearchOpen(true)}
                 onCreateBoard={openCreateBoard}
@@ -166,6 +178,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {desktopChrome && <DesktopDragBand />}
         <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 bg-background/80 px-3 backdrop-blur lg:hidden">
           <Button
             variant="ghost"
@@ -225,6 +238,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onCreated={() => void refresh()}
       />
     </div>
+  );
+}
+
+/**
+ * Windows/Linux desktop only: an invisible drag band along the top of the
+ * content column, underneath the native window controls (Window Controls
+ * Overlay) that float at its right edge. The sidebar is drawn flush to the
+ * window top, so this band is the window's drag region; page content starts
+ * below it and never sits beneath the buttons.
+ */
+function DesktopDragBand() {
+  return (
+    <div
+      aria-hidden="true"
+      className="w-full shrink-0 select-none bg-background"
+      style={
+        {
+          height: "env(titlebar-area-height, 36px)",
+          WebkitAppRegion: "drag",
+        } as React.CSSProperties
+      }
+    />
   );
 }
 

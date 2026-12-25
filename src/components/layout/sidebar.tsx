@@ -121,6 +121,8 @@ interface SidebarContentProps {
   onNavigate?: () => void;
   showClose?: boolean;
   onClose?: () => void;
+  /** Frameless desktop chrome: tighten the header's top padding to the window edge. */
+  flushTop?: boolean;
 }
 
 interface DragData {
@@ -205,6 +207,7 @@ export function SidebarContent({
   onNavigate,
   showClose,
   onClose,
+  flushTop = false,
 }: SidebarContentProps) {
   const pathname = useLocation().pathname;
   const navigate = useNavigate();
@@ -590,8 +593,8 @@ export function SidebarContent({
         className={cn(
           "flex",
           collapsed
-            ? "flex-col items-center gap-2 px-2 pt-4 pb-1"
-            : "flex-row items-center justify-between pt-5 pb-4 px-4",
+            ? cn("flex-col items-center gap-2 px-2 pb-1", flushTop ? "pt-3" : "pt-4")
+            : cn("flex-row items-center justify-between pb-4 px-4", flushTop ? "pt-3" : "pt-5"),
         )}
       >
         <Logo compact={collapsed} showTagline={!collapsed} />

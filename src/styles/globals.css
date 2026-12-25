@@ -189,14 +189,26 @@
 }
 
 /*
- * Frameless desktop windows reserve a 28px drag band above the content
- * column, so page content starts directly below it (unlayered: wins over the
- * layered `py-*` utilities). The sidebar's first row shares the same
- * baseline.
+ * Frameless desktop windows reserve a drag band above the content column, so
+ * page content starts directly below it (unlayered: wins over the layered
+ * `py-*` utilities). The sidebar's first row shares the same baseline.
  */
 .masar-desktop-chrome .page-pad,
 .masar-desktop-chrome .view-header-pad {
   padding-top: 0;
+}
+
+/*
+ * Height of the top drag band and the sidebar drag spacer, which together set
+ * the content baseline. macOS is taller so the traffic lights keep clear of
+ * the sidebar content.
+ */
+.desktop-drag-band {
+  height: 1.75rem;
+}
+
+.masar-darwin .desktop-drag-band {
+  height: 2.25rem;
 }
 
 @layer base {

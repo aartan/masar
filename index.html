@@ -26,10 +26,14 @@
           document.documentElement.classList.toggle("dark", dark);
           document.documentElement.style.colorScheme = dark ? "dark" : "light";
           // Frameless desktop windows reserve a slim drag band at the top; page
-          // content starts directly below it.
+          // content starts directly below it. macOS gets a taller band so the
+          // traffic lights keep clear of the sidebar content.
           var platform = window.masarDesktop && window.masarDesktop.platform;
           if (platform === "win32" || platform === "linux" || platform === "darwin") {
             document.documentElement.classList.add("masar-desktop-chrome");
+          }
+          if (platform === "darwin") {
+            document.documentElement.classList.add("masar-darwin");
           }
         } catch (error) {
           /* localStorage can be unavailable in hardened contexts. */

@@ -121,7 +121,10 @@ interface SidebarContentProps {
   onNavigate?: () => void;
   showClose?: boolean;
   onClose?: () => void;
-  /** Frameless desktop chrome: tighten the header's top padding to the window edge. */
+  /**
+   * Frameless desktop chrome: reserve a drag spacer at the top and align the
+   * header's first row with the page content baseline.
+   */
   flushTop?: boolean;
 }
 
@@ -589,12 +592,23 @@ export function SidebarContent({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+      {flushTop && (
+        <div
+          aria-hidden="true"
+          className="h-6 w-full shrink-0 select-none"
+          style={
+            {
+              WebkitAppRegion: "drag",
+            } as React.CSSProperties
+          }
+        />
+      )}
       <div
         className={cn(
           "flex",
           collapsed
-            ? cn("flex-col items-center gap-2 px-2 pb-1", flushTop ? "pt-3" : "pt-4")
-            : cn("flex-row items-center justify-between pb-4 px-4", flushTop ? "pt-3" : "pt-5"),
+            ? cn("flex-col items-center gap-2 px-2 pb-1", flushTop ? "pt-0" : "pt-4")
+            : cn("flex-row items-center justify-between pb-4 px-4", flushTop ? "pt-0" : "pt-5"),
         )}
       >
         <Logo compact={collapsed} showTagline={!collapsed} />

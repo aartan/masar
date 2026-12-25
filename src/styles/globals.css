@@ -175,15 +175,28 @@
       padding-right: 2rem;
     }
   }
+
+  /** Top padding for the board/calendar view headers (replaces pt-4 sm:pt-5). */
+  .view-header-pad {
+    padding-top: 1rem;
+  }
+
+  @media (min-width: 640px) {
+    .view-header-pad {
+      padding-top: 1.25rem;
+    }
+  }
 }
 
 /*
- * Frameless Windows/Linux windows already reserve the top strip for the
- * Window Controls Overlay drag band, so page content sits closer to the
- * window top (unlayered: wins over the layered `py-*` utilities).
+ * Frameless desktop windows reserve a 24px drag band above the content
+ * column, so page content starts directly below it (unlayered: wins over the
+ * layered `py-*` utilities). The sidebar's first row shares the same
+ * baseline.
  */
-.masar-desktop-chrome .page-pad {
-  padding-top: 0.5rem;
+.masar-desktop-chrome .page-pad,
+.masar-desktop-chrome .view-header-pad {
+  padding-top: 0;
 }
 
 @layer base {

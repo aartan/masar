@@ -46,11 +46,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     folderId: string | null;
   }>({ open: false, projectId: null, folderId: null });
 
-  // Frameless Windows/Linux desktop windows keep a drag band under the native
-  // Window Controls Overlay (top-right) and draw the sidebar flush to the
-  // window top; macOS keeps the native title bar.
+  // Frameless desktop windows (macOS, Windows, Linux) keep a slim drag band
+  // above the content column; the sidebar's first row aligns with the page
+  // content at the same height.
   const desktopPlatform = window.masarDesktop?.platform;
-  const desktopChrome = desktopPlatform === "win32" || desktopPlatform === "linux";
+  const desktopChrome =
+    desktopPlatform === "win32" || desktopPlatform === "linux" || desktopPlatform === "darwin";
 
   React.useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -202,7 +203,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {conflictCount > 0 && (
-          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/25 bg-warning/10 px-4 py-2 text-[12px]">
+          <div
+            className={cn(
+              "flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/25 bg-warning/10 px-4 py-2 text-[12px]",
+              desktopChrome && "mt-3",
+            )}
+          >
             <span className="inline-flex items-center gap-1.5 font-medium text-warning">
               <TriangleAlert className="size-3.5" />
               {conflictCount} sync conflict{conflictCount === 1 ? "" : "s"} need your review
@@ -242,20 +248,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Windows/Linux desktop only: an invisible drag band along the top of the
- * content column, underneath the native window controls (Window Controls
- * Overlay) that float at its right edge. The sidebar is drawn flush to the
- * window top, so this band is the window's drag region; page content starts
- * below it and never sits beneath the buttons.
+ * Desktop chrome: a slim drag band along the top of the content column. The
+ * native window controls float above its right edge (Windows/Linux buttons,
+ * macOS traffic lights sit over the sidebar spacer instead). The sidebar's
+ * first row and the page content below the band share the same 24px baseline.
  */
 function DesktopDragBand() {
   return (
     <div
       aria-hidden="true"
-      className="w-full shrink-0 select-none bg-background"
+      className="h-6 w-full shrink-0 select-none bg-background"
       style={
         {
-          height: "env(titlebar-area-height, 36px)",
           WebkitAppRegion: "drag",
         } as React.CSSProperties
       }

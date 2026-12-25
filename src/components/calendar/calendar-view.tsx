@@ -285,7 +285,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
   return (
     <PageSurface className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-border/60 bg-background/65 backdrop-blur">
-        <div className="px-4 pt-4 sm:px-6 sm:pt-5">
+        <div className="px-4 view-header-pad sm:px-6">
           <div className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
             <Link to="/" className="transition-colors hover:text-foreground">
               Workspace

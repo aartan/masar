@@ -5,10 +5,11 @@ export function OfflineBanner() {
   const [isOffline, setIsOffline] = React.useState(
     () => typeof navigator !== "undefined" && !navigator.onLine,
   );
-  // Frameless Windows/Linux windows draw a drag strip at the top; keep the
-  // banner clear of it (and of the native title bar on macOS/web).
+  // Frameless desktop windows draw a drag band at the top; keep the banner
+  // clear of it (and of the native title bar on the web).
   const desktopPlatform = window.masarDesktop?.platform;
-  const underDesktopTitlebar = desktopPlatform === "win32" || desktopPlatform === "linux";
+  const underDesktopTitlebar =
+    desktopPlatform === "win32" || desktopPlatform === "linux" || desktopPlatform === "darwin";
 
   React.useEffect(() => {
     const update = () => setIsOffline(!navigator.onLine);

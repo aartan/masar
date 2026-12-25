@@ -241,11 +241,17 @@ function titleBarOverlayStyle(dark: boolean): Electron.TitleBarOverlayOptions {
 }
 
 /**
- * Window chrome per platform. macOS keeps the native title bar and its native
- * rounded corners. Windows and Linux use a frameless window with the Window
- * Controls Overlay (the native minimise/maximise/close buttons) so the
- * renderer can draw a drag region while all four corners round natively:
+ * Window chrome per platform. Every platform uses a frameless window so the
+ * renderer can draw one consistent, minimal top layout: a slim 24px drag band
+ * above the content column and the sidebar's first row aligned with the page
+ * content at the same height.
  *
+ * - macOS keeps the native traffic lights (top-left), which float over the
+ *   sidebar's drag spacer; the window corners round natively.
+ * - Windows and Linux use the Window Controls Overlay (the native
+ *   minimise/maximise/close buttons, top-right) with a 36px height; the
+ *   buttons extend 12px below the band over content that is left-aligned
+ *   there, keeping the visible top gap minimal.
  * - Windows 11 (build >= 22000): DWM rounds the window via `roundedCorners`.
  *   Windows 10 has no native rounding; Electron documents `roundedCorners` as
  *   a no-op there.
@@ -260,11 +266,11 @@ function titleBarOverlayStyle(dark: boolean): Electron.TitleBarOverlayOptions {
  */
 function windowChromeOptions(): Electron.BrowserWindowConstructorOptions {
   if (process.platform === "darwin") {
-    return { titleBarStyle: "default" };
+    return { titleBarStyle: "hidden" };
   }
   return {
     titleBarStyle: "hidden",
-    titleBarOverlay: titleBarOverlayStyle(nativeTheme.shouldUseDarkColors),
+    titleBarOverlay: { ...titleBarOverlayStyle(nativeTheme.shouldUseDarkColors), height: 36 },
     roundedCorners: true,
   };
 }

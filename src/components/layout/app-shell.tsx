@@ -251,13 +251,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
  * Desktop chrome: a slim drag band along the top of the content column. The
  * native window controls float above its right edge (Windows/Linux buttons,
  * macOS traffic lights sit over the sidebar spacer instead). The sidebar's
- * first row and the page content below the band share the same 24px baseline.
+ * first row and the page content below the band share the same 28px baseline.
  */
 function DesktopDragBand() {
   return (
     <div
       aria-hidden="true"
-      className="h-6 w-full shrink-0 select-none bg-background"
+      className="h-7 w-full shrink-0 select-none bg-background"
       style={
         {
           WebkitAppRegion: "drag",

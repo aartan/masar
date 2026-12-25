@@ -189,7 +189,7 @@
 }
 
 /*
- * Frameless desktop windows reserve a 24px drag band above the content
+ * Frameless desktop windows reserve a 28px drag band above the content
  * column, so page content starts directly below it (unlayered: wins over the
  * layered `py-*` utilities). The sidebar's first row shares the same
  * baseline.

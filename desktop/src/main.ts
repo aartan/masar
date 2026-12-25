@@ -242,7 +242,7 @@ function titleBarOverlayStyle(dark: boolean): Electron.TitleBarOverlayOptions {
 
 /**
  * Window chrome per platform. Every platform uses a frameless window so the
- * renderer can draw one consistent, minimal top layout: a slim 24px drag band
+ * renderer can draw one consistent, minimal top layout: a slim 28px drag band
  * above the content column and the sidebar's first row aligned with the page
  * content at the same height.
  *

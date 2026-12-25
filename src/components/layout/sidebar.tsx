@@ -595,7 +595,7 @@ export function SidebarContent({
       {flushTop && (
         <div
           aria-hidden="true"
-          className="h-6 w-full shrink-0 select-none"
+          className="h-7 w-full shrink-0 select-none"
           style={
             {
               WebkitAppRegion: "drag",

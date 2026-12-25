@@ -229,15 +229,19 @@ function getSyncStatus(): SyncStatus {
 }
 
 /**
- * The Window Controls Overlay colour for the frameless Windows/Linux window,
- * derived from the `--background`/`--foreground` theme tokens in
- * `src/styles/globals.css` so the caption button area blends into the app
- * surface behind it.
+ * The Window Controls Overlay style for the frameless Windows/Linux window.
+ * The background `color` is fully transparent so the region behind the native
+ * window controls always shows whatever the page renders there: the app
+ * background normally, and a dimmed backdrop + panel surface when a sheet or
+ * dialog (e.g. the task details panel) is open. A static theme colour would
+ * keep that strip undimmed and mismatch the sheet in every theme.
+ * `symbolColor` matches the `--foreground` theme tokens in
+ * `src/styles/globals.css` so the button symbols keep their theme contrast.
  */
 function titleBarOverlayStyle(dark: boolean): Electron.TitleBarOverlayOptions {
   return dark
-    ? { color: "#0d110e", symbolColor: "#e9e8e2" }
-    : { color: "#f7f6f3", symbolColor: "#161b16" };
+    ? { color: "#00000000", symbolColor: "#e9e8e2" }
+    : { color: "#00000000", symbolColor: "#161b16" };
 }
 
 /**

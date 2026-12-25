@@ -886,24 +886,16 @@ export function BoardView({
           />
         </div>
 
-        {view === "board" && (filtersActive || sortActive) && (
+        {view === "board" && filtersActive && (
           <div className="flex items-center gap-2 border-t border-border/50 bg-muted/25 px-4 py-1.5 text-[10.5px] text-muted-foreground sm:px-6">
             <Info className="size-3" />
-            {filtersActive
-              ? "Filters are active — reordering is paused."
-              : "Cards are sorted automatically — drag cards between columns to move them."}
+            Filters are active — reordering is paused.
             <button
               type="button"
-              onClick={() => {
-                if (filtersActive) {
-                  setFilters({ ...EMPTY_FILTERS });
-                } else {
-                  setFilters({ ...filters, sort: "manual" });
-                }
-              }}
+              onClick={() => setFilters({ ...EMPTY_FILTERS })}
               className="font-medium text-primary hover:underline"
             >
-              {filtersActive ? "Clear filters" : "Use manual order"}
+              Clear filters
             </button>
           </div>
         )}

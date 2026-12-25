@@ -228,6 +228,56 @@ function getSyncStatus(): SyncStatus {
   return syncEngine.getStatus();
 }
 
+/**
+ * The Window Controls Overlay colour for the frameless Windows/Linux window,
+ * derived from the `--background`/`--foreground` theme tokens in
+ * `src/styles/globals.css` so the caption button area blends into the app
+ * surface behind it.
+ */
+function titleBarOverlayStyle(dark: boolean): Electron.TitleBarOverlayOptions {
+  return dark
+    ? { color: "#0d110e", symbolColor: "#e9e8e2" }
+    : { color: "#f7f6f3", symbolColor: "#161b16" };
+}
+
+/**
+ * Window chrome per platform. macOS keeps the native title bar and its native
+ * rounded corners. Windows and Linux use a frameless window with the Window
+ * Controls Overlay (the native minimise/maximise/close buttons) so the
+ * renderer can draw a drag region while all four corners round natively:
+ *
+ * - Windows 11 (build >= 22000): DWM rounds the window via `roundedCorners`.
+ *   Windows 10 has no native rounding; Electron documents `roundedCorners` as
+ *   a no-op there.
+ * - Linux: frameless windows get native rounded corners when the desktop
+ *   environment supports client-side decorations (Electron 43+).
+ *
+ * The transparent-window + CSS border-radius fallback for the remaining
+ * environments was deliberately rejected: Electron documents transparent
+ * windows as non-resizable and unable to maximise on Windows, which would
+ * regress this window. Those environments keep square corners, matching the
+ * platform's own look.
+ */
+function windowChromeOptions(): Electron.BrowserWindowConstructorOptions {
+  if (process.platform === "darwin") {
+    return { titleBarStyle: "default" };
+  }
+  return {
+    titleBarStyle: "hidden",
+    titleBarOverlay: titleBarOverlayStyle(nativeTheme.shouldUseDarkColors),
+    roundedCorners: true,
+  };
+}
+
+/** Keep the Window Controls Overlay colour in step with the resolved theme. */
+function syncWindowOverlay(): void {
+  if (process.platform === "darwin") return;
+  const overlay = titleBarOverlayStyle(nativeTheme.shouldUseDarkColors);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setTitleBarOverlay(overlay);
+  }
+}
+
 function createWindow(): void {
   if (mainWindow || !origin) return;
   mainWindow = new BrowserWindow({
@@ -236,7 +286,7 @@ function createWindow(): void {
     minWidth: 720,
     minHeight: 480,
     show: false,
-    titleBarStyle: "default",
+    ...windowChromeOptions(),
     title: "Masar",
     backgroundColor: "#0b0b0c",
     icon: devWindowIcon(),
@@ -1262,6 +1312,7 @@ function registerIpc(): void {
     const theme: ThemePreference = value;
     writeThemePreference(theme);
     nativeTheme.themeSource = theme;
+    syncWindowOverlay();
     return theme;
   });
 
@@ -1424,6 +1475,11 @@ if (!app.requestSingleInstanceLock()) {
     log("[boot] app ready");
     try {
       nativeTheme.themeSource = readThemePreference();
+      if (process.platform !== "darwin") {
+        // The overlay colours follow the resolved theme, including OS theme
+        // flips while the preference is "system".
+        nativeTheme.on("updated", syncWindowOverlay);
+      }
       registerIpc();
       installAppMenu();
       await bootstrap();

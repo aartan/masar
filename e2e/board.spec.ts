@@ -7,6 +7,7 @@ import {
   createFolder,
   createTask,
   deleteBoard,
+  dragWithMouse,
   emitSyncStatus,
   getBoardDetail,
   installDesktopBridge,
@@ -458,6 +459,358 @@ test.describe("board workflows", () => {
       await page.reload();
       await expect(todoRegion.locator("[data-task-id]")).toHaveCount(3);
       expect(await cardOrder()).toEqual([second.id, first.id, third.id]);
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("moves cards between columns under every sort order", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Sorted drag");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+      const inProgress = columnByName(detail.columns, "In Progress");
+
+      // Creation order doubles as the "newest" sort order: Zulu, Yankee, Xray,
+      // Foxtrot, Golf in To Do; Whiskey and Victor in In Progress.
+      const zulu = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Zulu",
+        priority: "urgent",
+        dueDate: "2026-08-10",
+        complexity: "M",
+      });
+      const yankee = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Yankee",
+        priority: "high",
+        dueDate: null,
+        complexity: "XL",
+      });
+      const xray = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Xray",
+        priority: "none",
+        dueDate: "2026-08-05",
+        complexity: "S",
+      });
+      const foxtrot = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Foxtrot",
+        priority: "high",
+        dueDate: "2026-08-08",
+        complexity: "L",
+      });
+      const golf = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Golf",
+        priority: "low",
+        dueDate: "2026-08-12",
+        complexity: "S",
+      });
+      const whiskey = await createTask(page.request, boardId, {
+        columnId: inProgress.id,
+        title: "Whiskey",
+        priority: "low",
+        dueDate: "2026-08-01",
+        complexity: "XS",
+      });
+      const victor = await createTask(page.request, boardId, {
+        columnId: inProgress.id,
+        title: "Victor",
+        priority: "medium",
+        dueDate: "2026-08-20",
+        complexity: "M",
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      const inProgressRegion = page.getByRole("region", { name: "In Progress column" });
+      const inProgressOrder = () =>
+        inProgressRegion
+          .locator("[data-task-id]")
+          .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id")));
+
+      async function chooseSort(label: string) {
+        await page.getByRole("button", { name: "Sort tasks" }).click();
+        await page.getByRole("menuitemradio", { name: label }).click();
+      }
+
+      async function dragCardToInProgress(title: string) {
+        const reorder = page.waitForResponse(
+          (response) =>
+            response.url().includes("/tasks/reorder") && response.request().method() === "POST",
+        );
+        await inProgressRegion.scrollIntoViewIfNeeded();
+        await dragWithMouse(
+          page,
+          page.getByRole("button", { name: `Open task: ${title}`, exact: true }),
+          inProgressRegion,
+        );
+        const saved = await reorder;
+        expect(saved.ok()).toBeTruthy();
+      }
+
+      // The direction toggle is disabled while the manual order is active.
+      const directionToggle = page.getByRole("button", { name: /Sorted (ascending|descending)/ });
+      await expect(directionToggle).toBeDisabled();
+
+      // Due date: Zulu (Aug 10) lands between Whiskey (Aug 1) and Victor (Aug 20).
+      await chooseSort("Due date");
+      await dragCardToInProgress("Zulu");
+      expect(await inProgressOrder()).toEqual([whiskey.id, zulu.id, victor.id]);
+      await expect(directionToggle).toBeEnabled();
+
+      // Priority: Xray (no priority) lands after Whiskey (low).
+      await chooseSort("Priority");
+      await dragCardToInProgress("Xray");
+      expect(await inProgressOrder()).toEqual([zulu.id, victor.id, whiskey.id, xray.id]);
+
+      // Newest first: Yankee (2nd created) lands between Xray (3rd) and Zulu (1st).
+      await chooseSort("Newest first");
+      await dragCardToInProgress("Yankee");
+      expect(await inProgressOrder()).toEqual([victor.id, whiskey.id, xray.id, yankee.id, zulu.id]);
+
+      // Effort (largest first): Foxtrot (L) lands between Yankee (XL) and
+      // Victor (M, later due than Zulu's equal M).
+      await chooseSort("Effort");
+      await dragCardToInProgress("Foxtrot");
+      expect(await inProgressOrder()).toEqual([
+        yankee.id,
+        foxtrot.id,
+        victor.id,
+        zulu.id,
+        xray.id,
+        whiskey.id,
+      ]);
+
+      // Flipping the direction reverses the sort: smallest effort first.
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted descending");
+      await directionToggle.click();
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted ascending");
+      expect(await inProgressOrder()).toEqual([
+        whiskey.id,
+        xray.id,
+        zulu.id,
+        victor.id,
+        foxtrot.id,
+        yankee.id,
+      ]);
+
+      // Within-column drags are no-ops while cards are sorted automatically.
+      const beforeSameColumn = await inProgressOrder();
+      await dragWithMouse(
+        page,
+        page.getByRole("button", { name: "Open task: Victor", exact: true }),
+        inProgressRegion,
+      );
+      expect(await inProgressOrder()).toEqual(beforeSameColumn);
+
+      // The card menu's "Move to column" follows the active sort too.
+      await page.getByRole("button", { name: "Task actions for Golf" }).click();
+      await page.getByRole("menuitem", { name: "Move to column" }).hover();
+      const reorder = page.waitForResponse(
+        (response) =>
+          response.url().includes("/tasks/reorder") && response.request().method() === "POST",
+      );
+      await page.getByRole("menuitem", { name: "In Progress", exact: true }).click();
+      expect((await reorder).ok()).toBeTruthy();
+      expect(await inProgressOrder()).toEqual([
+        whiskey.id,
+        xray.id,
+        golf.id,
+        zulu.id,
+        victor.id,
+        foxtrot.id,
+        yankee.id,
+      ]);
+
+      await page.reload();
+      // The selected sort and its direction survive the reload.
+      await expect(page.getByRole("button", { name: "Sort tasks" })).toContainText("Effort");
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted ascending");
+      await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(7);
+      expect(await inProgressOrder()).toEqual([
+        whiskey.id,
+        xray.id,
+        golf.id,
+        zulu.id,
+        victor.id,
+        foxtrot.id,
+        yankee.id,
+      ]);
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("persists the selected sort option and direction across reloads", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Sort persistence");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+
+      // Effort descending puts XL before S; flipping the direction reverses it.
+      const big = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Big task",
+        complexity: "XL",
+      });
+      const small = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Small task",
+        complexity: "S",
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      const todoRegion = page.getByRole("region", { name: "To Do column" });
+      const cardOrder = () =>
+        todoRegion
+          .locator("[data-task-id]")
+          .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id")));
+
+      await page.getByRole("button", { name: "Sort tasks" }).click();
+      await page.getByRole("menuitemradio", { name: "Effort" }).click();
+      // Effort starts largest-first.
+      await expect.poll(cardOrder).toEqual([big.id, small.id]);
+
+      const directionToggle = page.getByRole("button", { name: /Sorted (ascending|descending)/ });
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted descending");
+      await directionToggle.click();
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted ascending");
+      await expect.poll(cardOrder).toEqual([small.id, big.id]);
+
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Sort tasks" })).toContainText("Effort");
+      await expect(directionToggle).toHaveAttribute("aria-label", "Sorted ascending");
+      await expect.poll(cardOrder).toEqual([small.id, big.id]);
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("does not crash when hovering a card over the target column under a sort", async ({
+    page,
+  }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Sorted hover");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+      const inProgress = columnByName(detail.columns, "In Progress");
+
+      // Creation order (and therefore stored positions) runs against the due
+      // dates, so the sorted display order differs from the position order —
+      // the shape that made dnd-kit re-measure its sortable contexts in a
+      // loop and crash the board while a card hovered the target column.
+      const late = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Late card",
+        priority: "low",
+        dueDate: "2026-08-10",
+      });
+      const early = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Early card",
+        priority: "medium",
+        dueDate: "2026-08-01",
+      });
+      const mid = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Mid card",
+        priority: "high",
+        dueDate: "2026-08-05",
+      });
+      const firstInProgress = await createTask(page.request, boardId, {
+        columnId: inProgress.id,
+        title: "First target",
+        priority: "none",
+        dueDate: "2026-07-25",
+      });
+      const lastInProgress = await createTask(page.request, boardId, {
+        columnId: inProgress.id,
+        title: "Last target",
+        priority: "urgent",
+        dueDate: "2026-08-20",
+      });
+
+      await page.goto(`/boards/${boardId}`);
+      await page.getByRole("button", { name: "Sort tasks" }).click();
+      await page.getByRole("menuitemradio", { name: "Due date" }).click();
+
+      const inProgressRegion = page.getByRole("region", { name: "In Progress column" });
+      const inProgressOrder = () =>
+        inProgressRegion
+          .locator("[data-task-id]")
+          .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id")));
+
+      // "Early card" is the first card in To Do under the due-date sort.
+      const sourceBox = await page
+        .getByRole("button", { name: "Open task: Early card", exact: true })
+        .boundingBox();
+      const firstTargetBox = await page
+        .getByRole("button", { name: "Open task: First target", exact: true })
+        .boundingBox();
+      if (!sourceBox || !firstTargetBox) throw new Error("Missing drag geometry");
+
+      const reorder = page.waitForResponse(
+        (response) =>
+          response.url().includes("/tasks/reorder") && response.request().method() === "POST",
+      );
+      await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + 24);
+      await page.mouse.down();
+      await page.mouse.move(sourceBox.x + sourceBox.width / 2 + 10, sourceBox.y + 34, {
+        steps: 4,
+      });
+      // Hover over a card in the target column and hold: the exact sequence
+      // that used to crash the board before the drop.
+      await page.mouse.move(firstTargetBox.x + firstTargetBox.width / 2, firstTargetBox.y + 24, {
+        steps: 20,
+      });
+      await page.waitForTimeout(300);
+      await page.mouse.up();
+      const saved = await reorder;
+      expect(saved.ok()).toBeTruthy();
+
+      await expect(page.getByText("Something went wrong")).toHaveCount(0);
+
+      // The card lands at its due-date slot, not at the drop point.
+      expect(await inProgressOrder()).toEqual([firstInProgress.id, early.id, lastInProgress.id]);
+
+      await page.reload();
+      await expect(inProgressRegion.locator("[data-task-id]")).toHaveCount(3);
+      // The sort choice persists across the reload.
+      await expect(page.getByRole("button", { name: "Sort tasks" })).toContainText("Due date");
+      await expect.poll(inProgressOrder).toEqual([firstInProgress.id, early.id, lastInProgress.id]);
+
+      // The leftover cards keep their sorted display order.
+      await expect
+        .poll(() =>
+          page
+            .getByRole("region", { name: "To Do column" })
+            .locator("[data-task-id]")
+            .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id"))),
+        )
+        .toEqual([mid.id, late.id]);
 
       expect(errors).toEqual([]);
     } finally {

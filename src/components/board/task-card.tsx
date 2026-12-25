@@ -132,7 +132,7 @@ export function TaskCard({
                 disabled && "cursor-not-allowed opacity-30",
               )}
               aria-label={`Drag task: ${task.title}`}
-              title={disabled ? "Clear filters to reorder tasks" : "Drag to reorder"}
+              title={disabled ? "Clear filters to reorder tasks" : "Drag to move or reorder"}
               onPointerDown={(event) => event.stopPropagation()}
               {...attributes}
               {...listeners}

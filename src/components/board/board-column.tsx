@@ -80,6 +80,11 @@ export function BoardColumn({
   const [saving, setSaving] = React.useState(false);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
+  // Keep a stable identity across renders: dnd-kit compares the items array
+  // by reference in places, and a fresh array every render can trigger
+  // repeated re-measurement of the sortable context.
+  const sortableItems = React.useMemo(() => tasks.map((task) => task.id), [tasks]);
+
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `col:${column.id}`,
     data: { type: "column", columnId: column.id },
@@ -221,10 +226,7 @@ export function BoardColumn({
           isOver && "bg-primary/10",
         )}
       >
-        <SortableContext
-          items={tasks.map((task) => task.id)}
-          strategy={verticalListSortingStrategy}
-        >
+        <SortableContext items={sortableItems} strategy={verticalListSortingStrategy}>
           <div className="flex min-h-full flex-col gap-2 pb-2">
             {tasks.map((task) => (
               <TaskCard

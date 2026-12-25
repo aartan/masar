@@ -116,6 +116,7 @@ export async function createTask(
     title: string;
     priority?: string;
     dueDate?: string | null;
+    complexity?: string;
   },
 ): Promise<ApiTask> {
   const response = await request.post(`/api/boards/${boardId}/tasks`, {
@@ -221,8 +222,10 @@ export async function installDesktopBridge(
           collapsedFolders: [],
           railCollapsed: false,
         },
+        initialBoardSorts: {},
         setTheme: async (theme: string) => theme,
         setSidebarState: async () => undefined,
+        setBoardSort: async () => undefined,
         getState: async () => ({
           isDesktop: true,
           mode: "local",

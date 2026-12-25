@@ -58,9 +58,11 @@ import {
   type StoredPremiumSession,
 } from "./premium/token-store";
 import {
+  readBoardSorts,
   readThemePreference,
   readSidebarState,
   resolveApiUrl,
+  writeBoardSort,
   writeSidebarState,
   writeThemePreference,
 } from "./settings";
@@ -1247,6 +1249,12 @@ function registerIpc(): void {
     event.returnValue = readSidebarState();
   });
 
+  // Synchronous so boards restore their persisted sort preference before first
+  // render, mirroring `masar:get-sidebar-state`.
+  ipcMain.on("masar:get-board-sorts", (event) => {
+    event.returnValue = readBoardSorts();
+  });
+
   ipcMain.handle("masar:set-theme", (_event, value: unknown) => {
     if (value !== "light" && value !== "dark" && value !== "system") {
       throw new Error("Invalid theme preference.");
@@ -1259,6 +1267,10 @@ function registerIpc(): void {
 
   ipcMain.handle("masar:set-sidebar-state", (_event, patch: unknown) => {
     writeSidebarState(patch);
+  });
+
+  ipcMain.handle("masar:set-board-sort", (_event, boardId: unknown, preference: unknown) => {
+    writeBoardSort(boardId, preference);
   });
 
   ipcMain.handle("masar:get-premium-status", () => getPremiumStatus());

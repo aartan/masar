@@ -1,4 +1,4 @@
-import { PRIORITY_META, type Priority } from "@/lib/constants";
+import { PRIORITY_META, TASK_COMPLEXITY_META, type Priority, type TaskSort } from "@/lib/constants";
 import type { BoardColumn, Task } from "@/lib/types";
 import { dueDayDelta, todayIso } from "@/lib/dates";
 
@@ -90,6 +90,45 @@ export function moveTaskOverTask(
   return moveTaskToIndex(tasks, taskId, targetColumnId, overIndex);
 }
 
+/**
+ * Moves a task into another column and reorders that column to the active
+ * sort order, so the card lands at exactly the slot the sort dictates.
+ * Automatic sorts own the within-column order: moving within the same column
+ * is a no-op, and positions in the target column are renumbered to match the
+ * sorted display. The source column keeps its current relative order.
+ */
+export function moveTaskSortedIntoColumn(
+  tasks: Task[],
+  taskId: string,
+  targetColumnId: string,
+  sort: TaskFilters["sort"],
+  direction: SortDirection = DEFAULT_SORT_DIRECTION[sort],
+): Task[] {
+  const active = tasks.find((task) => task.id === taskId);
+  if (!active || active.columnId === targetColumnId) return tasks;
+
+  const moved = { ...active, columnId: targetColumnId };
+  const sortedTarget = sortTasks(
+    [...tasks.filter((task) => task.columnId === targetColumnId), moved],
+    sort,
+    direction,
+  );
+  const rest = tasks.filter((task) => task.id !== taskId);
+
+  const columnIds = Array.from(new Set(tasks.map((task) => task.columnId)));
+  if (!columnIds.includes(targetColumnId)) columnIds.push(targetColumnId);
+
+  const result: Task[] = [];
+  for (const columnId of columnIds) {
+    const columnTasks =
+      columnId === targetColumnId ? sortedTarget : getOrderedTasks(rest, columnId);
+    columnTasks.forEach((task, index) => {
+      result.push({ ...task, position: index });
+    });
+  }
+  return result;
+}
+
 export function buildTaskOrderPayload(
   tasks: Task[],
   columns: BoardColumn[],
@@ -125,8 +164,20 @@ export interface TaskFilters {
   labelIds: string[];
   due: "any" | "overdue" | "today" | "week" | "none";
   columnId: string | null;
-  sort: "manual" | "due" | "priority" | "newest";
+  sort: TaskSort;
+  sortDirection: SortDirection;
 }
+
+export type SortDirection = "asc" | "desc";
+
+/** The direction each criterion starts in, matching its historical default. */
+export const DEFAULT_SORT_DIRECTION: Record<TaskSort, SortDirection> = {
+  manual: "asc",
+  due: "asc",
+  priority: "asc",
+  newest: "desc",
+  effort: "desc",
+};
 
 export const EMPTY_FILTERS: TaskFilters = {
   query: "",
@@ -135,6 +186,7 @@ export const EMPTY_FILTERS: TaskFilters = {
   due: "any",
   columnId: null,
   sort: "manual",
+  sortDirection: "asc",
 };
 
 export function hasActiveFilters(filters: TaskFilters): boolean {
@@ -184,27 +236,57 @@ export function matchesFilters(
   return true;
 }
 
-export function sortTasks(tasks: Task[], sort: TaskFilters["sort"]): Task[] {
+export function sortTasks(
+  tasks: Task[],
+  sort: TaskFilters["sort"],
+  direction: SortDirection = DEFAULT_SORT_DIRECTION[sort],
+): Task[] {
   const sorted = [...tasks];
+  if (sort === "manual") {
+    sorted.sort((a, b) => a.position - b.position);
+    return sorted;
+  }
+
+  const factor = direction === "desc" ? -1 : 1;
   if (sort === "due") {
     sorted.sort((a, b) => {
       if (a.dueDate === b.dueDate) {
-        return PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank;
+        return factor * (PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank);
       }
+      // Undated tasks have no date to invert: they stay last in both directions.
       if (!a.dueDate) return 1;
       if (!b.dueDate) return -1;
-      return a.dueDate.localeCompare(b.dueDate);
+      return factor * a.dueDate.localeCompare(b.dueDate);
     });
   } else if (sort === "priority") {
     sorted.sort(
       (a, b) =>
-        PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank ||
-        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
+        factor * (PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank) ||
+        factor * (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
     );
   } else if (sort === "newest") {
-    sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    sorted.sort((a, b) => factor * a.createdAt.localeCompare(b.createdAt));
   } else {
-    sorted.sort((a, b) => a.position - b.position);
+    // Unknown complexity values (for example from older synced data) sort
+    // with the unestimated tasks at the bottom.
+    const effortPoints = (task: Task): number =>
+      task.complexity ? (TASK_COMPLEXITY_META[task.complexity]?.effortPoints ?? -1) : -1;
+    sorted.sort((a, b) => {
+      const pointsA = effortPoints(a);
+      const pointsB = effortPoints(b);
+      // Unestimated tasks have no size to invert: they stay last both ways.
+      if (pointsA !== pointsB) {
+        if (pointsA === -1) return 1;
+        if (pointsB === -1) return -1;
+        return factor * (pointsA - pointsB);
+      }
+      if (a.dueDate === b.dueDate) {
+        return factor * (PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank);
+      }
+      if (!a.dueDate) return 1;
+      if (!b.dueDate) return -1;
+      return factor * a.dueDate.localeCompare(b.dueDate);
+    });
   }
   return sorted;
 }
@@ -217,6 +299,7 @@ export function filterAndSortTasks(
   return sortTasks(
     tasks.filter((task) => matchesFilters(task, filters, referenceIso)),
     filters.sort,
+    filters.sortDirection,
   );
 }
 
@@ -231,6 +314,7 @@ export function getFilteredColumnTasks(
       (task) => task.columnId === columnId && matchesFilters(task, filters, referenceIso),
     ),
     filters.sort,
+    filters.sortDirection,
   );
 }
 

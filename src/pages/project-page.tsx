@@ -77,7 +77,7 @@ export function ProjectPage() {
 
 function ProjectSkeleton({ boardCount }: { boardCount: number }) {
   return (
-    <div className="mx-auto w-full max-w-[1220px] px-5 py-8">
+    <div className="page-pad mx-auto w-full max-w-[1220px]">
       <header>
         <Skeleton className="h-3 w-20" />
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">

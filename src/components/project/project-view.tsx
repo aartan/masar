@@ -117,7 +117,7 @@ export function ProjectView({
 
   return (
     <PageSurface scroll>
-      <div className="mx-auto w-full max-w-[1220px] px-5 py-8">
+      <div className="page-pad mx-auto w-full max-w-[1220px]">
         <header className="animate-rise">
           <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
             Project

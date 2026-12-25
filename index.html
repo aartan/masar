@@ -25,6 +25,11 @@
             (stored === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
           document.documentElement.classList.toggle("dark", dark);
           document.documentElement.style.colorScheme = dark ? "dark" : "light";
+          // Frameless Windows/Linux windows sit page content closer to the top.
+          var platform = window.masarDesktop && window.masarDesktop.platform;
+          if (platform === "win32" || platform === "linux") {
+            document.documentElement.classList.add("masar-desktop-chrome");
+          }
         } catch (error) {
           /* localStorage can be unavailable in hardened contexts. */
         }

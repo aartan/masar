@@ -285,7 +285,7 @@ function DeleteAccountShell({
 }) {
   return (
     <PageSurface scroll>
-      <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 lg:py-10">
+      <div className="page-pad mx-auto w-full max-w-3xl lg:py-10">
         <AccountSettingsHeading title="Delete account" description={description} />
         {children}
       </div>
@@ -295,7 +295,7 @@ function DeleteAccountShell({
 
 function DeleteAccountSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 lg:py-10">
+    <div className="page-pad mx-auto w-full max-w-3xl lg:py-10">
       <div>
         <Skeleton className="h-2.5 w-28" />
         <Skeleton className="mt-2 h-8 w-48" />

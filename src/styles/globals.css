@@ -159,6 +159,33 @@
   --label-slate-dot: oklch(0.65 0.02 120);
 }
 
+@layer components {
+  /**
+   * Standard page container padding, shared by every route's outer shell.
+   * Kept in the components layer so Tailwind utilities (e.g. `lg:py-10`) can
+   * still refine it on top.
+   */
+  .page-pad {
+    padding: 2rem 1.25rem;
+  }
+
+  @media (min-width: 640px) {
+    .page-pad {
+      padding-left: 2rem;
+      padding-right: 2rem;
+    }
+  }
+}
+
+/*
+ * Frameless Windows/Linux windows already reserve the top strip for the
+ * Window Controls Overlay drag band, so page content sits closer to the
+ * window top (unlayered: wins over the layered `py-*` utilities).
+ */
+.masar-desktop-chrome .page-pad {
+  padding-top: 0.5rem;
+}
+
 @layer base {
   * {
     @apply border-border;

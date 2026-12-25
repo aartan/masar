@@ -2,11 +2,14 @@ import { app } from "electron";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import type { SidebarState } from "../../src/lib/desktop-bridge";
+import type { BoardSortPreference, SidebarState } from "../../src/lib/desktop-bridge";
 import { DEFAULT_API_URL, selectApiUrl } from "./api-config";
 
 export type ThemePreference = "light" | "dark" | "system";
 const THEMES = new Set<ThemePreference>(["light", "dark", "system"]);
+
+const BOARD_SORTS = new Set(["manual", "due", "priority", "newest", "effort"]);
+const SORT_DIRECTIONS = new Set(["asc", "desc"]);
 
 interface RuntimeConfig {
   apiUrl?: unknown;
@@ -85,6 +88,54 @@ export function writeSidebarState(patch: unknown): void {
       typeof record.railCollapsed === "boolean" ? record.railCollapsed : current.railCollapsed,
   };
   const preferences = { ...readRawPreferences(), sidebar: next };
+  writeFileSync(preferencesFile(), JSON.stringify(preferences, null, 2), {
+    mode: 0o600,
+  });
+}
+
+function parseBoardSortPreference(value: unknown): BoardSortPreference | null {
+  const record =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  if (!record) return null;
+  if (typeof record.sort !== "string" || !BOARD_SORTS.has(record.sort)) return null;
+  if (typeof record.sortDirection !== "string" || !SORT_DIRECTIONS.has(record.sortDirection)) {
+    return null;
+  }
+  return {
+    sort: record.sort as BoardSortPreference["sort"],
+    sortDirection: record.sortDirection as BoardSortPreference["sortDirection"],
+  };
+}
+
+/** Per-board sort preferences; malformed entries are dropped, never returned. */
+export function readBoardSorts(): Record<string, BoardSortPreference> {
+  const value = readRawPreferences().boardSorts;
+  const record =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const result: Record<string, BoardSortPreference> = {};
+  for (const [boardId, entry] of Object.entries(record)) {
+    const parsed = parseBoardSortPreference(entry);
+    if (parsed) result[boardId] = parsed;
+  }
+  return result;
+}
+
+/**
+ * Store one board's sort preference, merging it into the stored map. Invalid
+ * board ids or preference values are rejected rather than corrupting it.
+ */
+export function writeBoardSort(boardId: unknown, preference: unknown): void {
+  if (typeof boardId !== "string" || boardId.length === 0 || boardId.length > 120) {
+    throw new Error("Invalid board id.");
+  }
+  const parsed = parseBoardSortPreference(preference);
+  if (!parsed) throw new Error("Invalid board sort preference.");
+  const boardSorts = { ...readBoardSorts(), [boardId]: parsed };
+  const preferences = { ...readRawPreferences(), boardSorts };
   writeFileSync(preferencesFile(), JSON.stringify(preferences, null, 2), {
     mode: 0o600,
   });

@@ -13,6 +13,7 @@ import type {
   BackupInspectionResult,
   BackupRecoverResult,
   BackupRestoreResult,
+  BoardSortPreference,
   DesktopState,
   SidebarState,
   SidebarStatePatch,
@@ -30,12 +31,19 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 
 const initialTheme = ipcRenderer.sendSync("masar:get-theme") as ThemePreference;
 const initialSidebarState = ipcRenderer.sendSync("masar:get-sidebar-state") as SidebarState;
+const initialBoardSorts = ipcRenderer.sendSync("masar:get-board-sorts") as Record<
+  string,
+  BoardSortPreference
+>;
 
 contextBridge.exposeInMainWorld("masarDesktop", {
   initialTheme,
   initialSidebarState,
+  initialBoardSorts,
   setTheme: (theme: ThemePreference) => invoke<ThemePreference>("masar:set-theme", theme),
   setSidebarState: (patch: SidebarStatePatch) => invoke<void>("masar:set-sidebar-state", patch),
+  setBoardSort: (boardId: string, preference: BoardSortPreference) =>
+    invoke<void>("masar:set-board-sort", boardId, preference),
   getState: () => invoke<DesktopState>("masar:get-state"),
   getPremiumStatus: () => invoke<PremiumStatus>("masar:get-premium-status"),
   login: (input: PremiumCredentials) => invoke<PremiumStatus>("masar:premium-login", input),

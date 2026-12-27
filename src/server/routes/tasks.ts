@@ -9,6 +9,11 @@ import { getDashboardData } from "@/lib/server/stats";
 import { createSubtask, deleteSubtask, listSubtasks, updateSubtask } from "@/lib/server/subtasks";
 import { addTaskImage, deleteTaskImage, reuploadTaskImage } from "@/lib/server/task-images";
 import {
+  createTaskDependency,
+  listDependencyCandidates,
+  removeTaskDependency,
+} from "@/lib/server/task-dependencies";
+import {
   deleteTask,
   duplicateTask,
   getTaskDetail,
@@ -20,6 +25,7 @@ import {
   searchQuerySchema,
   subtaskCreateSchema,
   subtaskUpdateSchema,
+  taskDependencyCreateSchema,
   taskImageCreateSchema,
   taskImageReuploadSchema,
   taskMoveSchema,
@@ -103,6 +109,48 @@ taskRoutes.post("/tasks/:taskId/move", async (c) => {
     return jsonOk({
       task: await moveTaskToBoard(c.req.param("taskId"), input, user.id),
     });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+taskRoutes.get("/tasks/:taskId/dependency-candidates", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = searchQuerySchema.parse({ q: c.req.query("q") ?? "" });
+    return jsonOk({
+      results: await listDependencyCandidates(c.req.param("taskId"), input.q, user.id),
+    });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+taskRoutes.post("/tasks/:taskId/dependencies", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, taskDependencyCreateSchema);
+    return jsonOk(
+      {
+        dependency: await createTaskDependency(
+          c.req.param("taskId"),
+          input.dependsOnTaskId,
+          user.id,
+        ),
+      },
+      201,
+    );
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+taskRoutes.delete("/tasks/:taskId/dependencies/:dependsOnTaskId", async (c) => {
+  try {
+    const user = await requireApiUser();
+    return jsonOk(
+      await removeTaskDependency(c.req.param("taskId"), c.req.param("dependsOnTaskId"), user.id),
+    );
   } catch (error) {
     return handleRouteError(error);
   }

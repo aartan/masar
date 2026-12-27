@@ -6,6 +6,8 @@ import { createLocalApp } from "@/server/app";
 import { boards, columns, folders, projects, taskDependencies, tasks } from "@/db/schema";
 import { getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
+import { createBoard, getBoardDetail } from "@/lib/server/boards";
+import { createTask } from "@/lib/server/tasks";
 import { listPendingChanges } from "@/sync/local";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
@@ -52,6 +54,12 @@ async function request(path: string, init: RequestInit = {}) {
 
 async function json<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
+}
+
+async function makeBoard(name = "Sync routes board") {
+  const board = await createBoard({ name }, LOCAL_USER_ID, test.db);
+  const detail = await getBoardDetail(board.id, LOCAL_USER_ID, test.db);
+  return { board, detail };
 }
 
 describe("sync route workspace scoping", () => {
@@ -130,6 +138,51 @@ describe("sync route workspace scoping", () => {
 
     const [row] = await test.db.select().from(boards).where(eq(boards.id, "remote-board-1"));
     expect(row?.name).toBe("Remote board");
+  });
+
+  it("applies a remote task_dependency change through the route", async () => {
+    process.env.MASAR_SYNC_SCOPE = "remote-user-a";
+    await request("/api/sync/prepare", {
+      method: "POST",
+      body: JSON.stringify({ remoteUserId: "remote-user-a" }),
+    });
+
+    // Parent tasks must exist for the edge to apply.
+    const { board, detail } = await makeBoard("Dependency apply");
+    const first = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "First" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const second = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Second" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+
+    const now = Date.now();
+    const apply = await request("/api/sync/apply", {
+      method: "POST",
+      body: JSON.stringify({
+        nextRevision: 1,
+        changes: [
+          {
+            entityType: "task_dependency",
+            entityId: `${second.id}:${first.id}`,
+            deleted: false,
+            data: { task_id: second.id, depends_on_task_id: first.id },
+            updatedAt: new Date(now).toISOString(),
+            revision: 1,
+          },
+        ],
+      }),
+    });
+    expect(apply.status).toBe(200);
+
+    const edges = await test.db.select().from(taskDependencies);
+    expect(edges).toEqual([{ taskId: second.id, dependsOnTaskId: first.id }]);
   });
 
   it("records, lists, and resolves local sync conflicts", async () => {

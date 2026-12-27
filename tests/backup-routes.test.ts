@@ -149,6 +149,7 @@ describe("backup routes", () => {
           entities: [
             { entityType: "project", entityId: "project-1", revision: 6 },
             { entityType: "task", entityId: "task-1", revision: 11 },
+            { entityType: "task_dependency", entityId: "task-2:task-1", revision: 12 },
           ],
         },
       }),
@@ -163,6 +164,7 @@ describe("backup routes", () => {
     expect(revisions.rows).toEqual([
       { entity_type: "project", entity_id: "project-1", revision: 6 },
       { entity_type: "task", entity_id: "task-1", revision: 11 },
+      { entity_type: "task_dependency", entity_id: "task-2:task-1", revision: 12 },
     ]);
     const state = await test.client.execute(
       "select last_revision, applying from sync_state where id = 1",

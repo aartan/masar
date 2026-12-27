@@ -116,6 +116,8 @@ const COMMENT_FIELDS: FieldDefinition[] = [{ key: "body", label: "Comment", kind
 
 const TASK_LABEL_FIELDS: FieldDefinition[] = [];
 
+const TASK_DEPENDENCY_FIELDS: FieldDefinition[] = [];
+
 /** Never render the URL itself: embedded images may be megabytes of base64. */
 const TASK_IMAGE_FIELDS: FieldDefinition[] = [
   { key: "name", label: "File name" },
@@ -142,6 +144,8 @@ function fieldDefinitions(type: SyncConflictView["entityType"]): FieldDefinition
       return COMMENT_FIELDS;
     case "task_label":
       return TASK_LABEL_FIELDS;
+    case "task_dependency":
+      return TASK_DEPENDENCY_FIELDS;
     case "whiteboard":
       return [];
     case "note":

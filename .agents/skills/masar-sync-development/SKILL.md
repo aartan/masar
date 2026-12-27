@@ -33,10 +33,12 @@ protocol looks the way it does.
   pull fails mid-batch, the cursor must not advance past applied data.
 - **Idempotency.** Pushes carry an `Idempotency-Key` header; duplicate pushes
   are replayed, not re-applied. Local apply logic must be safe to retry.
-- **LWW semantics.** Conflict resolution compares `updated_at` timestamps;
-  exact ties go to the server. Remote wins for `task_label` relationships
-  (they have no own timestamp). A pulled change older than a newer unsynced
-  local row keeps the local row and requeues it.
+- **Causal resolution.** The server resolves changes against `base_revision`
+  and `client_sequence` (`X-Device-Id`), never client clocks; accepted
+  changes are stamped with the server's own clock. Whiteboard snapshots
+  converge last-write-wins by arrival order. Remote wins for `task_label`
+  relationships during pull (they have no own timestamp). A pulled change
+  older than a newer unsynced local row keeps the local row and requeues it.
 - **Workspace scoping.** The local API refuses sync writes unless
   `MASAR_SYNC_SCOPE` matches (`src/server/routes/sync.ts`). Each premium
   account gets its own mirror DB at `sync/<user-id>.db`; sync can never touch

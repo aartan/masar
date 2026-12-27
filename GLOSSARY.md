@@ -47,7 +47,7 @@ skill). Deliberately free of implementation details.
 - **Pull** — fetching remote changes after the local cursor and applying them.
 - **Cursor** — the revision up to which the mirror has applied remote changes.
 - **Revision** — a monotonic number the sync API assigns to each accepted
-  change; defines ordering for pull and last-write-wins.
+  change; defines pull ordering and the causal base for conflict resolution.
 - **Conflict** — two devices changed the same entity without seeing each
   other's change. Resolved as **cloud** or **local** (keep one side's version).
 - **Tombstone** — a deletion recorded as a change (`deleted: true`) so removal

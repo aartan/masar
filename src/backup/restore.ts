@@ -110,6 +110,7 @@ const DELETE_TABLES = [
   "subtasks",
   "task_images",
   "tasks",
+  "task_drafts",
   "labels",
   "columns",
   "notes",

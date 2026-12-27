@@ -8,6 +8,7 @@ import {
   images as imagesTable,
   labels,
   notes,
+  taskDrafts,
   tasks,
   whiteboards,
 } from "@/db/schema";
@@ -76,6 +77,7 @@ export async function deleteBoardRows(tx: Transaction, boardIds: string[]): Prom
     for (const task of boardTasks) {
       await tx.delete(tasks).where(eq(tasks.id, task.id));
     }
+    await tx.delete(taskDrafts).where(eq(taskDrafts.boardId, boardId));
     await tx.delete(columns).where(eq(columns.boardId, boardId));
     await tx.delete(labels).where(eq(labels.boardId, boardId));
     await tx.delete(whiteboards).where(eq(whiteboards.boardId, boardId));

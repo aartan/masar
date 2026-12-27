@@ -13,6 +13,12 @@ import {
 } from "@/lib/server/boards";
 import { createColumn, deleteColumn, reorderColumns, updateColumn } from "@/lib/server/columns";
 import { createLabel, deleteLabel, updateLabel } from "@/lib/server/labels";
+import {
+  deleteTaskDraft,
+  getTaskDraft,
+  publishTaskDraft,
+  saveTaskDraft,
+} from "@/lib/server/task-drafts";
 import { createTask, reorderTasks } from "@/lib/server/tasks";
 import { getWhiteboardScene, saveWhiteboardScene } from "@/lib/server/whiteboards";
 import { getNoteDocument, saveNoteContent } from "@/lib/server/notes";
@@ -29,6 +35,7 @@ import {
   reorderColumnsSchema,
   reorderTasksSchema,
   taskCreateSchema,
+  taskDraftSaveSchema,
   whiteboardSceneSchema,
 } from "@/lib/validation";
 
@@ -131,6 +138,49 @@ boardRoutes.post("/boards/:boardId/labels", async (c) => {
     const user = await requireApiUser();
     const input = await parseJsonBody(c.req.raw, labelCreateSchema);
     return jsonOk({ label: await createLabel(c.req.param("boardId"), input, user.id) }, 201);
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+boardRoutes.get("/boards/:boardId/task-draft", async (c) => {
+  try {
+    const user = await requireApiUser();
+    return jsonOk({
+      draft: await getTaskDraft(c.req.param("boardId"), user.id),
+    });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+boardRoutes.put("/boards/:boardId/task-draft", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, taskDraftSaveSchema);
+    return jsonOk({
+      draft: await saveTaskDraft(c.req.param("boardId"), input, user.id),
+    });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+boardRoutes.delete("/boards/:boardId/task-draft", async (c) => {
+  try {
+    const user = await requireApiUser();
+    await deleteTaskDraft(c.req.param("boardId"), user.id);
+    return jsonOk({ ok: true });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+boardRoutes.post("/boards/:boardId/task-draft/publish", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, taskCreateSchema);
+    return jsonOk({ task: await publishTaskDraft(c.req.param("boardId"), input, user.id) }, 201);
   } catch (error) {
     return handleRouteError(error);
   }

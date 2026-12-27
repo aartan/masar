@@ -261,6 +261,32 @@ export const tasks = sqliteTable(
   ],
 );
 
+/**
+ * Local-only draft for the New task dialog: one per space, captured while the
+ * user types and promoted to a normal task when published. No sync triggers
+ * are attached; drafts stay on this device and never appear as tasks.
+ */
+export const taskDrafts = sqliteTable(
+  "task_drafts",
+  {
+    id: text("id").primaryKey(),
+    boardId: text("board_id")
+      .notNull()
+      .references(() => boards.id, { onDelete: "cascade" }),
+    columnId: text("column_id").references(() => columns.id, { onDelete: "set null" }),
+    title: text("title").notNull().default(""),
+    description: text("description"),
+    priority: text("priority").notNull().default("none"),
+    complexity: text("complexity"),
+    dueDate: text("due_date"),
+    /** JSON array of board label ids; stale ids are filtered on read. */
+    labelIds: text("label_ids").notNull().default("[]"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [uniqueIndex("task_drafts_board_unique").on(table.boardId)],
+);
+
 export const labels = sqliteTable(
   "labels",
   {
@@ -630,4 +656,5 @@ export type ProjectRow = typeof projects.$inferSelect;
 export type FolderRow = typeof folders.$inferSelect;
 export type BoardRow = typeof boards.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
+export type TaskDraftRow = typeof taskDrafts.$inferSelect;
 export type TaskDependencyRow = typeof taskDependencies.$inferSelect;

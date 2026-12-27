@@ -134,6 +134,13 @@
       "when": 1798333387151,
       "tag": "0018_perfect_dragon_man",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798372598432,
+      "tag": "0019_rapid_trish_tilby",
+      "breakpoints": true
     }
   ]
 }

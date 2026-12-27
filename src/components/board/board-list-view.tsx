@@ -3,7 +3,13 @@
 import * as React from "react";
 import { ChevronRight, ListChecks, MessageSquare, SearchX } from "lucide-react";
 
-import { SizeBadge, DueDateChip, LabelChip, PriorityBars } from "@/components/shared/task-meta";
+import {
+  SizeBadge,
+  DueDateChip,
+  LabelChip,
+  PriorityBars,
+  BlockedBadge,
+} from "@/components/shared/task-meta";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import type { BoardColumn, Label, Task } from "@/lib/types";
@@ -114,8 +120,14 @@ export function BoardListView({
                             )}
                           </div>
                         </div>
-                        {(task.subtaskCount > 0 || task.commentCount > 0) && (
+                        {(task.subtaskCount > 0 || task.commentCount > 0 || task.isBlocked) && (
                           <div className="mt-1 flex items-center gap-2 pl-3.5 text-[10px] text-muted-foreground">
+                            {task.isBlocked && (
+                              <BlockedBadge
+                                waitingOnCount={task.waitingOnCount}
+                                className="[&_svg]:size-2.5 text-[9.5px]"
+                              />
+                            )}
                             {task.subtaskCount > 0 && (
                               <span className="inline-flex items-center gap-0.5">
                                 <ListChecks className="size-3" />

@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { exportWorkspace } from "@/backup/export";
 import { parseBackup, type BackupFile } from "@/backup/format";
 import { restoreWorkspace } from "@/backup/restore";
-import { boards, projects, tasks } from "@/db/schema";
+import { boards, projects, taskDrafts, tasks } from "@/db/schema";
 import { getDb } from "@/db";
 import { getLocalUser } from "@/lib/server/desktop";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
@@ -100,6 +100,23 @@ describe("restoreWorkspace", () => {
     await restoreWorkspace(original);
     const reExported = parseBackup(await exportWorkspace(test.client));
     expect(reExported.workspace).toEqual(original.workspace);
+  });
+
+  it("never exports local task drafts and clears them on restore", async () => {
+    await restoreWorkspace(parseBackup(makeBackup()));
+    await test.db.insert(taskDrafts).values({
+      id: "draft-1",
+      boardId: "board-1",
+      columnId: "column-1",
+      title: "Local only",
+    });
+
+    const exported = await exportWorkspace(test.client);
+    expect("task_drafts" in exported.workspace).toBe(false);
+
+    await restoreWorkspace(parseBackup(makeBackup()));
+    const remaining = await test.client.execute("select id from task_drafts");
+    expect(remaining.rows).toEqual([]);
   });
 
   it("restores dependency edges with both tasks intact", async () => {

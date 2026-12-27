@@ -16,6 +16,7 @@ import {
   subtaskCreateSchema,
   subtaskUpdateSchema,
   taskCreateSchema,
+  taskDraftSaveSchema,
   taskImageCreateSchema,
   taskQuerySchema,
   taskUpdateSchema,
@@ -31,6 +32,37 @@ describe("dateOnlySchema", () => {
     expect(dateOnlySchema.safeParse("2026-02-30").success).toBe(false);
     expect(dateOnlySchema.safeParse("2026-6-1").success).toBe(false);
     expect(dateOnlySchema.safeParse("not-a-date").success).toBe(false);
+  });
+});
+
+describe("task draft schema", () => {
+  it("accepts an empty draft and trims provided values", () => {
+    expect(taskDraftSaveSchema.parse({})).toEqual({ title: "" });
+    expect(
+      taskDraftSaveSchema.parse({
+        title: "  Plan  ",
+        description: "  Notes  ",
+        columnId: "col-1",
+        priority: "high",
+        complexity: "L",
+        dueDate: "2026-06-15",
+        labelIds: ["label-1"],
+      }),
+    ).toEqual({
+      title: "Plan",
+      description: "Notes",
+      columnId: "col-1",
+      priority: "high",
+      complexity: "L",
+      dueDate: "2026-06-15",
+      labelIds: ["label-1"],
+    });
+  });
+
+  it("rejects overlong titles and invalid dates or priorities", () => {
+    expect(taskDraftSaveSchema.safeParse({ title: "x".repeat(201) }).success).toBe(false);
+    expect(taskDraftSaveSchema.safeParse({ dueDate: "not-a-date" }).success).toBe(false);
+    expect(taskDraftSaveSchema.safeParse({ priority: "someday" }).success).toBe(false);
   });
 });
 

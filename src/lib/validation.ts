@@ -152,6 +152,20 @@ export const taskCreateSchema = z.object({
   labelIds: z.array(idSchema).max(20).optional(),
 });
 
+export const taskDraftSaveSchema = z.object({
+  columnId: idSchema.nullish(),
+  title: z.string().trim().max(200, "Title must be 200 characters or fewer").default(""),
+  description: z
+    .string()
+    .trim()
+    .max(5000, "Description must be 5000 characters or fewer")
+    .nullish(),
+  priority: z.enum(PRIORITIES).optional(),
+  complexity: z.enum(TASK_COMPLEXITIES).nullish(),
+  dueDate: dateOnlySchema.nullish(),
+  labelIds: z.array(idSchema).max(20).optional(),
+});
+
 export const taskUpdateSchema = z
   .object({
     title: nameSchema(200, "Title").optional(),
@@ -280,6 +294,7 @@ export type MoveFolderInput = z.infer<typeof moveFolderSchema>;
 export type ColumnCreateInput = z.infer<typeof columnCreateSchema>;
 export type ColumnUpdateInput = z.infer<typeof columnUpdateSchema>;
 export type TaskCreateInput = z.infer<typeof taskCreateSchema>;
+export type TaskDraftSaveInput = z.infer<typeof taskDraftSaveSchema>;
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
 export type TaskMoveInput = z.infer<typeof taskMoveSchema>;
 export type ReorderTasksInput = z.infer<typeof reorderTasksSchema>;

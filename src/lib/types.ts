@@ -104,6 +104,20 @@ export interface TaskDependencyCandidate {
   done: boolean;
 }
 
+export interface TaskDraft {
+  id: string;
+  boardId: string;
+  columnId: string | null;
+  title: string;
+  description: string | null;
+  priority: Priority;
+  complexity: TaskComplexity | null;
+  dueDate: string | null;
+  labelIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Label {
   id: string;
   boardId: string;

@@ -93,11 +93,14 @@ export async function getTaskDetail(
   };
 }
 
+type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
 export async function createTask(
   boardId: string,
   input: TaskCreateInput,
   ownerId: string,
   database: AppDatabase = getDb(),
+  hooks: { afterInsert?: (tx: Transaction) => Promise<void> } = {},
 ): Promise<TaskDetail> {
   await assertBoardWritable(database, boardId, ownerId);
   const column = await requireColumn(database, input.columnId, ownerId);
@@ -129,6 +132,8 @@ export async function createTask(
     if (labelIds.length > 0) {
       await tx.insert(taskLabels).values(labelIds.map((labelId) => ({ taskId: id, labelId })));
     }
+
+    await hooks.afterInsert?.(tx);
   });
 
   return getTaskDetail(id, ownerId, database);

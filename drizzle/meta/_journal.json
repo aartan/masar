@@ -127,6 +127,13 @@
       "when": 1798059518972,
       "tag": "0017_nebulous_moira_mactaggert",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798333387151,
+      "tag": "0018_perfect_dragon_man",
+      "breakpoints": true
     }
   ]
 }

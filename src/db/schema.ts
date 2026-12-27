@@ -296,6 +296,29 @@ export const taskLabels = sqliteTable(
   ],
 );
 
+/**
+ * Finish-to-start task dependencies: `taskId` cannot begin until
+ * `dependsOnTaskId` is completed. Blocked state is derived from this table
+ * and never enforced, so edits stay local-first. Junction mirrors
+ * `task_labels`: composite primary key, cascade on either task, no timestamps
+ * (insert/delete-only sync, remote wins on conflict).
+ */
+export const taskDependencies = sqliteTable(
+  "task_dependencies",
+  {
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    dependsOnTaskId: text("depends_on_task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.dependsOnTaskId] }),
+    index("task_dependencies_depends_on_idx").on(table.dependsOnTaskId),
+  ],
+);
+
 export const subtasks = sqliteTable(
   "subtasks",
   {
@@ -607,3 +630,4 @@ export type ProjectRow = typeof projects.$inferSelect;
 export type FolderRow = typeof folders.$inferSelect;
 export type BoardRow = typeof boards.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
+export type TaskDependencyRow = typeof taskDependencies.$inferSelect;

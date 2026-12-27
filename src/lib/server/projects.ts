@@ -1,32 +1,20 @@
 import { randomUUID } from "node:crypto";
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
-import {
-  boards,
-  columns,
-  folders,
-  images as imagesTable,
-  labels,
-  notes,
-  projects,
-  tasks,
-  whiteboards,
-} from "@/db/schema";
+import { boards, folders, projects } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import { collectNoteImageIds, collectNoteMarkdownImageIds } from "@/lib/note-document";
 import type { ProjectDetail, ProjectSummary } from "@/lib/types";
 import type { ProjectCreateInput, ProjectUpdateInput } from "@/lib/validation";
 import {
-  premiumImageClient,
-  removeSceneImages,
-  sceneImageIds,
-  type SceneImageStorage,
-} from "./images";
+  collectBoardImageIds,
+  deleteBoardRows,
+  deleteFolderRowsLeafFirst,
+  removeUnreferencedBoardImages,
+} from "./board-cleanup";
+import { premiumImageClient, type SceneImageStorage } from "./images";
 import { deleteBoardsCache } from "./image-cache";
-import { imageIdsReferencedElsewhere } from "./image-references";
-import { taskImageIdsForBoards } from "./task-images";
 import {
   assertProjectWritable,
   fetchBoardSummaries,
@@ -252,85 +240,19 @@ export async function deleteProject(
     .where(and(eq(boards.projectId, projectId), eq(boards.ownerId, ownerId)));
   const boardIds = projectBoards.map((row) => row.id);
 
-  // Image objects live in R2, outside the SQLite cascade. Gather their ids
-  // before the scenes, documents and metadata rows are deleted.
-  const imageIds = new Set<string>();
-  if (boardIds.length > 0) {
-    const [scenes, documents] = await Promise.all([
-      database
-        .select({ scene: whiteboards.scene })
-        .from(whiteboards)
-        .where(inArray(whiteboards.boardId, boardIds)),
-      database
-        .select({ document: notes.document, markdown: notes.markdown })
-        .from(notes)
-        .where(inArray(notes.boardId, boardIds)),
-    ]);
-    for (const scene of scenes) {
-      for (const imageId of sceneImageIds(scene.scene)) imageIds.add(imageId);
-    }
-    for (const document of documents) {
-      for (const imageId of collectNoteImageIds(document.document)) {
-        imageIds.add(imageId);
-      }
-      for (const imageId of collectNoteMarkdownImageIds(document.markdown)) {
-        imageIds.add(imageId);
-      }
-    }
-    const stored = await database
-      .select({ id: imagesTable.id })
-      .from(imagesTable)
-      .where(inArray(imagesTable.boardId, boardIds));
-    for (const row of stored) imageIds.add(row.id);
-    for (const id of await taskImageIdsForBoards(database, boardIds)) {
-      imageIds.add(id);
-    }
-  }
-
+  const imageIds = await collectBoardImageIds(database, boardIds);
   await deleteBoardsCache(boardIds, database);
 
   await database.transaction(async (tx) => {
-    for (const boardId of boardIds) {
-      // tasks cascade-delete subtasks/comments/task_labels via their own
-      // triggers only if deleted as rows; delete the leaf tables first.
-      const boardTasks = await tx
-        .select({ id: tasks.id })
-        .from(tasks)
-        .where(eq(tasks.boardId, boardId));
-      for (const task of boardTasks) {
-        await tx.delete(tasks).where(eq(tasks.id, task.id));
-      }
-      await tx.delete(columns).where(eq(columns.boardId, boardId));
-      await tx.delete(labels).where(eq(labels.boardId, boardId));
-      await tx.delete(whiteboards).where(eq(whiteboards.boardId, boardId));
-      await tx.delete(notes).where(eq(notes.boardId, boardId));
-      await tx.delete(boards).where(eq(boards.id, boardId));
-    }
-    // Delete folder rows leaf-first so the self-reference never needs to
-    // promote or detach a folder that is also being deleted, while still
-    // firing one tombstone trigger per folder.
+    await deleteBoardRows(tx, boardIds);
     const folderRows = await tx
       .select({ id: folders.id, parentId: folders.parentId })
       .from(folders)
       .where(eq(folders.projectId, projectId));
-    const remaining = new Map(folderRows.map((row) => [row.id, row.parentId]));
-    while (remaining.size > 0) {
-      const leafIds = Array.from(remaining.entries())
-        .filter(([, parentId]) => !parentId || !remaining.has(parentId))
-        .map(([id]) => id);
-      if (leafIds.length === 0) break;
-      for (const id of leafIds) {
-        await tx.delete(folders).where(eq(folders.id, id));
-        remaining.delete(id);
-      }
-    }
+    await deleteFolderRowsLeafFirst(tx, folderRows);
 
     await tx.delete(projects).where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)));
   });
 
-  const shared = await imageIdsReferencedElsewhere(database, imageIds, boardIds);
-  await removeSceneImages(
-    images,
-    [...imageIds].filter((imageId) => !shared.has(imageId)),
-  );
+  await removeUnreferencedBoardImages(database, images, imageIds, boardIds);
 }

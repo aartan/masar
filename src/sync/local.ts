@@ -1258,8 +1258,10 @@ async function deleteEntity(tx: Transaction, change: RemoteSyncChange): Promise<
       break;
     }
     case "folder": {
-      // Match server deletion semantics: promote direct children to the
-      // deleted folder's parent before removing it.
+      // Folder deletion fans out tombstones for every descendant. A bare
+      // tombstone can still arrive first in a partial or conflicting batch, so
+      // promote any survivors to the parent; their own tombstones then remove
+      // the rows that were deleted with the folder.
       const result = await tx.execute({
         sql: "select parent_id from folders where id = ? limit 1",
         args: [change.entityId],

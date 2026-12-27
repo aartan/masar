@@ -10,8 +10,8 @@ skill). Deliberately free of implementation details.
   workspace (no account) and each premium account's workspace are separate.
 - **Project** — a top-level grouping of related work (e.g. "Masar app").
 - **Folder** — an optional nesting level inside a project. Can contain spaces
-  and nested folders, no depth limit. Deleting a folder promotes its contents
-  to the parent instead of deleting them.
+  and nested folders, no depth limit. Deleting a folder permanently deletes
+  its nested folders and spaces, including their contents.
 - **Space** — a unit of work inside a project or folder. One of three types:
   - **Kanban space** — task board with columns and task cards.
   - **Whiteboard** — free-form infinite canvas (Excalidraw).

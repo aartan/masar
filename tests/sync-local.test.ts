@@ -6,11 +6,13 @@ import { boards, folders, taskDependencies } from "@/db/schema";
 import { getClient, getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
-import { createFolder } from "@/lib/server/folders";
+import { createFolder, deleteFolder } from "@/lib/server/folders";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
 import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
 import { addTaskImage } from "@/lib/server/task-images";
 import { createTask, reorderTasks } from "@/lib/server/tasks";
+import { createSubtask } from "@/lib/server/subtasks";
+import { createComment } from "@/lib/server/comments";
 import {
   acknowledgeChanges,
   applyCloudConflict,
@@ -1060,6 +1062,62 @@ describe("local sync outbox", () => {
     const pending = await listPendingChanges(0, 50);
     const boardChange = pending.find((change) => change.entityId === board.id);
     expect(boardChange?.baseRevision).toBe(1);
+  });
+
+  it("queues tombstones for a deleted folder tree and its spaces", async () => {
+    await prepareSync("remote-user-a");
+    const { board } = await makeBoard("Root host");
+    const projectId = board.projectId!;
+    const parent = await createFolder({ projectId, name: "Parent" }, LOCAL_USER_ID, test.db);
+    const child = await createFolder(
+      { projectId, parentId: parent.id, name: "Child" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const nested = await createBoard(
+      { name: "Nested space", projectId, folderId: child.id },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const detail = await getBoardDetail(nested.id, LOCAL_USER_ID, test.db);
+    const task = await createTask(
+      nested.id,
+      { columnId: detail.columns[0]!.id, title: "Doomed task" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const subtask = await createSubtask(task.id, "Doomed subtask", LOCAL_USER_ID, test.db);
+    const comment = await createComment(
+      task.id,
+      { body: "Doomed comment" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    await getClient().execute("delete from sync_changes");
+
+    await deleteFolder(parent.id, LOCAL_USER_ID, test.db);
+
+    const pending = await listPendingChanges(0, 500);
+    const deleted = pending.filter((change) => change.deleted);
+    expect(
+      deleted.some((change) => change.entityType === "folder" && change.entityId === parent.id),
+    ).toBe(true);
+    expect(
+      deleted.some((change) => change.entityType === "folder" && change.entityId === child.id),
+    ).toBe(true);
+    expect(
+      deleted.some((change) => change.entityType === "board" && change.entityId === nested.id),
+    ).toBe(true);
+    expect(
+      deleted.some((change) => change.entityType === "task" && change.entityId === task.id),
+    ).toBe(true);
+    expect(
+      deleted.some((change) => change.entityType === "subtask" && change.entityId === subtask.id),
+    ).toBe(true);
+    expect(
+      deleted.some((change) => change.entityType === "comment" && change.entityId === comment.id),
+    ).toBe(true);
+    expect(deleted.some((change) => change.entityId === board.id)).toBe(false);
   });
 
   it("promotes local children when a remote folder tombstone arrives", async () => {

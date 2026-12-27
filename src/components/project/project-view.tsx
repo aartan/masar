@@ -481,6 +481,7 @@ export function ProjectView({
       <DeleteFolderDialog
         folder={deleteFolder}
         folders={folders}
+        boards={boards}
         open={deleteFolder !== null}
         onOpenChange={(open) => !open && setDeleteFolder(null)}
         onDeleted={() => onChanged?.()}

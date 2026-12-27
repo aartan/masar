@@ -1,12 +1,20 @@
 import { randomUUID } from "node:crypto";
 
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
 import { boards, folders } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { FolderSummary } from "@/lib/types";
 import type { FolderCreateInput, FolderUpdateInput, MoveFolderInput } from "@/lib/validation";
+import {
+  collectBoardImageIds,
+  deleteBoardRows,
+  deleteFolderRowsLeafFirst,
+  removeUnreferencedBoardImages,
+} from "./board-cleanup";
+import { premiumImageClient, type SceneImageStorage } from "./images";
+import { deleteBoardsCache } from "./image-cache";
 import {
   assertProjectWritable,
   fetchFolderSummaries,
@@ -203,142 +211,61 @@ export async function moveFolder(
   return fetchFolderSummaries(database, ownerId);
 }
 
-async function nextPositionInTransaction(
-  tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0],
-  projectId: string,
-  parentId: string | null,
-): Promise<number> {
-  const [row] = await tx
-    .select({ value: sql<number>`coalesce(max(${folders.position}), -1)` })
-    .from(folders)
-    .where(
-      and(
-        eq(folders.projectId, projectId),
-        parentId ? eq(folders.parentId, parentId) : isNull(folders.parentId),
-      ),
-    );
-  return Number(row?.value ?? -1) + 1;
-}
-
-async function nextBoardPositionInTransaction(
-  tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0],
-  projectId: string,
-  folderId: string | null,
-): Promise<number> {
-  const [row] = await tx
-    .select({ value: sql<number>`coalesce(max(${boards.position}), -1)` })
-    .from(boards)
-    .where(
-      and(
-        eq(boards.projectId, projectId),
-        folderId ? eq(boards.folderId, folderId) : isNull(boards.folderId),
-      ),
-    );
-  return Number(row?.value ?? -1) + 1;
-}
-
-async function reindexContainerFolders(
-  tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0],
-  projectId: string,
-  parentId: string | null,
-  ownerId: string,
-  now: Date,
-): Promise<void> {
-  const rows = await tx
-    .select({ id: folders.id, position: folders.position })
-    .from(folders)
-    .where(
-      and(
-        eq(folders.projectId, projectId),
-        parentId ? eq(folders.parentId, parentId) : isNull(folders.parentId),
-      ),
-    )
-    .orderBy(asc(folders.position), asc(folders.createdAt));
-  for (const [index, row] of rows.entries()) {
-    if (row.position === index) continue;
-    await tx
-      .update(folders)
-      .set({ position: index, updatedAt: now })
-      .where(and(eq(folders.id, row.id), eq(folders.ownerId, ownerId)));
-  }
-}
-
-async function reindexContainerBoards(
-  tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0],
-  projectId: string,
-  folderId: string | null,
-  ownerId: string,
-  now: Date,
-): Promise<void> {
-  const rows = await tx
-    .select({ id: boards.id, position: boards.position })
-    .from(boards)
-    .where(
-      and(
-        eq(boards.projectId, projectId),
-        folderId ? eq(boards.folderId, folderId) : isNull(boards.folderId),
-      ),
-    )
-    .orderBy(asc(boards.position), asc(boards.createdAt));
-  for (const [index, row] of rows.entries()) {
-    if (row.position === index) continue;
-    await tx
-      .update(boards)
-      .set({ position: index, updatedAt: now })
-      .where(and(eq(boards.id, row.id), eq(boards.ownerId, ownerId)));
-  }
-}
-
 /**
- * Children are promoted to the deleted folder's parent. Explicit row updates
- * (rather than the FK cascade) make every promoted child queue a sync change.
+ * Permanently deletes the folder, its descendant folders, and every space in
+ * that subtree. Rows are deleted explicitly so the SQLite delete triggers
+ * queue a sync tombstone for each entity and its contents.
  */
 export async function deleteFolder(
   folderId: string,
   ownerId: string,
   database: AppDatabase = getDb(),
+  images: SceneImageStorage | null = premiumImageClient(),
 ): Promise<void> {
   const { folder } = await folderWithWritableProject(database, folderId, ownerId);
-  const parentId = folder.parentId;
-  const now = new Date();
+
+  const projectFolders = await database
+    .select({ id: folders.id, parentId: folders.parentId })
+    .from(folders)
+    .where(and(eq(folders.projectId, folder.projectId), eq(folders.ownerId, ownerId)));
+  const childrenByParent = new Map<string, Array<{ id: string; parentId: string | null }>>();
+  for (const row of projectFolders) {
+    if (!row.parentId) continue;
+    const children = childrenByParent.get(row.parentId) ?? [];
+    children.push(row);
+    childrenByParent.set(row.parentId, children);
+  }
+  const subtreeIds = new Set<string>([folder.id]);
+  const queue = [folder.id];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const child of childrenByParent.get(current) ?? []) {
+      if (subtreeIds.has(child.id)) continue;
+      subtreeIds.add(child.id);
+      queue.push(child.id);
+    }
+  }
+  const subtreeRows = projectFolders.filter((row) => subtreeIds.has(row.id));
+
+  const folderBoards = await database
+    .select({ id: boards.id })
+    .from(boards)
+    .where(
+      and(
+        eq(boards.projectId, folder.projectId),
+        eq(boards.ownerId, ownerId),
+        inArray(boards.folderId, [...subtreeIds]),
+      ),
+    );
+  const boardIds = folderBoards.map((row) => row.id);
+
+  const imageIds = await collectBoardImageIds(database, boardIds);
+  await deleteBoardsCache(boardIds, database);
 
   await database.transaction(async (tx) => {
-    const [childFolders, childBoards] = await Promise.all([
-      tx
-        .select({ id: folders.id })
-        .from(folders)
-        .where(and(eq(folders.projectId, folder.projectId), eq(folders.parentId, folder.id)))
-        .orderBy(asc(folders.position), asc(folders.createdAt)),
-      tx
-        .select({ id: boards.id })
-        .from(boards)
-        .where(and(eq(boards.projectId, folder.projectId), eq(boards.folderId, folder.id)))
-        .orderBy(asc(boards.position), asc(boards.createdAt)),
-    ]);
-
-    // Remove the folder first so promotion starts at the end of the destination
-    // container's remaining siblings, not after the doomed folder's own slot.
-    await tx.delete(folders).where(and(eq(folders.id, folder.id), eq(folders.ownerId, ownerId)));
-
-    let folderPosition = await nextPositionInTransaction(tx, folder.projectId, parentId);
-    for (const child of childFolders) {
-      await tx
-        .update(folders)
-        .set({ parentId, position: folderPosition, updatedAt: now })
-        .where(and(eq(folders.id, child.id), eq(folders.ownerId, ownerId)));
-      folderPosition += 1;
-    }
-
-    let boardPosition = await nextBoardPositionInTransaction(tx, folder.projectId, parentId);
-    for (const child of childBoards) {
-      await tx
-        .update(boards)
-        .set({ folderId: parentId, position: boardPosition, updatedAt: now })
-        .where(and(eq(boards.id, child.id), eq(boards.ownerId, ownerId)));
-      boardPosition += 1;
-    }
-
-    await reindexContainerFolders(tx, folder.projectId, parentId, ownerId, now);
-    await reindexContainerBoards(tx, folder.projectId, parentId, ownerId, now);
+    await deleteBoardRows(tx, boardIds);
+    await deleteFolderRowsLeafFirst(tx, subtreeRows);
   });
+
+  await removeUnreferencedBoardImages(database, images, imageIds, boardIds);
 }

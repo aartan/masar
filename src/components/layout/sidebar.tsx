@@ -345,6 +345,21 @@ export function SidebarContent({
     }
   }
 
+  function handleFolderDeleted(folder: FolderSummary) {
+    const subtree = folderSubtreeIds(folders, folder.id);
+    const activeBoardId = pathname.startsWith("/boards/")
+      ? pathname.slice("/boards/".length)
+      : null;
+    const activeBoard = activeBoardId
+      ? boards.find((board) => board.id === activeBoardId)
+      : undefined;
+    if (activeBoard?.folderId && subtree.has(activeBoard.folderId)) {
+      onNavigate?.();
+      navigate("/");
+    }
+    void onRefresh();
+  }
+
   function handleLocationChanged(destination: MoveDestination) {
     revealLocation(destination);
     void onRefresh();
@@ -991,9 +1006,10 @@ export function SidebarContent({
       <DeleteFolderDialog
         folder={deleteFolder}
         folders={folders}
+        boards={boards}
         open={deleteFolder !== null}
         onOpenChange={(open) => !open && setDeleteFolder(null)}
-        onDeleted={refresh}
+        onDeleted={handleFolderDeleted}
       />
       <ConfirmDialog
         open={deleteSpace !== null}

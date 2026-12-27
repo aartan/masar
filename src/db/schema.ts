@@ -132,8 +132,8 @@ export const projects = sqliteTable(
  * Optional folder used to organise spaces inside a project. Folders form a
  * tree: `parentId` is null for a top-level folder and otherwise points at
  * another folder in the same project. There is deliberately no depth limit.
- * Deleting a folder promotes its direct children to the deleted folder's
- * parent, so spaces and subfolders are never lost.
+ * Deleting a folder permanently deletes its descendant folders and the spaces
+ * inside them, including their contents.
  */
 export const folders = sqliteTable(
   "folders",
@@ -187,8 +187,8 @@ export const boards = sqliteTable(
       onDelete: "set null",
     }),
     /**
-     * Null is the project root. SET NULL is only a safety net: the folder
-     * service promotes spaces explicitly so sync changes are queued.
+     * Null is the project root. SET NULL is only a safety net: folder deletion
+     * removes contained spaces explicitly so sync changes are queued.
      */
     folderId: text("folder_id").references(() => folders.id, {
       onDelete: "set null",

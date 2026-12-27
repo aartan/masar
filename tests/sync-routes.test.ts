@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { eq } from "drizzle-orm";
 
 import { createLocalApp } from "@/server/app";
-import { boards, columns, folders, projects, tasks } from "@/db/schema";
+import { boards, columns, folders, projects, taskDependencies, tasks } from "@/db/schema";
 import { getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { listPendingChanges } from "@/sync/local";
@@ -308,10 +308,13 @@ describe("import local workspace", () => {
         method: "POST",
       });
       expect(response.status).toBe(201);
-      expect(await json<{ boards: number; tasks: number }>(response)).toEqual({
-        boards: 1,
-        tasks: 1,
-      });
+      expect(await json<{ boards: number; tasks: number; dependencies: number }>(response)).toEqual(
+        {
+          boards: 1,
+          tasks: 1,
+          dependencies: 0,
+        },
+      );
 
       const [project] = await test.db
         .select()
@@ -375,5 +378,151 @@ describe("import local workspace", () => {
       method: "POST",
     });
     expect(withoutSource.status).toBe(409);
+  });
+
+  it("imports dependency edges when both tasks exist and reports the count", async () => {
+    process.env.MASAR_SYNC_SCOPE = "remote-user-a";
+
+    const source = await createTestDatabase();
+    try {
+      const timestamp = 1_700_000_000_000;
+      await source.client.execute({
+        sql: `INSERT INTO users (id, name, email, email_verified, created_at, updated_at)
+               VALUES ('local-user', 'Local workspace', 'local@masar.app', 1, ?, ?)`,
+        args: [timestamp, timestamp],
+      });
+      await source.client.batch(
+        [
+          `INSERT INTO projects (id, owner_id, name, position, created_at, updated_at)
+             VALUES ('local-project-1', 'local-user', 'Local project', 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO boards (id, owner_id, project_id, name, position, created_at, updated_at)
+             VALUES ('local-board-1', 'local-user', 'local-project-1', 'Local board', 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO columns (id, board_id, name, position, is_done, created_at, updated_at)
+             VALUES ('local-column-1', 'local-board-1', 'To Do', 0, 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO tasks (id, board_id, column_id, title, priority, position, created_at, updated_at) VALUES
+             ('local-task-1', 'local-board-1', 'local-column-1', 'First', 'none', 0, ${timestamp}, ${timestamp}),
+             ('local-task-2', 'local-board-1', 'local-column-1', 'Second', 'none', 1, ${timestamp}, ${timestamp})`,
+          `INSERT INTO task_dependencies (task_id, depends_on_task_id)
+             VALUES ('local-task-2', 'local-task-1')`,
+        ],
+        "write",
+      );
+      process.env.MASAR_LOCAL_DB_URL = source.url;
+
+      const response = await request("/api/sync/import-local", { method: "POST" });
+      expect(response.status).toBe(201);
+      expect(await json<{ boards: number; tasks: number; dependencies: number }>(response)).toEqual(
+        { boards: 1, tasks: 2, dependencies: 1 },
+      );
+
+      expect(await test.db.select().from(taskDependencies)).toEqual([
+        { taskId: "local-task-2", dependsOnTaskId: "local-task-1" },
+      ]);
+
+      // Imported edges queue into the outbox for the next push.
+      const pending = await listPendingChanges(0, 500);
+      expect(
+        pending.some(
+          (change) =>
+            change.entityType === "task_dependency" &&
+            change.entityId === "local-task-2:local-task-1",
+        ),
+      ).toBe(true);
+
+      // A repeated import is a no-op and never duplicates edges.
+      const again = await request("/api/sync/import-local", { method: "POST" });
+      expect(again.status).toBe(201);
+      expect(await test.db.select().from(taskDependencies)).toHaveLength(1);
+    } finally {
+      await source.close();
+    }
+  });
+
+  it("skips dangling dependency edges instead of failing the import", async () => {
+    process.env.MASAR_SYNC_SCOPE = "remote-user-a";
+
+    const source = await createTestDatabase();
+    try {
+      const timestamp = 1_700_000_000_000;
+      await source.client.execute({
+        sql: `INSERT INTO users (id, name, email, email_verified, created_at, updated_at)
+               VALUES ('local-user', 'Local workspace', 'local@masar.app', 1, ?, ?)`,
+        args: [timestamp, timestamp],
+      });
+      await source.client.batch(
+        [
+          `INSERT INTO projects (id, owner_id, name, position, created_at, updated_at)
+             VALUES ('local-project-1', 'local-user', 'Local project', 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO boards (id, owner_id, project_id, name, position, created_at, updated_at)
+             VALUES ('local-board-1', 'local-user', 'local-project-1', 'Local board', 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO columns (id, board_id, name, position, is_done, created_at, updated_at)
+             VALUES ('local-column-1', 'local-board-1', 'To Do', 0, 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO tasks (id, board_id, column_id, title, priority, position, created_at, updated_at) VALUES
+             ('local-task-1', 'local-board-1', 'local-column-1', 'First', 'none', 0, ${timestamp}, ${timestamp})`,
+        ],
+        "write",
+      );
+      await source.client.execute("PRAGMA foreign_keys = OFF");
+      await source.client.execute(
+        `INSERT INTO task_dependencies (task_id, depends_on_task_id)
+           VALUES ('local-task-1', 'missing-task')`,
+      );
+      await source.client.execute("PRAGMA foreign_keys = ON");
+      process.env.MASAR_LOCAL_DB_URL = source.url;
+
+      const response = await request("/api/sync/import-local", { method: "POST" });
+      expect(response.status).toBe(201);
+      expect(await json<{ boards: number; tasks: number; dependencies: number }>(response)).toEqual(
+        { boards: 1, tasks: 1, dependencies: 0 },
+      );
+      expect(await test.db.select().from(taskDependencies)).toEqual([]);
+    } finally {
+      await source.close();
+    }
+  });
+
+  it("skips imported edges that would create a cycle in the target graph", async () => {
+    process.env.MASAR_SYNC_SCOPE = "remote-user-a";
+
+    const source = await createTestDatabase();
+    try {
+      const timestamp = 1_700_000_000_000;
+      await source.client.execute({
+        sql: `INSERT INTO users (id, name, email, email_verified, created_at, updated_at)
+               VALUES ('local-user', 'Local workspace', 'local@masar.app', 1, ?, ?)`,
+        args: [timestamp, timestamp],
+      });
+      await source.client.batch(
+        [
+          `INSERT INTO projects (id, owner_id, name, position, created_at, updated_at)
+             VALUES ('local-project-1', 'local-user', 'Local project', 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO boards (id, owner_id, project_id, name, position, created_at, updated_at)
+             VALUES ('local-board-1', 'local-user', 'local-project-1', 'Local board', 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO columns (id, board_id, name, position, is_done, created_at, updated_at)
+             VALUES ('local-column-1', 'local-board-1', 'To Do', 0, 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO tasks (id, board_id, column_id, title, priority, position, created_at, updated_at) VALUES
+             ('local-task-1', 'local-board-1', 'local-column-1', 'First', 'none', 0, ${timestamp}, ${timestamp}),
+             ('local-task-2', 'local-board-1', 'local-column-1', 'Second', 'none', 1, ${timestamp}, ${timestamp})`,
+          // A corrupt/legacy source may contain a cycle; import keeps one edge
+          // and rejects the edge that would close the cycle in the target.
+          `INSERT INTO task_dependencies (task_id, depends_on_task_id) VALUES
+             ('local-task-1', 'local-task-2'),
+             ('local-task-2', 'local-task-1')`,
+        ],
+        "write",
+      );
+      process.env.MASAR_LOCAL_DB_URL = source.url;
+
+      const response = await request("/api/sync/import-local", { method: "POST" });
+      expect(response.status).toBe(201);
+      expect(await json<{ boards: number; tasks: number; dependencies: number }>(response)).toEqual(
+        { boards: 1, tasks: 2, dependencies: 1 },
+      );
+      expect(await test.db.select().from(taskDependencies)).toEqual([
+        { taskId: "local-task-1", dependsOnTaskId: "local-task-2" },
+      ]);
+    } finally {
+      await source.close();
+    }
   });
 });

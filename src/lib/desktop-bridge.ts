@@ -111,7 +111,7 @@ export interface MasarDesktopBridge {
   getSyncStatus(): Promise<SyncStatus>;
   resolveSyncConflict(conflictId: string, choice: "cloud" | "local"): Promise<void>;
   /** Explicit one-way copy of the local workspace into the premium account. */
-  importLocalWorkspace(): Promise<{ boards: number; tasks: number }>;
+  importLocalWorkspace(): Promise<{ boards: number; tasks: number; dependencies: number }>;
   /**
    * Write a backup of the active workspace to a user-chosen file.
    * Resolves to `{ canceled: true }` when the save dialog is dismissed.

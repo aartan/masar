@@ -151,7 +151,7 @@ export function TaskDependenciesSection({
               className="h-7 gap-1 px-2 text-[11.5px] text-muted-foreground"
             >
               <Plus className="size-3.5" />
-              Add
+              Add dependency
             </Button>
           )}
         </div>

@@ -29,6 +29,11 @@ skill). Deliberately free of implementation details.
 - **Comment** — a discussion entry on a task.
 - **Label** — a tag applied to tasks across a board; `task_label` rows are the
   relationships between tasks and labels.
+- **Dependency** — a finish-to-start relationship between two tasks: the
+  dependent task may only begin once the dependency task is completed.
+  `task_dependency` rows are the relationships. A task with at least one
+  incomplete dependency is **blocked**; blocked state is derived and
+  informational, it never prevents edits.
 
 ## Sync domain
 

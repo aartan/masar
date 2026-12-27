@@ -11,6 +11,7 @@ import {
   BlockedBadge,
 } from "@/components/shared/task-meta";
 import { EmptyState } from "@/components/shared/empty-state";
+import { SelectionIndicator } from "@/components/board/selection-indicator";
 import { Badge } from "@/components/ui/badge";
 import type { BoardColumn, Label, Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,9 @@ export function BoardListView({
   onOpenTask,
   onClearFilters,
   filtered,
+  selectionMode,
+  selectedTaskIds,
+  onToggleTaskSelection,
 }: {
   tasks: Task[];
   columns: BoardColumn[];
@@ -29,6 +33,9 @@ export function BoardListView({
   onOpenTask: (taskId: string) => void;
   onClearFilters: () => void;
   filtered: boolean;
+  selectionMode: boolean;
+  selectedTaskIds: ReadonlySet<string>;
+  onToggleTaskSelection: (taskId: string) => void;
 }) {
   const columnMap = new Map(columns.map((column) => [column.id, column]));
 
@@ -67,6 +74,11 @@ export function BoardListView({
             <table className="w-full min-w-[820px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-border/70 bg-muted/25 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                  {selectionMode && (
+                    <th className="w-10 px-4 py-2.5">
+                      <span className="sr-only">Select</span>
+                    </th>
+                  )}
                   <th className="px-4 py-2.5 font-semibold">Task</th>
                   <th className="px-3 py-2.5 font-semibold">Status</th>
                   <th className="px-3 py-2.5 font-semibold">Priority</th>
@@ -81,21 +93,36 @@ export function BoardListView({
                   const taskLabels = task.labelIds
                     .map((id) => labels.find((label) => label.id === id))
                     .filter((label): label is Label => Boolean(label));
+                  const selected = selectedTaskIds.has(task.id);
                   return (
                     <tr
                       key={task.id}
                       tabIndex={0}
-                      role="button"
-                      aria-label={`Open task: ${task.title}`}
-                      onClick={() => onOpenTask(task.id)}
+                      role={selectionMode ? "checkbox" : "button"}
+                      aria-checked={selectionMode ? selected : undefined}
+                      aria-label={
+                        selectionMode ? `Select task: ${task.title}` : `Open task: ${task.title}`
+                      }
+                      onClick={() =>
+                        selectionMode ? onToggleTaskSelection(task.id) : onOpenTask(task.id)
+                      }
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          onOpenTask(task.id);
+                          if (selectionMode) onToggleTaskSelection(task.id);
+                          else onOpenTask(task.id);
                         }
                       }}
-                      className="group cursor-pointer transition-colors hover:bg-accent/35 focus-visible:bg-accent/35 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+                      className={cn(
+                        "group cursor-pointer transition-colors hover:bg-accent/35 focus-visible:bg-accent/35 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none",
+                        selected && "bg-primary/[0.04] hover:bg-primary/[0.06]",
+                      )}
                     >
+                      {selectionMode && (
+                        <td className="w-10 px-4 py-3 align-top">
+                          <SelectionIndicator checked={selected} className="mt-0.5" />
+                        </td>
+                      )}
                       <td className="max-w-[360px] px-4 py-3">
                         <div className="flex items-center gap-2">
                           <span
@@ -189,15 +216,29 @@ export function BoardListView({
             const taskLabels = task.labelIds
               .map((id) => labels.find((label) => label.id === id))
               .filter((label): label is Label => Boolean(label));
+            const selected = selectedTaskIds.has(task.id);
             return (
               <button
                 key={task.id}
                 type="button"
-                onClick={() => onOpenTask(task.id)}
-                className="w-full rounded-xl border border-border/75 bg-card p-3 dark:border-border text-left shadow-soft transition-colors hover:border-border"
+                role={selectionMode ? "checkbox" : undefined}
+                aria-checked={selectionMode ? selected : undefined}
+                aria-label={
+                  selectionMode ? `Select task: ${task.title}` : `Open task: ${task.title}`
+                }
+                onClick={() =>
+                  selectionMode ? onToggleTaskSelection(task.id) : onOpenTask(task.id)
+                }
+                className={cn(
+                  "w-full rounded-xl border border-border/75 bg-card p-3 dark:border-border text-left shadow-soft transition-colors hover:border-border",
+                  selected && "border-primary/70 ring-1 ring-primary/25",
+                )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <Badge variant="outline">{column?.name ?? "—"}</Badge>
+                  <div className="flex items-center gap-2">
+                    {selectionMode && <SelectionIndicator checked={selected} />}
+                    <Badge variant="outline">{column?.name ?? "—"}</Badge>
+                  </div>
                   <div className="flex items-center gap-1.5">
                     <SizeBadge size={task.complexity} />
                     <PriorityBars priority={task.priority} />

@@ -16,6 +16,7 @@ import {
   moveTaskSortedIntoColumn,
   moveTaskToColumnEnd,
   moveTaskToIndex,
+  moveTasksToColumn,
   sortTasks,
   type TaskFilters,
 } from "@/lib/task-utils";
@@ -359,6 +360,125 @@ describe("moveTaskSortedIntoColumn", () => {
 
   it("returns the same array for unknown tasks", () => {
     expect(moveTaskSortedIntoColumn(tasks, "missing", "done", "due")).toBe(tasks);
+  });
+});
+
+describe("moveTasksToColumn", () => {
+  it("appends selected tasks to the target column in the requested order", () => {
+    const tasks = [
+      task({ id: "a", columnId: "todo", position: 0 }),
+      task({ id: "b", columnId: "todo", position: 1 }),
+      task({ id: "c", columnId: "done", position: 0 }),
+      task({ id: "d", columnId: "done", position: 1 }),
+      task({ id: "e", columnId: "review", position: 0 }),
+    ];
+    const before = tasks.map((item) => item.id);
+
+    const result = moveTasksToColumn(tasks, ["e", "b"], "done");
+
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual(["c", "d", "e", "b"]);
+    expect(getOrderedTasks(result, "todo").map((item) => item.id)).toEqual(["a"]);
+    expect(getOrderedTasks(result, "review")).toEqual([]);
+    expect(getOrderedTasks(result, "done").map((item) => item.position)).toEqual([0, 1, 2, 3]);
+    expect(result.filter((item) => item.id === "e")[0]).toMatchObject({
+      columnId: "done",
+      position: 2,
+    });
+    expect(tasks.map((item) => item.id)).toEqual(before);
+  });
+
+  it("reorders selected tasks already in the target column to the end", () => {
+    const tasks = [
+      task({ id: "a", columnId: "done", position: 0 }),
+      task({ id: "b", columnId: "done", position: 1 }),
+      task({ id: "c", columnId: "done", position: 2 }),
+    ];
+
+    const result = moveTasksToColumn(tasks, ["a"], "done");
+
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual(["b", "c", "a"]);
+    expect(getOrderedTasks(result, "done").map((item) => item.position)).toEqual([0, 1, 2]);
+  });
+
+  it("is a no-op when every selected task is already at the end of the target column", () => {
+    const tasks = [
+      task({ id: "a", columnId: "done", position: 0 }),
+      task({ id: "b", columnId: "done", position: 1 }),
+      task({ id: "c", columnId: "done", position: 2 }),
+    ];
+
+    expect(moveTasksToColumn(tasks, ["b", "c"], "done")).toBe(tasks);
+  });
+
+  it("returns the same array for unknown task ids", () => {
+    const tasks = [task({ id: "a" })];
+    expect(moveTasksToColumn(tasks, ["missing"], "done")).toBe(tasks);
+    expect(moveTasksToColumn(tasks, [], "done")).toBe(tasks);
+  });
+
+  it("re-sorts the destination column when an automatic sort is active", () => {
+    const tasks = [
+      task({
+        id: "a",
+        columnId: "todo",
+        position: 0,
+        priority: "low",
+        dueDate: "2026-06-20",
+      }),
+      task({
+        id: "b",
+        columnId: "done",
+        position: 0,
+        priority: "urgent",
+        dueDate: null,
+      }),
+      task({
+        id: "c",
+        columnId: "todo",
+        position: 1,
+        priority: "high",
+        dueDate: "2026-06-10",
+      }),
+      task({
+        id: "d",
+        columnId: "done",
+        position: 1,
+        priority: "medium",
+        dueDate: "2026-06-15",
+      }),
+    ];
+
+    const result = moveTasksToColumn(tasks, ["a", "c"], "done", "due");
+
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual(["c", "d", "a", "b"]);
+    expect(getOrderedTasks(result, "done").map((item) => item.position)).toEqual([0, 1, 2, 3]);
+    expect(getOrderedTasks(result, "todo")).toEqual([]);
+  });
+
+  it("respects the sort direction when an automatic sort is active", () => {
+    const tasks = [
+      task({ id: "a", columnId: "todo", position: 0, dueDate: "2026-06-10" }),
+      task({ id: "b", columnId: "todo", position: 1, dueDate: "2026-06-20" }),
+      task({ id: "c", columnId: "done", position: 0, dueDate: "2026-06-15" }),
+    ];
+
+    const result = moveTasksToColumn(tasks, ["b", "a"], "done", "due", "desc");
+
+    expect(getOrderedTasks(result, "done").map((item) => item.id)).toEqual(["b", "c", "a"]);
+    expect(getOrderedTasks(result, "done").map((item) => item.position)).toEqual([0, 1, 2]);
+  });
+
+  it("moves selected tasks into an empty target column", () => {
+    const tasks = [
+      task({ id: "a", columnId: "todo", position: 0 }),
+      task({ id: "b", columnId: "todo", position: 1 }),
+    ];
+
+    const result = moveTasksToColumn(tasks, ["b", "a"], "empty");
+
+    expect(getOrderedTasks(result, "empty").map((item) => item.id)).toEqual(["b", "a"]);
+    expect(getOrderedTasks(result, "empty").map((item) => item.position)).toEqual([0, 1]);
+    expect(getOrderedTasks(result, "todo")).toEqual([]);
   });
 });
 

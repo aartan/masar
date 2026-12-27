@@ -50,9 +50,11 @@ import { createSubtask, deleteSubtask, updateSubtask } from "@/lib/server/subtas
 import {
   createTask,
   deleteTask,
+  deleteTasks,
   duplicateTask,
   getTaskDetail,
   moveTaskToBoard,
+  moveTasksToBoard,
   reorderTasks,
   updateTask,
 } from "@/lib/server/tasks";
@@ -104,6 +106,16 @@ async function makeBoard(name = "Test board", ownerId = owner.id) {
     review: byName("In Review"),
     done: byName("Done"),
   };
+}
+
+function getOrderedTaskIds(
+  taskList: Array<{ id: string; columnId: string; position: number }>,
+  columnId: string,
+): string[] {
+  return taskList
+    .filter((task) => task.columnId === columnId)
+    .sort((a, b) => a.position - b.position)
+    .map((task) => task.id);
 }
 
 describe("boards", () => {
@@ -1113,6 +1125,250 @@ describe("task board moves", () => {
     await expect(
       moveTaskToBoard(task.id, { boardId: frozenBoard.id }, owner.id, test.db),
     ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("moves multiple tasks to another board in order and preserves their data", async () => {
+    const source = await makeBoard("Source");
+    const target = await makeBoard("Target");
+    const existing = await createTask(
+      target.board.id,
+      { columnId: target.todo.id, title: "Existing target task" },
+      owner.id,
+      test.db,
+    );
+    const label = await createLabel(source.board.id, { name: "Design" }, owner.id, test.db);
+    const first = await createTask(
+      source.board.id,
+      {
+        columnId: source.todo.id,
+        title: "First move",
+        description: "Details",
+        priority: "high",
+        complexity: "M",
+        dueDate: "2026-12-01",
+        labelIds: [label.id],
+      },
+      owner.id,
+      test.db,
+    );
+    const second = await createTask(
+      source.board.id,
+      { columnId: source.inProgress.id, title: "Second move" },
+      owner.id,
+      test.db,
+    );
+    await createSubtask(first.id, "Follow-up", owner.id, test.db);
+    await createComment(first.id, { body: "Carry this comment" }, owner.id, test.db);
+
+    const movedTaskIds = await moveTasksToBoard(
+      { taskIds: [second.id, first.id], boardId: target.board.id },
+      owner.id,
+      test.db,
+    );
+
+    expect(movedTaskIds).toEqual([second.id, first.id]);
+    const targetDetail = await getBoardDetail(target.board.id, owner.id, test.db);
+    expect(getOrderedTaskIds(targetDetail.tasks, target.todo.id)).toEqual([
+      existing.id,
+      second.id,
+      first.id,
+    ]);
+    expect(targetDetail.tasks.find((task) => task.id === first.id)).toMatchObject({
+      boardId: target.board.id,
+      columnId: target.todo.id,
+      position: 2,
+      title: "First move",
+      description: "Details",
+      priority: "high",
+      complexity: "M",
+      dueDate: "2026-12-01",
+      labelIds: [],
+      subtaskCount: 1,
+      commentCount: 1,
+    });
+    expect(targetDetail.tasks.find((task) => task.id === second.id)).toMatchObject({
+      boardId: target.board.id,
+      columnId: target.todo.id,
+      position: 1,
+      labelIds: [],
+    });
+    expect((await getBoardDetail(source.board.id, owner.id, test.db)).tasks).toEqual([]);
+  });
+
+  it("stamps completion when a bulk move lands in a completion column", async () => {
+    const source = await makeBoard("Source");
+    const target = await makeBoard("Target");
+    await updateColumn(target.todo.id, { isDone: true }, owner.id, test.db);
+    const first = await createTask(
+      source.board.id,
+      { columnId: source.todo.id, title: "One" },
+      owner.id,
+      test.db,
+    );
+    const second = await createTask(
+      source.board.id,
+      { columnId: source.todo.id, title: "Two" },
+      owner.id,
+      test.db,
+    );
+
+    await moveTasksToBoard(
+      { taskIds: [first.id, second.id], boardId: target.board.id },
+      owner.id,
+      test.db,
+    );
+
+    const targetDetail = await getBoardDetail(target.board.id, owner.id, test.db);
+    expect(targetDetail.tasks.map((task) => task.completedAt !== null)).toEqual([true, true]);
+  });
+
+  it("rejects a bulk move atomically when one task is invalid", async () => {
+    const source = await makeBoard("Source");
+    const target = await makeBoard("Target");
+    const task = await createTask(
+      source.board.id,
+      { columnId: source.todo.id, title: "Stay put" },
+      owner.id,
+      test.db,
+    );
+
+    await expect(
+      moveTasksToBoard(
+        { taskIds: [task.id, randomUUID()], boardId: target.board.id },
+        owner.id,
+        test.db,
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    expect((await getBoardDetail(source.board.id, owner.id, test.db)).tasks).toHaveLength(1);
+    expect((await getBoardDetail(target.board.id, owner.id, test.db)).tasks).toEqual([]);
+
+    const theirs = await makeBoard("Theirs", other.id);
+    await expect(
+      moveTasksToBoard({ taskIds: [task.id], boardId: theirs.board.id }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 404 });
+
+    const sketch = await createBoard({ name: "Sketch", type: "whiteboard" }, owner.id, test.db);
+    await expect(
+      moveTasksToBoard({ taskIds: [task.id], boardId: sketch.id }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 400 });
+
+    await expect(
+      moveTasksToBoard({ taskIds: [task.id], boardId: source.board.id }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 400 });
+
+    await expect(
+      moveTasksToBoard(
+        { taskIds: [task.id, task.id], boardId: target.board.id },
+        owner.id,
+        test.db,
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    const frozenProject = await createProject({ name: "Frozen bulk" }, owner.id, test.db);
+    const frozenBoard = await createBoard(
+      { name: "Frozen bulk board", projectId: frozenProject.id },
+      owner.id,
+      test.db,
+    );
+    const frozenDetail = await getBoardDetail(frozenBoard.id, owner.id, test.db);
+    const frozenTask = await createTask(
+      frozenBoard.id,
+      { columnId: frozenDetail.columns[0]!.id, title: "Frozen task" },
+      owner.id,
+      test.db,
+    );
+    await archiveProject(frozenProject.id, owner.id, test.db);
+    await expect(
+      moveTasksToBoard({ taskIds: [frozenTask.id], boardId: target.board.id }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe("bulk task deletion", () => {
+  it("deletes multiple tasks and their children while keeping unrelated tasks", async () => {
+    const { board, todo } = await makeBoard("Bulk delete");
+    const kept = await createTask(
+      board.id,
+      { columnId: todo.id, title: "Keep me" },
+      owner.id,
+      test.db,
+    );
+    const label = await createLabel(board.id, { name: "Design" }, owner.id, test.db);
+    const first = await createTask(
+      board.id,
+      { columnId: todo.id, title: "Delete first", labelIds: [label.id] },
+      owner.id,
+      test.db,
+    );
+    const second = await createTask(
+      board.id,
+      { columnId: todo.id, title: "Delete second" },
+      owner.id,
+      test.db,
+    );
+    await createSubtask(first.id, "Child", owner.id, test.db);
+    await createComment(first.id, { body: "Comment" }, owner.id, test.db);
+
+    const deleted = await deleteTasks({ taskIds: [first.id, second.id] }, owner.id, test.db);
+
+    expect(deleted).toEqual([first.id, second.id]);
+    const remaining = await getBoardDetail(board.id, owner.id, test.db);
+    expect(remaining.tasks.map((task) => task.id)).toEqual([kept.id]);
+    expect(await test.db.select().from(subtasks)).toEqual([]);
+    expect(await test.db.select().from(comments)).toEqual([]);
+    expect(await test.db.select().from(taskLabels)).toEqual([]);
+  });
+
+  it("rejects invalid bulk delete requests without deleting anything", async () => {
+    const { board, todo } = await makeBoard("Bulk delete invalid");
+    const task = await createTask(
+      board.id,
+      { columnId: todo.id, title: "Stay" },
+      owner.id,
+      test.db,
+    );
+    const otherBoard = await makeBoard("Other", other.id);
+    const foreign = await createTask(
+      otherBoard.board.id,
+      { columnId: otherBoard.todo.id, title: "Foreign" },
+      other.id,
+      test.db,
+    );
+
+    await expect(deleteTasks({ taskIds: [] }, owner.id, test.db)).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(
+      deleteTasks({ taskIds: [task.id, task.id] }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      deleteTasks({ taskIds: [task.id, randomUUID()] }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      deleteTasks({ taskIds: [task.id, foreign.id] }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 404 });
+    expect((await getBoardDetail(board.id, owner.id, test.db)).tasks.map((row) => row.id)).toEqual([
+      task.id,
+    ]);
+
+    const frozen = await createProject({ name: "Frozen delete" }, owner.id, test.db);
+    const frozenBoard = await createBoard(
+      { name: "Frozen delete board", projectId: frozen.id },
+      owner.id,
+      test.db,
+    );
+    const frozenDetail = await getBoardDetail(frozenBoard.id, owner.id, test.db);
+    const frozenTask = await createTask(
+      frozenBoard.id,
+      { columnId: frozenDetail.columns[0]!.id, title: "Frozen" },
+      owner.id,
+      test.db,
+    );
+    await archiveProject(frozen.id, owner.id, test.db);
+    await expect(
+      deleteTasks({ taskIds: [frozenTask.id] }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await getBoardDetail(frozenBoard.id, owner.id, test.db)).tasks).toHaveLength(1);
   });
 });
 

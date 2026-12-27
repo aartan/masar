@@ -129,6 +129,69 @@ export function moveTaskSortedIntoColumn(
   return result;
 }
 
+/**
+ * Moves several tasks into a column. Manual order appends them to the target
+ * column in the given `taskIds` order (the caller passes visible order).
+ * Automatic sorts re-sort and renumber the target column, matching a single
+ * card move.
+ */
+export function moveTasksToColumn(
+  tasks: Task[],
+  taskIds: string[],
+  targetColumnId: string,
+  sort: TaskFilters["sort"] = "manual",
+  direction: SortDirection = DEFAULT_SORT_DIRECTION[sort],
+): Task[] {
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  const moving = Array.from(new Set(taskIds))
+    .map((id) => taskById.get(id))
+    .filter((task): task is Task => Boolean(task));
+  if (moving.length === 0) return tasks;
+
+  const movingIds = new Set(moving.map((task) => task.id));
+  const targetBefore = getOrderedTasks(tasks, targetColumnId);
+  const remaining = tasks.filter((task) => !movingIds.has(task.id));
+
+  let targetAfter: Task[];
+  if (sort === "manual") {
+    const targetRemaining = targetBefore.filter((task) => !movingIds.has(task.id));
+    if (
+      moving.every((task) => task.columnId === targetColumnId) &&
+      targetBefore
+        .slice(targetBefore.length - moving.length)
+        .every((task, index) => task.id === moving[index]?.id)
+    ) {
+      return tasks;
+    }
+    targetAfter = [
+      ...targetRemaining,
+      ...moving.map((task) => ({ ...task, columnId: targetColumnId })),
+    ];
+  } else {
+    targetAfter = sortTasks(
+      [
+        ...remaining.filter((task) => task.columnId === targetColumnId),
+        ...moving.map((task) => ({ ...task, columnId: targetColumnId })),
+      ],
+      sort,
+      direction,
+    );
+  }
+
+  const columnIds = Array.from(new Set(tasks.map((task) => task.columnId)));
+  if (!columnIds.includes(targetColumnId)) columnIds.push(targetColumnId);
+
+  const result: Task[] = [];
+  for (const columnId of columnIds) {
+    const columnTasks =
+      columnId === targetColumnId ? targetAfter : getOrderedTasks(remaining, columnId);
+    columnTasks.forEach((task, index) => {
+      result.push({ ...task, columnId, position: index });
+    });
+  }
+  return result;
+}
+
 export function buildTaskOrderPayload(
   tasks: Task[],
   columns: BoardColumn[],

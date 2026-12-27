@@ -24,6 +24,7 @@ import {
   Info,
   LayoutGrid,
   List,
+  ListChecks,
   Loader2,
   MoreHorizontal,
   PencilLine,
@@ -34,6 +35,7 @@ import { toast } from "sonner";
 
 import { BoardColumn } from "@/components/board/board-column";
 import { BoardListView } from "@/components/board/board-list-view";
+import { BulkActionBar } from "@/components/board/bulk-action-bar";
 import { FilterBar } from "@/components/board/filter-bar";
 import { TaskDetailSheet } from "@/components/board/task-detail-sheet";
 import {
@@ -68,6 +70,7 @@ import {
   moveTaskOverTask,
   moveTaskSortedIntoColumn,
   moveTaskToColumnEnd,
+  moveTasksToColumn,
   type TaskFilters,
 } from "@/lib/task-utils";
 import type {
@@ -138,6 +141,11 @@ export function BoardView({
     scrollByColumn: scrollBoardByColumn,
   } = useBoardHorizontalScroll(`${columns.length}:${readOnly}`);
   const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(initialTaskId ?? null);
+  const [selectionMode, setSelectionMode] = React.useState(false);
+  const [selectedTaskIds, setSelectedTaskIds] = React.useState<string[]>([]);
+  const [isBulkMoving, setIsBulkMoving] = React.useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = React.useState(false);
   const [newTaskOpen, setNewTaskOpen] = React.useState(false);
   const [newTaskColumnId, setNewTaskColumnId] = React.useState<string | undefined>();
   const [columnDialogOpen, setColumnDialogOpen] = React.useState(false);
@@ -178,6 +186,10 @@ export function BoardView({
       setLabels(initialData.labels);
       if (selectedTaskId && !initialData.tasks.some((task) => task.id === selectedTaskId)) {
         setSelectedTaskId(null);
+      }
+      if (readOnly || initialData.tasks.length === 0) {
+        setSelectionMode(false);
+        setSelectedTaskIds([]);
       }
     }
   }
@@ -227,10 +239,58 @@ export function BoardView({
   const filteredTasks = React.useMemo(() => filterAndSortTasks(tasks, filters), [tasks, filters]);
   const filtersActive = hasActiveFilters(filters);
   const sortActive = filters.sort !== "manual";
+  const selectionActive = selectionMode && !readOnly && tasks.length > 0;
   // Automatic sorts never freeze the board: cards stay draggable and drops
   // snap to the column's sorted slot. Filters still pause dragging because
   // hidden cards would make the landing position ambiguous.
-  const dragDisabled = readOnly || filtersActive || isReordering;
+  const dragDisabled = readOnly || filtersActive || isReordering || selectionActive;
+  const existingTaskIdSet = React.useMemo(() => new Set(tasks.map((task) => task.id)), [tasks]);
+  const selectedTaskIdSet = React.useMemo(
+    () => new Set(selectedTaskIds.filter((taskId) => existingTaskIdSet.has(taskId))),
+    [selectedTaskIds, existingTaskIdSet],
+  );
+  const visibleTasks = React.useMemo(
+    () =>
+      view === "board"
+        ? columns.flatMap((column) => getFilteredColumnTasks(tasks, column.id, filters))
+        : filteredTasks,
+    [view, columns, tasks, filters, filteredTasks],
+  );
+  const selectedTasks = React.useMemo(
+    () => visibleTasks.filter((task) => selectedTaskIdSet.has(task.id)),
+    [visibleTasks, selectedTaskIdSet],
+  );
+  const allVisibleSelected =
+    visibleTasks.length > 0 && visibleTasks.every((task) => selectedTaskIdSet.has(task.id));
+  const someVisibleSelected = visibleTasks.some((task) => selectedTaskIdSet.has(task.id));
+
+  React.useEffect(() => {
+    if (!selectionActive) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable='true'], [role='menu'], [role='dialog'], [role='alertdialog']",
+        )
+      ) {
+        return;
+      }
+      if (
+        document.querySelector(
+          "[role='dialog'][data-state='open'], [role='alertdialog'][data-state='open']",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setSelectionMode(false);
+      setSelectedTaskIds([]);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectionActive]);
+
   const doneColumnIds = new Set(
     columns.filter((column) => column.isDone).map((column) => column.id),
   );
@@ -306,6 +366,48 @@ export function BoardView({
     window.dispatchEvent(new Event(VIEW_CHANGE_EVENT));
   }
 
+  function toggleTaskSelection(taskId: string) {
+    setSelectedTaskIds((current) => {
+      const base = current.filter((id) => existingTaskIdSet.has(id));
+      return base.includes(taskId) ? base.filter((id) => id !== taskId) : [...base, taskId];
+    });
+  }
+
+  function setVisibleSelected(selected: boolean) {
+    const visibleIds = visibleTasks.map((task) => task.id);
+    if (selected) {
+      setSelectedTaskIds((current) => {
+        const next = current.filter((id) => existingTaskIdSet.has(id));
+        for (const taskId of visibleIds) {
+          if (!next.includes(taskId)) next.push(taskId);
+        }
+        return next;
+      });
+      return;
+    }
+    const visibleSet = new Set(visibleIds);
+    setSelectedTaskIds((current) =>
+      current.filter((taskId) => existingTaskIdSet.has(taskId) && !visibleSet.has(taskId)),
+    );
+  }
+
+  function handleFiltersChange(next: TaskFilters) {
+    const hidesTasks =
+      filters.query !== next.query ||
+      filters.due !== next.due ||
+      filters.columnId !== next.columnId ||
+      filters.blocked !== next.blocked ||
+      filters.priorities.join("|") !== next.priorities.join("|") ||
+      filters.labelIds.join("|") !== next.labelIds.join("|");
+    if (hidesTasks) setSelectedTaskIds([]);
+    setFilters(next);
+  }
+
+  function exitSelectionMode() {
+    setSelectionMode(false);
+    setSelectedTaskIds([]);
+  }
+
   function handleTaskUpdated(updated: Task) {
     taskMutationVersionRef.current += 1;
     const existing = tasks.find((task) => task.id === updated.id);
@@ -354,6 +456,9 @@ export function BoardView({
           : task,
       ),
     );
+    if (filters.labelIds.includes(labelId)) {
+      setSelectedTaskIds([]);
+    }
     setFilters((current) =>
       current.labelIds.includes(labelId)
         ? {
@@ -404,6 +509,76 @@ export function BoardView({
     }
   }
 
+  async function moveSelectedTasksToBoard(targetBoardId: string) {
+    if (selectedTasks.length === 0 || isBulkMoving) return;
+    const taskIds = selectedTasks.map((task) => task.id);
+    setIsBulkMoving(true);
+    try {
+      const { movedTaskIds } = await api<{ movedTaskIds: string[] }>("/api/tasks/move", {
+        method: "POST",
+        body: JSON.stringify({ taskIds, boardId: targetBoardId }),
+      });
+      taskMutationVersionRef.current += 1;
+      const movedSet = new Set(movedTaskIds);
+      setTasks((current) => current.filter((task) => !movedSet.has(task.id)));
+      if (selectedTaskId && movedSet.has(selectedTaskId)) {
+        setSelectedTaskId(null);
+        window.history.replaceState(null, "", `/boards/${board.id}`);
+      }
+      exitSelectionMode();
+      const targetBoard = boards.find((item) => item.id === targetBoardId);
+      const count = movedTaskIds.length;
+      toast.success(`${count} ${count === 1 ? "task" : "tasks"} moved`, {
+        description: `Now in ${targetBoard?.name ?? "another space"}`,
+      });
+      void refreshBoards();
+    } catch (error) {
+      await reloadBoard().catch(() => undefined);
+      toast.error(taskIds.length === 1 ? "Could not move task" : "Could not move tasks", {
+        description: errorMessage(error),
+      });
+    } finally {
+      setIsBulkMoving(false);
+    }
+  }
+
+  async function deleteSelectedTasks() {
+    const taskIds = selectedTasks.map((task) => task.id);
+    if (taskIds.length === 0) {
+      setBulkDeleteOpen(false);
+      return;
+    }
+    setIsBulkDeleting(true);
+    try {
+      const { deletedTaskIds } = await api<{ deletedTaskIds: string[] }>("/api/tasks/delete", {
+        method: "POST",
+        body: JSON.stringify({ taskIds }),
+      });
+      taskMutationVersionRef.current += 1;
+      const deletedSet = new Set(deletedTaskIds);
+      setTasks((current) => current.filter((task) => !deletedSet.has(task.id)));
+      if (selectedTaskId && deletedSet.has(selectedTaskId)) {
+        setSelectedTaskId(null);
+        window.history.replaceState(null, "", `/boards/${board.id}`);
+      }
+      setBulkDeleteOpen(false);
+      exitSelectionMode();
+      const count = deletedTaskIds.length;
+      toast.success(`${count} ${count === 1 ? "task" : "tasks"} deleted`);
+      void refreshBoards();
+    } catch (error) {
+      const reconciled = await reloadBoard().catch(() => null);
+      if (reconciled && taskIds.every((id) => !reconciled.tasks.some((task) => task.id === id))) {
+        setBulkDeleteOpen(false);
+      }
+      toast.error(taskIds.length === 1 ? "Could not delete task" : "Could not delete tasks", {
+        description: errorMessage(error),
+      });
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  }
+
   async function deleteTaskFromCard() {
     if (!deleteTaskTarget) return;
     try {
@@ -438,12 +613,17 @@ export function BoardView({
     }
   }
 
-  async function commitTaskOrder(nextTasks: Task[], previousTasks: Task[], columnName?: string) {
+  async function commitTaskOrder(
+    nextTasks: Task[],
+    previousTasks: Task[],
+    columnName?: string,
+    messages?: { success?: string; error?: string },
+  ): Promise<boolean> {
     const version = ++taskMutationVersionRef.current;
     queuedCommitsRef.current += 1;
     setIsReordering(true);
 
-    const run = async () => {
+    const run = async (): Promise<boolean> => {
       try {
         const data = await api<{ tasks: Task[] }>(`/api/boards/${board.id}/tasks/reorder`, {
           method: "POST",
@@ -451,7 +631,9 @@ export function BoardView({
         });
         if (version === taskMutationVersionRef.current) {
           setTasks(data.tasks);
-          if (columnName) {
+          if (messages?.success) {
+            toast.success(messages.success);
+          } else if (columnName) {
             toast.success(`Moved to ${columnName}`);
           }
         } else if (queuedCommitsRef.current <= 1) {
@@ -462,15 +644,17 @@ export function BoardView({
           await reloadBoard().catch(() => undefined);
         }
         void refreshBoards();
+        return true;
       } catch (error) {
         if (version === taskMutationVersionRef.current) {
           setTasks(previousTasks);
-          toast.error("Could not save the new order", {
+          toast.error(messages?.error ?? "Could not save the new order", {
             description: errorMessage(error),
           });
         } else if (queuedCommitsRef.current <= 1) {
           await reloadBoard().catch(() => undefined);
         }
+        return false;
       } finally {
         queuedCommitsRef.current -= 1;
         if (queuedCommitsRef.current === 0) {
@@ -485,6 +669,31 @@ export function BoardView({
       () => undefined,
     );
     return tail;
+  }
+
+  async function moveSelectedTasksToColumn(columnId: string) {
+    const target = columns.find((column) => column.id === columnId);
+    if (!target || selectedTasks.length === 0) return;
+    const selectedIds = selectedTasks.map((task) => task.id);
+    const next = moveTasksToColumn(
+      tasks,
+      selectedIds,
+      columnId,
+      filters.sort,
+      filters.sortDirection,
+    );
+    if (next === tasks) return;
+    setTasks(next);
+    const count = selectedIds.length;
+    const saved = await commitTaskOrder(next, tasks, undefined, {
+      success: `Moved ${count} ${count === 1 ? "task" : "tasks"} to ${target.name}`,
+      error: "Could not move tasks",
+    });
+    if (saved) {
+      exitSelectionMode();
+    } else {
+      await reloadBoard().catch(() => undefined);
+    }
   }
 
   async function moveTask(taskId: string, columnId: string) {
@@ -869,6 +1078,24 @@ export function BoardView({
               </div>
               {!readOnly && (
                 <>
+                  {tasks.length > 0 && (
+                    <Button
+                      variant={selectionActive ? "secondary" : "outline"}
+                      size="sm"
+                      onClick={() =>
+                        selectionActive ? exitSelectionMode() : setSelectionMode(true)
+                      }
+                      aria-pressed={selectionActive}
+                      aria-label={selectionActive ? "Exit selection mode" : "Select tasks"}
+                      disabled={isReordering || isBulkMoving || isBulkDeleting}
+                      className="h-8"
+                    >
+                      <ListChecks className="size-3.5" />
+                      <span className="hidden sm:inline">
+                        {selectionActive ? "Done" : "Select"}
+                      </span>
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     onClick={() => {
@@ -916,7 +1143,7 @@ export function BoardView({
         <div className="px-4 pt-3 pb-3 sm:px-6">
           <FilterBar
             filters={filters}
-            onChange={setFilters}
+            onChange={handleFiltersChange}
             columns={columns}
             labels={labels}
             visibleCount={filteredTasks.length}
@@ -924,13 +1151,32 @@ export function BoardView({
           />
         </div>
 
+        {selectionActive && (
+          <div className="border-t border-border/50 bg-muted/20 px-4 py-2 sm:px-6">
+            <BulkActionBar
+              selectedTasks={selectedTasks}
+              visibleCount={visibleTasks.length}
+              allVisibleSelected={allVisibleSelected}
+              someVisibleSelected={someVisibleSelected}
+              columns={columns}
+              currentBoardId={board.id}
+              busy={isReordering || isBulkMoving || isBulkDeleting}
+              onSelectAllChange={setVisibleSelected}
+              onMoveToColumn={(columnId) => void moveSelectedTasksToColumn(columnId)}
+              onMoveToBoard={(targetBoardId) => void moveSelectedTasksToBoard(targetBoardId)}
+              onDelete={() => setBulkDeleteOpen(true)}
+              onClearSelection={() => setSelectedTaskIds([])}
+            />
+          </div>
+        )}
+
         {view === "board" && filtersActive && (
           <div className="flex items-center gap-2 border-t border-border/50 bg-muted/25 px-4 py-1.5 text-[10.5px] text-muted-foreground sm:px-6">
             <Info className="size-3" />
             Filters are active — reordering is paused.
             <button
               type="button"
-              onClick={() => setFilters({ ...EMPTY_FILTERS })}
+              onClick={() => handleFiltersChange({ ...EMPTY_FILTERS })}
               className="font-medium text-primary hover:underline"
             >
               Clear filters
@@ -943,7 +1189,7 @@ export function BoardView({
         {view === "board" ? (
           <DndContext
             id="masar-board"
-            sensors={readOnly ? [] : sensors}
+            sensors={readOnly || selectionActive ? [] : sensors}
             collisionDetection={collisionDetection}
             onDragStart={handleDragStart}
             onDragOver={handleDragOver}
@@ -972,6 +1218,9 @@ export function BoardView({
                   filtersActive={filtersActive}
                   dragDisabled={dragDisabled}
                   readOnly={readOnly}
+                  selectionMode={selectionActive}
+                  selectedTaskIds={selectedTaskIdSet}
+                  onToggleTaskSelection={toggleTaskSelection}
                   canMoveLeft={index > 0}
                   canMoveRight={index < columns.length - 1}
                   onOpenNewTask={(columnId) => {
@@ -986,7 +1235,7 @@ export function BoardView({
                   onToggleDone={(target) => void toggleColumnDone(target)}
                   onMoveColumn={moveColumnByDirection}
                   onDeleteColumn={(target) => setDeleteColumnTarget(target)}
-                  onClearFilters={() => setFilters({ ...EMPTY_FILTERS })}
+                  onClearFilters={() => handleFiltersChange({ ...EMPTY_FILTERS })}
                   taskHandlers={{
                     onOpenTask: openTask,
                     onDuplicateTask: (task) => void duplicateTask(task),
@@ -1038,8 +1287,11 @@ export function BoardView({
             columns={columns}
             labels={labels}
             filtered={filtersActive}
+            selectionMode={selectionActive}
+            selectedTaskIds={selectedTaskIdSet}
+            onToggleTaskSelection={toggleTaskSelection}
             onOpenTask={openTask}
-            onClearFilters={() => setFilters({ ...EMPTY_FILTERS })}
+            onClearFilters={() => handleFiltersChange({ ...EMPTY_FILTERS })}
           />
         )}
       </div>
@@ -1110,6 +1362,31 @@ export function BoardView({
         }
         confirmLabel="Delete task"
         onConfirm={deleteTaskFromCard}
+      />
+
+      <ConfirmDialog
+        open={bulkDeleteOpen && selectedTasks.length > 0}
+        onOpenChange={(open) => {
+          if (!open && !isBulkDeleting) setBulkDeleteOpen(false);
+        }}
+        title={
+          selectedTasks.length === 1 ? "Delete this task?" : `Delete ${selectedTasks.length} tasks?`
+        }
+        description={
+          selectedTasks.length === 1 ? (
+            <>
+              <span className="font-medium text-foreground">{selectedTasks[0]?.title}</span> and its
+              subtasks and comments will be permanently removed.
+            </>
+          ) : (
+            <>
+              The {selectedTasks.length} selected tasks and their subtasks and comments will be
+              permanently removed.
+            </>
+          )
+        }
+        confirmLabel={selectedTasks.length === 1 ? "Delete task" : "Delete tasks"}
+        onConfirm={deleteSelectedTasks}
       />
 
       <ConfirmDialog

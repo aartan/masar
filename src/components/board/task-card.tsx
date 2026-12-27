@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MoveToBoardMenu } from "@/components/board/move-to-board-menu";
+import { SelectionIndicator } from "@/components/board/selection-indicator";
 import {
   SizeBadge,
   DueDateChip,
@@ -43,11 +44,14 @@ export function TaskCard({
   labels,
   disabled,
   readOnly = false,
+  selectionMode = false,
+  selected = false,
   onOpen,
   onDuplicate,
   onMoveTo,
   onMoveToBoard,
   onDelete,
+  onToggleSelect,
 }: {
   task: Task;
   column: BoardColumn;
@@ -55,11 +59,14 @@ export function TaskCard({
   labels: Label[];
   disabled?: boolean;
   readOnly?: boolean;
+  selectionMode?: boolean;
+  selected?: boolean;
   onOpen: () => void;
   onDuplicate: () => void;
   onMoveTo: (columnId: string) => void;
   onMoveToBoard: (boardId: string) => void;
   onDelete: () => void;
+  onToggleSelect?: () => void;
 }) {
   const {
     attributes,
@@ -72,7 +79,7 @@ export function TaskCard({
   } = useSortable({
     id: task.id,
     data: { type: "task", taskId: task.id, columnId: task.columnId },
-    disabled,
+    disabled: disabled || selectionMode,
   });
 
   const style = {
@@ -97,33 +104,39 @@ export function TaskCard({
       data-task-id={task.id}
       data-column-id={column.id}
       tabIndex={0}
-      role="button"
-      aria-label={`Open task: ${task.title}`}
-      onClick={onOpen}
-      onPointerDown={handlePointerDown}
+      role={selectionMode ? "checkbox" : "button"}
+      aria-checked={selectionMode ? selected : undefined}
+      aria-label={selectionMode ? `Select task: ${task.title}` : `Open task: ${task.title}`}
+      onClick={() => (selectionMode ? onToggleSelect?.() : onOpen())}
+      onPointerDown={selectionMode ? undefined : handlePointerDown}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           if (event.target === event.currentTarget) {
             event.preventDefault();
-            onOpen();
+            if (selectionMode) onToggleSelect?.();
+            else onOpen();
           }
         }
       }}
       className={cn(
         "group relative cursor-pointer rounded-xl border border-border/75 bg-card p-3 dark:border-border text-left shadow-soft outline-none transition-[border-color,box-shadow,opacity,transform] hover:border-border hover:shadow-float focus-visible:ring-2 focus-visible:ring-ring",
+        selected && "border-primary/70 ring-1 ring-primary/25 hover:border-primary/80",
         isDragging && "opacity-35",
       )}
     >
       <div className="flex min-h-6 items-start justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1 pt-0.5">
-          {taskLabels.map((label) => (
-            <LabelChip key={label.id} label={label} />
-          ))}
-          {extraLabels > 0 && (
-            <span className="text-[10px] font-medium text-muted-foreground">+{extraLabels}</span>
-          )}
+        <div className="flex min-w-0 items-start gap-2">
+          {selectionMode && <SelectionIndicator checked={selected} className="mt-0.5" />}
+          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+            {taskLabels.map((label) => (
+              <LabelChip key={label.id} label={label} />
+            ))}
+            {extraLabels > 0 && (
+              <span className="text-[10px] font-medium text-muted-foreground">+{extraLabels}</span>
+            )}
+          </div>
         </div>
-        {!readOnly && (
+        {!readOnly && !selectionMode && (
           <div
             className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
             onClick={(event) => event.stopPropagation()}
@@ -186,7 +199,7 @@ export function TaskCard({
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
                 )}
-                <MoveToBoardMenu task={task} onMoveToBoard={onMoveToBoard} />
+                <MoveToBoardMenu boardId={task.boardId} onMoveToBoard={onMoveToBoard} />
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={onDelete}>
                   <Trash2 />

@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
-import { columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
+import { boards, columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { Comment, Subtask, Task, TaskDetail } from "@/lib/types";
 import type {
   ReorderTasksInput,
+  TaskBulkDeleteInput,
+  TaskBulkMoveInput,
   TaskCreateInput,
   TaskMoveInput,
   TaskUpdateInput,
@@ -198,6 +200,21 @@ export async function updateTask(
   return getTaskDetail(taskId, ownerId, database);
 }
 
+async function resolveBoardMoveTarget(database: AppDatabase, boardId: string, ownerId: string) {
+  const targetBoard = await assertBoardWritable(database, boardId, ownerId);
+  if (targetBoard.type !== "kanban") {
+    throw new ApiError("Tasks can only be moved to Kanban spaces.", 400);
+  }
+
+  const targetColumns = await fetchColumns(database, boardId, ownerId);
+  const targetColumn =
+    targetColumns.find((column) => column.name.toLowerCase() === "to do") ?? targetColumns[0];
+  if (!targetColumn) {
+    throw new ApiError("The destination space has no columns.", 400);
+  }
+  return targetColumn;
+}
+
 /**
  * Moves a task to another Kanban board. The task keeps its title, description,
  * priority, complexity and due date, and its subtasks, comments and images
@@ -217,18 +234,7 @@ export async function moveTaskToBoard(
     throw new ApiError("The task is already on this space.", 400);
   }
 
-  const targetBoard = await assertBoardWritable(database, input.boardId, ownerId);
-  if (targetBoard.type !== "kanban") {
-    throw new ApiError("Tasks can only be moved to Kanban spaces.", 400);
-  }
-
-  const targetColumns = await fetchColumns(database, input.boardId, ownerId);
-  const targetColumn =
-    targetColumns.find((column) => column.name.toLowerCase() === "to do") ?? targetColumns[0];
-  if (!targetColumn) {
-    throw new ApiError("The destination space has no columns.", 400);
-  }
-
+  const targetColumn = await resolveBoardMoveTarget(database, input.boardId, ownerId);
   const position = await nextTaskPosition(database, targetColumn.id);
   const now = new Date();
 
@@ -250,28 +256,131 @@ export async function moveTaskToBoard(
   return getTaskDetail(taskId, ownerId, database);
 }
 
+/**
+ * Moves several tasks to another Kanban board in a single transaction.
+ * Validation happens before any write so a bad id, archived space or invalid
+ * destination cannot leave a partially moved selection. The tasks land at the
+ * end of the destination board's default column in the given order.
+ */
+async function loadWritableTasks(database: AppDatabase, taskIds: string[], ownerId: string) {
+  const rows = await database
+    .select({ task: tasks })
+    .from(tasks)
+    .innerJoin(boards, eq(tasks.boardId, boards.id))
+    .where(and(eq(boards.ownerId, ownerId), inArray(tasks.id, taskIds)));
+  const taskById = new Map(rows.map((row) => [row.task.id, row.task]));
+  if (taskById.size !== taskIds.length) {
+    throw new ApiError("Task not found.", 404);
+  }
+
+  const sourceBoardIds = new Set(Array.from(taskById.values()).map((task) => task.boardId));
+  for (const boardId of sourceBoardIds) {
+    await assertBoardWritable(database, boardId, ownerId);
+  }
+  return taskById;
+}
+
+export async function moveTasksToBoard(
+  input: TaskBulkMoveInput,
+  ownerId: string,
+  database: AppDatabase = getDb(),
+): Promise<string[]> {
+  const taskIds = Array.from(new Set(input.taskIds));
+  if (taskIds.length === 0) {
+    throw new ApiError("Select at least one task.", 400);
+  }
+  if (taskIds.length !== input.taskIds.length) {
+    throw new ApiError("Each task can only be moved once.", 400);
+  }
+
+  const taskById = await loadWritableTasks(database, taskIds, ownerId);
+  if (taskIds.some((taskId) => taskById.get(taskId)?.boardId === input.boardId)) {
+    throw new ApiError("The task is already on this space.", 400);
+  }
+
+  const targetColumn = await resolveBoardMoveTarget(database, input.boardId, ownerId);
+  const startPosition = await nextTaskPosition(database, targetColumn.id);
+  const now = new Date();
+
+  await database.transaction(async (tx) => {
+    for (const [index, taskId] of taskIds.entries()) {
+      await tx
+        .update(tasks)
+        .set({
+          boardId: input.boardId,
+          columnId: targetColumn.id,
+          position: startPosition + index,
+          completedAt: targetColumn.isDone ? now : null,
+          updatedAt: now,
+        })
+        .where(eq(tasks.id, taskId));
+    }
+
+    await tx.delete(taskLabels).where(inArray(taskLabels.taskId, taskIds));
+  });
+
+  return taskIds;
+}
+
+/**
+ * Deletes several tasks atomically. Validation happens before the transaction
+ * so one bad id, archived board or unauthorized task leaves the whole selection
+ * untouched. Child rows follow via foreign-key cascades; image cache and
+ * storage cleanup runs afterwards as a best-effort step because the database
+ * deletion is already committed and authoritative.
+ */
+export async function deleteTasks(
+  input: TaskBulkDeleteInput,
+  ownerId: string,
+  database: AppDatabase = getDb(),
+  images: SceneImageStorage | null = premiumImageClient(),
+): Promise<string[]> {
+  const taskIds = Array.from(new Set(input.taskIds));
+  if (taskIds.length === 0) {
+    throw new ApiError("Select at least one task.", 400);
+  }
+  if (taskIds.length !== input.taskIds.length) {
+    throw new ApiError("Each task can only be deleted once.", 400);
+  }
+
+  const taskById = await loadWritableTasks(database, taskIds, ownerId);
+  const imageRows = await database
+    .select({ taskId: taskImages.taskId, url: taskImages.url })
+    .from(taskImages)
+    .where(inArray(taskImages.taskId, taskIds));
+  const urlsByBoard = new Map<string, string[]>();
+  for (const row of imageRows) {
+    const boardId = taskById.get(row.taskId)?.boardId;
+    if (!boardId) continue;
+    const urls = urlsByBoard.get(boardId) ?? [];
+    urls.push(row.url);
+    urlsByBoard.set(boardId, urls);
+  }
+
+  await database.transaction(async (tx) => {
+    await tx.delete(tasks).where(inArray(tasks.id, taskIds));
+  });
+
+  // Duplicated tasks share the same URLs, so only unreferenced objects are
+  // removed. Cache rows are board-scoped and shared by those duplicates too.
+  for (const [boardId, urls] of urlsByBoard) {
+    try {
+      await cleanupDeletedTaskImages(boardId, urls, database, images);
+    } catch (error) {
+      console.warn("[masar] could not clean up deleted task images", error);
+    }
+  }
+
+  return taskIds;
+}
+
 export async function deleteTask(
   taskId: string,
   ownerId: string,
   database: AppDatabase = getDb(),
   images: SceneImageStorage | null = premiumImageClient(),
 ): Promise<void> {
-  const task = await assertTaskWritable(database, taskId, ownerId);
-  const imageRows = await database
-    .select({ url: taskImages.url })
-    .from(taskImages)
-    .where(eq(taskImages.taskId, taskId));
-
-  await database.delete(tasks).where(eq(tasks.id, taskId));
-
-  // Duplicated tasks share the same URLs, so only unreferenced objects are
-  // removed. Cache rows are board-scoped and shared by those duplicates too.
-  await cleanupDeletedTaskImages(
-    task.boardId,
-    imageRows.map((row) => row.url),
-    database,
-    images,
-  );
+  await deleteTasks({ taskIds: [taskId] }, ownerId, database, images);
 }
 
 export async function duplicateTask(

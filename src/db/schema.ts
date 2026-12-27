@@ -25,9 +25,11 @@ const updatedAt = () =>
     .default(sql`(unixepoch() * 1000)`);
 
 /**
- * Authentication tables are managed by Better Auth. They use plural table
- * names because the server and test helpers pass `usePlural: true` to the
- * Drizzle adapter.
+ * Authentication tables retained from the former hosted app. Auth, sessions,
+ * and password hashing now live in the premium sync API (`masar-api`); the
+ * desktop only ever inserts its implicit `local-user` row (see
+ * `src/lib/server/desktop.ts`) and the mirror users created during sync.
+ * Tables use plural names for compatibility with the original Drizzle adapter.
  */
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),

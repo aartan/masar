@@ -30,6 +30,7 @@ Two independently deployable projects:
 ### Premium Sync API (`masar-sync-api`)
 
 - Node.js + TypeScript + Hono.
+- Lives in the sibling repo folder `masar-api` (package name `masar-sync-api`).
 - PostgreSQL through Knex 3, with up/down migrations.
 - Dedicated PostgreSQL schema (`masar_sync` by default) so the existing `masar`
   database can be used without modifying other data.
@@ -80,7 +81,8 @@ claimed by the implicit `local-user` account on startup.
 Local and premium workspaces are separate databases, exactly like the original
 two-mode desktop app:
 
-- The local workspace lives in `masar.db` and is never read or written by
+- The local workspace lives in `masar.db` (in the Electron user-data
+  directory; `data/app.db` in development) and is never read or written by
   sync. It is what the app shows while signed out.
 - Every premium account gets its own mirror database `sync/<user-id>.db`.
   The Electron main process restarts the loopback API against the matching
@@ -125,3 +127,13 @@ mirror (cursor 0) and pulls the complete workspace from the API.
   multi-instance deployments.
 - Linux token encryption needs a system keyring. `MASAR_ALLOW_PLAINTEXT_TOKEN=1`
   is an explicit development-only fallback.
+
+## Related documents
+
+- `docs/decisions/` — ADRs for the decisions summarised above (0001 local-first,
+  0002 workspace separation, 0003 sync protocol, 0004 Electron security,
+  0005 migration strategy).
+- `docs/api-contracts/sync-protocol.md` — the premium API wire contract, kept
+  in sync with the `masar-api` repo.
+- `GLOSSARY.md` — canonical domain vocabulary; `CONSTRAINTS.md` — architectural
+  constraints and their verification.

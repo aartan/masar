@@ -11,5 +11,11 @@ test-results/
 
 drizzle/meta/
 
+# Vendored third-party skills stay byte-identical to upstream (skills-lock.json
+# hashes); only the Masar-authored skills are formatted by this repo.
+.agents/skills/
+!.agents/skills/masar-*/
+
 package-lock.json
+skills-lock.json
 *.tsbuildinfo

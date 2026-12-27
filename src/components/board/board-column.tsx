@@ -45,6 +45,9 @@ export function BoardColumn({
   filtersActive,
   dragDisabled,
   readOnly = false,
+  selectionMode,
+  selectedTaskIds,
+  onToggleTaskSelection,
   canMoveLeft,
   canMoveRight,
   onOpenNewTask,
@@ -64,6 +67,9 @@ export function BoardColumn({
   filtersActive: boolean;
   dragDisabled: boolean;
   readOnly?: boolean;
+  selectionMode: boolean;
+  selectedTaskIds: ReadonlySet<string>;
+  onToggleTaskSelection: (taskId: string) => void;
   canMoveLeft: boolean;
   canMoveRight: boolean;
   onOpenNewTask: (columnId: string) => void;
@@ -238,11 +244,14 @@ export function BoardColumn({
                 labels={labels}
                 disabled={dragDisabled}
                 readOnly={readOnly}
+                selectionMode={selectionMode}
+                selected={selectedTaskIds.has(task.id)}
                 onOpen={() => taskHandlers.onOpenTask(task.id)}
                 onDuplicate={() => taskHandlers.onDuplicateTask(task)}
                 onMoveTo={(columnId) => taskHandlers.onMoveTask(task.id, columnId)}
                 onMoveToBoard={(boardId) => taskHandlers.onMoveTaskToBoard(task, boardId)}
                 onDelete={() => taskHandlers.onDeleteTask(task)}
+                onToggleSelect={() => onToggleTaskSelection(task.id)}
               />
             ))}
 

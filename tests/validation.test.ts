@@ -15,6 +15,8 @@ import {
   searchQuerySchema,
   subtaskCreateSchema,
   subtaskUpdateSchema,
+  taskBulkDeleteSchema,
+  taskBulkMoveSchema,
   taskCreateSchema,
   taskDraftSaveSchema,
   taskImageCreateSchema,
@@ -203,6 +205,26 @@ describe("task schemas", () => {
       }).success,
     ).toBe(true);
     expect(reorderTasksSchema.safeParse({ columns: [] }).success).toBe(false);
+  });
+
+  it("validates bulk task move payloads", () => {
+    expect(taskBulkMoveSchema.parse({ taskIds: ["task-1", "task-2"], boardId: "board-2" })).toEqual(
+      { taskIds: ["task-1", "task-2"], boardId: "board-2" },
+    );
+    expect(taskBulkMoveSchema.safeParse({ taskIds: [], boardId: "board-2" }).success).toBe(false);
+    expect(
+      taskBulkMoveSchema.safeParse({ taskIds: ["task-1", "task-1"], boardId: "board-2" }).success,
+    ).toBe(false);
+    expect(taskBulkMoveSchema.safeParse({ taskIds: ["task-1"] }).success).toBe(false);
+  });
+
+  it("validates bulk task delete payloads", () => {
+    expect(taskBulkDeleteSchema.parse({ taskIds: ["task-1", "task-2"] })).toEqual({
+      taskIds: ["task-1", "task-2"],
+    });
+    expect(taskBulkDeleteSchema.safeParse({ taskIds: [] }).success).toBe(false);
+    expect(taskBulkDeleteSchema.safeParse({ taskIds: ["task-1", "task-1"] }).success).toBe(false);
+    expect(taskBulkDeleteSchema.safeParse({}).success).toBe(false);
   });
 
   it("parses query strings with optional filters", () => {

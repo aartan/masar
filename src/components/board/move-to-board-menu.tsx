@@ -3,16 +3,118 @@
 import * as React from "react";
 import { Check, LayoutGrid } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useWorkspace } from "@/components/layout/workspace-provider";
 import { comparePosition, folderPathLabel } from "@/lib/folder-tree";
-import type { BoardSummary, Task } from "@/lib/types";
+import type { BoardSummary, FolderSummary, ProjectSummary } from "@/lib/types";
+
+type MoveDestinations = {
+  currentBoard: BoardSummary | undefined;
+  activeProjects: ProjectSummary[];
+  kanbanBoards: BoardSummary[];
+  unplacedBoards: BoardSummary[];
+  folders: FolderSummary[];
+};
+
+function useMoveToBoardDestinations(boardId: string): MoveDestinations | null {
+  const { boards, folders, projects } = useWorkspace();
+  const currentBoard = boards.find((item) => item.id === boardId);
+  const archivedProjectIds = new Set(
+    projects.filter((project) => project.archived).map((project) => project.id),
+  );
+  const kanbanBoards = boards.filter((item) => item.type === "kanban");
+  const activeProjects = projects.filter((project) => !project.archived);
+  const projectIds = new Set(activeProjects.map((project) => project.id));
+
+  const destinationCount = kanbanBoards.filter((item) => item.id !== boardId).length;
+  if (destinationCount === 0) return null;
+
+  // Boards whose project is missing entirely (corrupt sync data or legacy
+  // rows) would otherwise become unreachable; list them at the end.
+  const unplacedBoards = kanbanBoards.filter(
+    (item) =>
+      item.id !== boardId &&
+      (item.projectId === null ||
+        (!projectIds.has(item.projectId) && !archivedProjectIds.has(item.projectId))),
+  );
+
+  return { currentBoard, activeProjects, kanbanBoards, unplacedBoards, folders };
+}
+
+function MoveToBoardItems({
+  boardId,
+  currentBoard,
+  activeProjects,
+  kanbanBoards,
+  unplacedBoards,
+  folders,
+  onMoveToBoard,
+}: MoveDestinations & {
+  boardId: string;
+  onMoveToBoard: (boardId: string) => void;
+}) {
+  return (
+    <>
+      {currentBoard && (
+        <DropdownMenuItem disabled>
+          <Check />
+          <span className="truncate">{currentBoard.name}</span>
+          <span className="ml-auto shrink-0 pl-2 text-[10.5px] text-muted-foreground">Current</span>
+        </DropdownMenuItem>
+      )}
+      {currentBoard && <DropdownMenuSeparator />}
+      {activeProjects.map((project) => {
+        const destinations = kanbanBoards
+          .filter((board) => board.projectId === project.id && board.id !== boardId)
+          .sort((a, b) => {
+            const aPath = folderPathLabel(folders, a.folderId);
+            const bPath = folderPathLabel(folders, b.folderId);
+            const aRoot = aPath === "Project root";
+            const bRoot = bPath === "Project root";
+            if (aRoot !== bRoot) return aRoot ? -1 : 1;
+            if (!aRoot && aPath !== bPath) return aPath.localeCompare(bPath);
+            return comparePosition(a, b);
+          });
+        if (destinations.length === 0) return null;
+        return (
+          <DropdownMenuSub key={project.id}>
+            <DropdownMenuSubTrigger>
+              <span className="truncate">{project.name}</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-48">
+              {destinations.map((board) => (
+                <BoardItem
+                  key={board.id}
+                  board={board}
+                  path={board.folderId ? folderPathLabel(folders, board.folderId) : undefined}
+                  onSelect={onMoveToBoard}
+                />
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        );
+      })}
+      {unplacedBoards.length > 0 && (
+        <>
+          <DropdownMenuSeparator />
+          {unplacedBoards.map((board) => (
+            <BoardItem key={board.id} board={board} onSelect={onMoveToBoard} />
+          ))}
+        </>
+      )}
+    </>
+  );
+}
 
 /**
  * The "Move to board" submenu of a task card's actions menu. Destinations are
@@ -23,34 +125,14 @@ import type { BoardSummary, Task } from "@/lib/types";
  * board is shown at the top, disabled.
  */
 export function MoveToBoardMenu({
-  task,
+  boardId,
   onMoveToBoard,
 }: {
-  task: Task;
+  boardId: string;
   onMoveToBoard: (boardId: string) => void;
 }) {
-  const { boards, folders, projects } = useWorkspace();
-  const currentBoard = boards.find((item) => item.id === task.boardId);
-  const archivedProjectIds = new Set(
-    projects.filter((project) => project.archived).map((project) => project.id),
-  );
-  const kanbanBoards = boards.filter((item) => item.type === "kanban");
-  const activeProjects = projects.filter((project) => !project.archived);
-  const projectIds = new Set(activeProjects.map((project) => project.id));
-
-  const destinationCount = kanbanBoards.filter((item) => item.id !== task.boardId).length;
-
-  // Boards whose project is missing entirely (corrupt sync data or legacy
-  // rows) would otherwise become unreachable; list them at the end.
-  const unplacedBoards = kanbanBoards.filter(
-    (item) =>
-      item.id !== task.boardId &&
-      (item.projectId === null ||
-        (!projectIds.has(item.projectId) && !archivedProjectIds.has(item.projectId))),
-  );
-
-  // Hide the entry entirely when there is nowhere to move the task to.
-  if (destinationCount === 0) return null;
+  const destinations = useMoveToBoardDestinations(boardId);
+  if (!destinations) return null;
 
   return (
     <DropdownMenuSub>
@@ -59,57 +141,37 @@ export function MoveToBoardMenu({
         Move to board
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-48">
-        {currentBoard && (
-          <DropdownMenuItem disabled>
-            <Check />
-            <span className="truncate">{currentBoard.name}</span>
-            <span className="ml-auto shrink-0 pl-2 text-[10.5px] text-muted-foreground">
-              Current
-            </span>
-          </DropdownMenuItem>
-        )}
-        {currentBoard && destinationCount > 0 && <DropdownMenuSeparator />}
-        {activeProjects.map((project) => {
-          const destinations = kanbanBoards
-            .filter((board) => board.projectId === project.id && board.id !== task.boardId)
-            .sort((a, b) => {
-              const aPath = folderPathLabel(folders, a.folderId);
-              const bPath = folderPathLabel(folders, b.folderId);
-              const aRoot = aPath === "Project root";
-              const bRoot = bPath === "Project root";
-              if (aRoot !== bRoot) return aRoot ? -1 : 1;
-              if (!aRoot && aPath !== bPath) return aPath.localeCompare(bPath);
-              return comparePosition(a, b);
-            });
-          if (destinations.length === 0) return null;
-          return (
-            <DropdownMenuSub key={project.id}>
-              <DropdownMenuSubTrigger>
-                <span className="truncate">{project.name}</span>
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-48">
-                {destinations.map((board) => (
-                  <BoardItem
-                    key={board.id}
-                    board={board}
-                    path={board.folderId ? folderPathLabel(folders, board.folderId) : undefined}
-                    onSelect={onMoveToBoard}
-                  />
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          );
-        })}
-        {unplacedBoards.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            {unplacedBoards.map((board) => (
-              <BoardItem key={board.id} board={board} onSelect={onMoveToBoard} />
-            ))}
-          </>
-        )}
+        <MoveToBoardItems boardId={boardId} {...destinations} onMoveToBoard={onMoveToBoard} />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
+  );
+}
+
+/** Standalone destination picker used by the bulk action toolbar. */
+export function MoveToBoardDropdown({
+  boardId,
+  onMoveToBoard,
+  disabled,
+}: {
+  boardId: string;
+  onMoveToBoard: (boardId: string) => void;
+  disabled?: boolean;
+}) {
+  const destinations = useMoveToBoardDestinations(boardId);
+  if (!destinations) return null;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="xs" disabled={disabled}>
+          <LayoutGrid className="size-3.5" />
+          Move to board
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <MoveToBoardItems boardId={boardId} {...destinations} onMoveToBoard={onMoveToBoard} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

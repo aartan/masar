@@ -15,9 +15,11 @@ import {
 } from "@/lib/server/task-dependencies";
 import {
   deleteTask,
+  deleteTasks,
   duplicateTask,
   getTaskDetail,
   moveTaskToBoard,
+  moveTasksToBoard,
   updateTask,
 } from "@/lib/server/tasks";
 import {
@@ -25,6 +27,8 @@ import {
   searchQuerySchema,
   subtaskCreateSchema,
   subtaskUpdateSchema,
+  taskBulkDeleteSchema,
+  taskBulkMoveSchema,
   taskDependencyCreateSchema,
   taskImageCreateSchema,
   taskImageReuploadSchema,
@@ -57,6 +61,26 @@ taskRoutes.get("/search", async (c) => {
     const user = await requireApiUser();
     const input = searchQuerySchema.parse({ q: c.req.query("q") ?? "" });
     return jsonOk({ results: await searchTasks(user.id, input.q) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+taskRoutes.post("/tasks/move", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, taskBulkMoveSchema);
+    return jsonOk({ movedTaskIds: await moveTasksToBoard(input, user.id) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+taskRoutes.post("/tasks/delete", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, taskBulkDeleteSchema);
+    return jsonOk({ deletedTaskIds: await deleteTasks(input, user.id) });
   } catch (error) {
     return handleRouteError(error);
   }

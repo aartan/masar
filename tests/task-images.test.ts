@@ -6,7 +6,13 @@ import { getClient, getDb } from "@/db";
 import { boards, imageCache, taskImages } from "@/db/schema";
 import { createBoard, deleteBoard, getBoardDetail } from "@/lib/server/boards";
 import { addTaskImage, deleteTaskImage, reuploadTaskImage } from "@/lib/server/task-images";
-import { createTask, deleteTask, duplicateTask, getTaskDetail } from "@/lib/server/tasks";
+import {
+  createTask,
+  deleteTask,
+  deleteTasks,
+  duplicateTask,
+  getTaskDetail,
+} from "@/lib/server/tasks";
 import { putCachedImage } from "@/lib/server/image-cache";
 import type { SceneImageStorage } from "@/lib/server/images";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
@@ -352,6 +358,67 @@ describe("task image attachments", () => {
     await deleteBoard(board.id, LOCAL_USER_ID, test.db, storage);
 
     expect(removed).toEqual(["image-board"]);
+  });
+
+  it("keeps shared images alive during bulk deletes until the last reference is removed", async () => {
+    const { board, task } = await makeTask();
+    const { storage, removed } = fakeImageStorage();
+    await addTaskImage(task.id, { imageId: "image-bulk-1" }, LOCAL_USER_ID, test.db, storage);
+    const copy = await duplicateTask(task.id, LOCAL_USER_ID, test.db);
+    await putCachedImage(
+      board.id,
+      "image-bulk-1",
+      { contentType: "image/png", bytes: Buffer.from("cached") },
+      test.db,
+    );
+    const second = await createTask(
+      board.id,
+      { columnId: task.columnId, title: "Second" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    await addTaskImage(second.id, { imageId: "image-bulk-2" }, LOCAL_USER_ID, test.db, storage);
+    await putCachedImage(
+      board.id,
+      "image-bulk-2",
+      { contentType: "image/png", bytes: Buffer.from("cached") },
+      test.db,
+    );
+
+    await deleteTasks({ taskIds: [task.id, second.id] }, LOCAL_USER_ID, test.db, storage);
+
+    expect(removed).toEqual(["image-bulk-2"]);
+    expect(
+      await test.db.select().from(imageCache).where(eq(imageCache.fileId, "image-bulk-1")),
+    ).toHaveLength(1);
+
+    await deleteTasks({ taskIds: [copy.id] }, LOCAL_USER_ID, test.db, storage);
+
+    expect(removed).toEqual(["image-bulk-2", "image-bulk-1"]);
+    expect(
+      await test.db.select().from(imageCache).where(eq(imageCache.fileId, "image-bulk-1")),
+    ).toHaveLength(0);
+  });
+
+  it("still completes a committed bulk delete when remote image cleanup fails", async () => {
+    const { board, task } = await makeTask();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const storage: SceneImageStorage = {
+      upload: vi.fn(async () => {
+        throw new Error("upload is not used");
+      }),
+      remove: vi.fn(async () => {
+        throw new Error("storage unavailable");
+      }),
+    };
+    await addTaskImage(task.id, { imageId: "image-broken" }, LOCAL_USER_ID, test.db, storage);
+
+    await expect(
+      deleteTasks({ taskIds: [task.id] }, LOCAL_USER_ID, test.db, storage),
+    ).resolves.toEqual([task.id]);
+    expect((await getBoardDetail(board.id, LOCAL_USER_ID, test.db)).tasks).toEqual([]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

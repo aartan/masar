@@ -196,6 +196,27 @@ export const taskMoveSchema = z.object({
   boardId: idSchema,
 });
 
+const taskIdsSchema = z.array(idSchema).min(1, "Select at least one task").max(1000);
+
+export const taskBulkMoveSchema = z
+  .object({
+    taskIds: taskIdsSchema,
+    boardId: idSchema,
+  })
+  .refine((value) => new Set(value.taskIds).size === value.taskIds.length, {
+    message: "Each task can only be moved once",
+    path: ["taskIds"],
+  });
+
+export const taskBulkDeleteSchema = z
+  .object({
+    taskIds: taskIdsSchema,
+  })
+  .refine((value) => new Set(value.taskIds).size === value.taskIds.length, {
+    message: "Each task can only be deleted once",
+    path: ["taskIds"],
+  });
+
 export const taskDependencyCreateSchema = z.object({
   dependsOnTaskId: idSchema,
 });
@@ -297,6 +318,8 @@ export type TaskCreateInput = z.infer<typeof taskCreateSchema>;
 export type TaskDraftSaveInput = z.infer<typeof taskDraftSaveSchema>;
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
 export type TaskMoveInput = z.infer<typeof taskMoveSchema>;
+export type TaskBulkMoveInput = z.infer<typeof taskBulkMoveSchema>;
+export type TaskBulkDeleteInput = z.infer<typeof taskBulkDeleteSchema>;
 export type ReorderTasksInput = z.infer<typeof reorderTasksSchema>;
 export type SubtaskUpdateInput = z.infer<typeof subtaskUpdateSchema>;
 export type LabelCreateInput = z.infer<typeof labelCreateSchema>;

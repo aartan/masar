@@ -234,6 +234,15 @@ export const tasks = sqliteTable(
   "tasks",
   {
     id: text("id").primaryKey(),
+    /**
+     * Public human-readable identifier (bare Crockford base32, e.g. `K7F291`;
+     * serialized as `MAS-K7F291`). Nullable at the SQLite level: existing
+     * databases are backfilled in `migrateDatabase` after the column is added,
+     * and NULLs are what let the unique index exist while rows are pending.
+     * The app layer always writes a code on insert. See
+     * `spec/SPEC-task-identifiers.md`.
+     */
+    code: text("code"),
     boardId: text("board_id")
       .notNull()
       .references(() => boards.id, { onDelete: "cascade" }),
@@ -254,6 +263,7 @@ export const tasks = sqliteTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    uniqueIndex("tasks_code_unique").on(table.code),
     index("tasks_board_idx").on(table.boardId),
     index("tasks_column_position_idx").on(table.columnId, table.position),
     index("tasks_due_date_idx").on(table.dueDate),

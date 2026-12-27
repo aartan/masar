@@ -7,6 +7,7 @@ import { restoreWorkspace } from "@/backup/restore";
 import { boards, projects, taskDrafts, tasks } from "@/db/schema";
 import { getDb } from "@/db";
 import { getLocalUser } from "@/lib/server/desktop";
+import { deriveTaskCode } from "@/lib/server/task-codes";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 import { makeBackup } from "./helpers/backup-fixtures";
 
@@ -93,6 +94,22 @@ describe("restoreWorkspace", () => {
       "select scene, updated_at from whiteboards where board_id = 'board-wb'",
     );
     expect(whiteboard.rows[0]).toMatchObject({ scene: "{}", updated_at: 2_000 });
+  });
+
+  it("derives deterministic codes when restoring a pre-feature backup without them", async () => {
+    const legacy = makeBackup();
+    const legacyWorkspace = {
+      ...legacy.workspace,
+      tasks: legacy.workspace.tasks.map(({ code: _code, ...rest }) => rest),
+    };
+    await restoreWorkspace(parseBackup({ ...legacy, workspace: legacyWorkspace }));
+
+    const [task] = await test.db.select().from(tasks).where(eq(tasks.id, "task-1"));
+    expect(task?.code).toBe(deriveTaskCode("task-1"));
+
+    // A restored legacy workspace re-exports as a valid new-format backup.
+    const reExported = parseBackup(await exportWorkspace(test.client));
+    expect(reExported.workspace.tasks[0]?.code).toBe(deriveTaskCode("task-1"));
   });
 
   it("round-trips: exporting a restored workspace yields the same backup", async () => {

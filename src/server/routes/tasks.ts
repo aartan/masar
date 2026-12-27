@@ -17,6 +17,7 @@ import {
   deleteTask,
   deleteTasks,
   duplicateTask,
+  getTaskByCode,
   getTaskDetail,
   moveTaskToBoard,
   moveTasksToBoard,
@@ -29,6 +30,7 @@ import {
   subtaskUpdateSchema,
   taskBulkDeleteSchema,
   taskBulkMoveSchema,
+  taskCodeParamSchema,
   taskDependencyCreateSchema,
   taskImageCreateSchema,
   taskImageReuploadSchema,
@@ -81,6 +83,16 @@ taskRoutes.post("/tasks/delete", async (c) => {
     const user = await requireApiUser();
     const input = await parseJsonBody(c.req.raw, taskBulkDeleteSchema);
     return jsonOk({ deletedTaskIds: await deleteTasks(input, user.id) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+taskRoutes.get("/tasks/by-code/:code", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const code = taskCodeParamSchema.parse(c.req.param("code"));
+    return jsonOk({ task: await getTaskByCode(code, user.id) });
   } catch (error) {
     return handleRouteError(error);
   }

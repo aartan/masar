@@ -54,7 +54,7 @@ export async function exportWorkspaceFrom(
      from labels order by project_id, board_id, name, id`,
   );
   const tasks = await client.execute(
-    `select id, board_id, column_id, title, description, priority, complexity, due_date,
+    `select id, code, board_id, column_id, title, description, priority, complexity, due_date,
             assignee, position, completed_at, created_at, updated_at
      from tasks order by board_id, column_id, position, id`,
   );
@@ -140,6 +140,7 @@ export async function exportWorkspaceFrom(
       })),
       tasks: tasks.rows.map((row) => ({
         id: String(row.id),
+        code: asNullableString(row.code),
         board_id: String(row.board_id),
         column_id: String(row.column_id),
         title: String(row.title),

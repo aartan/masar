@@ -348,6 +348,12 @@ function TaskRow({
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium">{task.title}</span>
         <span className="flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
+          {task.code && (
+            <>
+              <span className="font-mono text-[10.5px] text-muted-foreground/90">{task.code}</span>
+              <span className="text-muted-foreground">·</span>
+            </>
+          )}
           {task.boardName}
           <span className="text-muted-foreground">/</span>
           {task.columnName}

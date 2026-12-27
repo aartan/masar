@@ -57,6 +57,8 @@ export interface BoardColumn {
 
 export interface Task {
   id: string;
+  /** Public human-readable identifier, e.g. `MAS-K7F291`; null only before backfill. */
+  code: string | null;
   boardId: string;
   columnId: string;
   title: string;
@@ -264,6 +266,7 @@ export interface CalendarData {
 
 export interface SearchResult {
   taskId: string;
+  code: string | null;
   title: string;
   boardId: string;
   boardName: string;

@@ -2,6 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import type { Transaction } from "@libsql/client";
 import { getClient } from "@/db";
+import {
+  canonicalTaskCodes,
+  deriveTaskCode,
+  isTaskCode,
+  planTaskCodeWrites,
+} from "@/lib/server/task-codes";
 
 export type SyncEntityType =
   | "project"
@@ -124,6 +130,17 @@ function asString(value: unknown, fallback = ""): string {
 
 function asNullableString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+/**
+ * Task identifier conflict rule: the longer code of the same task survives
+ * (codes only ever grow; a stale short payload never shortens an extended one).
+ */
+function longerTaskCode(a: string | null, b: string | null): string | null {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.length !== b.length) return a.length > b.length ? a : b;
+  return a;
 }
 
 function asNumber(value: unknown, fallback = 0): number {
@@ -284,7 +301,7 @@ async function bootstrapChanges(tx: Transaction): Promise<void> {
      order by project_id, board_id, name`,
     `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
      select 'task', id, 0,
-       json_object('id', id, 'board_id', board_id, 'column_id', column_id, 'title', title,
+       json_object('id', id, 'code', code, 'board_id', board_id, 'column_id', column_id, 'title', title,
                    'description', description, 'priority', priority, 'complexity', complexity,
                    'due_date', due_date, 'assignee', assignee, 'position', position,
                    'completed_at', completed_at, 'created_at', created_at, 'updated_at', updated_at),
@@ -916,6 +933,28 @@ export async function keepLocalConflict(conflictId: string, latestRevision: numb
     const localData = parseJsonObject(row.local_data);
     const localUpdatedAt = Number(row.local_updated_at);
 
+    // Task identifiers: the longer code survives conflict resolution — a stale
+    // local snapshot must never shorten an extended code or drop the code.
+    let outboundData = localData;
+    let taskCodeUpdate: { taskId: string; code: string } | null = null;
+    if (entityType === "task" && !localDeleted) {
+      const cloudData = parseJsonObject(row.cloud_data);
+      const localCode = asNullableString(localData.code);
+      const cloudCode = asNullableString(cloudData.code);
+      const longer = longerTaskCode(localCode, cloudCode);
+      if (longer !== null && longer !== localCode) {
+        outboundData = { ...localData, code: longer };
+        taskCodeUpdate = { taskId: entityId, code: longer };
+      }
+    }
+    if (taskCodeUpdate) {
+      await tx.execute("update sync_state set applying = 1 where id = 1");
+      await tx.execute({
+        sql: "update tasks set code = ? where id = ?",
+        args: [taskCodeUpdate.code, taskCodeUpdate.taskId],
+      });
+    }
+
     await tx.execute({
       sql: "delete from sync_changes where entity_type = ? and entity_id = ?",
       args: [entityType, entityId],
@@ -928,11 +967,14 @@ export async function keepLocalConflict(conflictId: string, latestRevision: numb
         entityType,
         entityId,
         localDeleted ? 1 : 0,
-        stringifyJson(localData),
+        stringifyJson(outboundData),
         localUpdatedAt,
         latestRevision,
       ],
     });
+    if (taskCodeUpdate) {
+      await tx.execute("update sync_state set applying = 0 where id = 1");
+    }
     await tx.execute({
       sql: `insert into sync_entity_revisions (entity_type, entity_id, revision)
             values (?, ?, ?)
@@ -1151,7 +1193,7 @@ async function queueCurrentEntity(
       from labels where id = ?`,
     task: `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
       select 'task', id, 0,
-        json_object('id', id, 'board_id', board_id, 'column_id', column_id, 'title', title,
+        json_object('id', id, 'code', code, 'board_id', board_id, 'column_id', column_id, 'title', title,
                     'description', description, 'priority', priority, 'complexity', complexity,
                     'due_date', due_date, 'assignee', assignee, 'position', position,
                     'completed_at', completed_at, 'created_at', created_at, 'updated_at', updated_at),
@@ -1500,21 +1542,62 @@ async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<s
       return null;
     }
     case "task": {
+      const taskId = change.entityId;
       const boardId = asString(data.board_id);
       const columnId = asString(data.column_id);
       if (!(await exists(tx, "boards", boardId))) return "Parent board no longer exists";
       if (!(await exists(tx, "columns", columnId))) return "Parent column no longer exists";
+
+      const incomingCode = isTaskCode(data.code) ? data.code : null;
+      const existingRow = await tx.execute({
+        sql: "select code from tasks where id = ? limit 1",
+        args: [taskId],
+      });
+      const existingCode = asNullableString(existingRow.rows[0]?.code);
+
+      // Longest of the local and incoming codes (never shrink); pre-feature
+      // payloads with no code on either side get the derived base.
+      let finalCode = longerTaskCode(existingCode, incomingCode) ?? deriveTaskCode(taskId);
+      const corrections = new Set<string>();
+
+      // Collision with a *different* task: reconcile the colliding group per
+      // the canonical ascending-UUID rule before writing anything.
+      const prefix = finalCode.slice(0, 6);
+      const family = await tx.execute({
+        sql: "select id, code from tasks where id <> ? and code is not null and code like ?",
+        args: [taskId, `${prefix}%`],
+      });
+      if (family.rows.some((row) => String(row.code) === finalCode)) {
+        const groupIds = [...family.rows.map((row) => String(row.id)), taskId];
+        const assignments = canonicalTaskCodes(groupIds);
+        finalCode = assignments.get(taskId)!;
+        const current = new Map<string, string | null>();
+        for (const row of family.rows) current.set(String(row.id), String(row.code));
+        current.set(taskId, existingCode);
+        const final = new Map<string, string>();
+        for (const id of groupIds) final.set(id, assignments.get(id)!);
+        for (const write of planTaskCodeWrites(current, final)) {
+          await tx.execute({
+            sql: "update tasks set code = ? where id = ?",
+            args: [write.code, write.id],
+          });
+          if (write.id !== taskId) corrections.add(write.id);
+        }
+      }
+
       await tx.execute({
-        sql: `insert into tasks (id, board_id, column_id, title, description, priority, complexity, due_date, assignee, position, completed_at, created_at, updated_at)
-              values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        sql: `insert into tasks (id, code, board_id, column_id, title, description, priority, complexity, due_date, assignee, position, completed_at, created_at, updated_at)
+              values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               on conflict(id) do update set
+                code = excluded.code,
                 board_id = excluded.board_id, column_id = excluded.column_id, title = excluded.title,
                 description = excluded.description, priority = excluded.priority,
                 complexity = excluded.complexity, due_date = excluded.due_date,
                 assignee = excluded.assignee, position = excluded.position,
                 completed_at = excluded.completed_at, updated_at = excluded.updated_at`,
         args: [
-          change.entityId,
+          taskId,
+          finalCode,
           boardId,
           columnId,
           asString(data.title, "Untitled task"),
@@ -1531,6 +1614,13 @@ async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<s
           toMs(data.updated_at, now),
         ],
       });
+
+      // Corrections make sure any divergence from the payload (adopted local
+      // longer code, canonical re-coding, derived legacy code) propagates.
+      if (incomingCode !== finalCode) corrections.add(taskId);
+      for (const id of corrections) {
+        await queueCurrentEntity(tx, "task", id);
+      }
       return null;
     }
     case "task_label": {

@@ -25,6 +25,9 @@ skill). Deliberately free of implementation details.
   Columns can be marked as **done** columns.
 - **Task** — a single unit of work with title, description, status (column),
   priority, effort size, due date, labels, images, subtasks, and comments.
+- **Task identifier** — the short public code (`MAS-K7F291`) used to reference,
+  search for, and discuss a task. Unique within the workspace, derived from the
+  task's internal id, and never reused after deletion.
 - **Subtask** — a checklist item inside a task.
 - **Comment** — a discussion entry on a task.
 - **Label** — a tag applied to tasks across a board; `task_label` rows are the

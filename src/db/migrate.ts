@@ -5,6 +5,8 @@ import type { Client } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 
+import { availableTaskCode, deriveTaskCode, type TaskCodeDerive } from "@/lib/server/task-codes";
+
 const LEGACY_BASE_REVISION_MIGRATION = "0014_sync_change_base_revision";
 const BASE_REVISION_COLUMN = "base_revision";
 const LEGACY_BASE_REVISION_COLUMN = "base_revision_legacy";
@@ -74,7 +76,48 @@ async function adoptLegacyBaseRevision(client: Client, migrationsFolder: string)
   );
 }
 
-export async function migrateDatabase(client: Client, migrationsFolder: string): Promise<void> {
+/**
+ * Assigns public task identifiers (spec: `spec/SPEC-task-identifiers.md`) to
+ * tasks created before the `code` column existed. Deterministic (ascending
+ * task id, shortest free derivation from the same hash), idempotent (only
+ * rows with `code IS NULL`) and resumable (one atomic write batch; an
+ * interrupted run rolls back and the next startup fills what remains).
+ * Existing non-null codes are treated as taken and never rewritten.
+ */
+async function backfillTaskCodes(client: Client, derive: TaskCodeDerive): Promise<void> {
+  const result = await client.execute("select id, code from tasks");
+  const taken = new Set<string>();
+  const pending: string[] = [];
+  for (const row of result.rows) {
+    const code = row.code === null || row.code === undefined ? null : String(row.code);
+    if (code === null) {
+      pending.push(String(row.id));
+    } else {
+      taken.add(code);
+    }
+  }
+  if (pending.length === 0) return;
+
+  pending.sort();
+  const statements = pending.map((id) => {
+    const code = availableTaskCode(id, taken, derive);
+    taken.add(code);
+    return { sql: "update tasks set code = ? where id = ? and code is null", args: [code, id] };
+  });
+  await client.batch(statements, "write");
+}
+
+export interface MigrateDatabaseOptions {
+  /** Injectable derivation for tests that need forced task-code collisions. */
+  deriveTaskCode?: TaskCodeDerive;
+}
+
+export async function migrateDatabase(
+  client: Client,
+  migrationsFolder: string,
+  options: MigrateDatabaseOptions = {},
+): Promise<void> {
   await adoptLegacyBaseRevision(client, migrationsFolder);
   await migrate(drizzle(client), { migrationsFolder });
+  await backfillTaskCodes(client, options.deriveTaskCode ?? deriveTaskCode);
 }

@@ -151,3 +151,9 @@ restore envelope (`masar-backup` v1), and image endpoint shapes.
   otherwise `project_id` set means a project label and both null a global
   label. The API accepts old board-scoped payloads and new scoped ones, and
   parent checks follow the same rules (board, then project, then none).
+- Task entities carry an optional `code` field (bare Crockford base32, 6–12
+  chars, e.g. `K7F291`; shown in UI/API as `MAS-K7F291`). The server treats it
+  as an opaque field and enforces no uniqueness; each mirror's local database
+  owns the `tasks.code` unique index and reconciles collisions
+  deterministically (canonical UUID-order rule; corrections ride ordinary task
+  updates).

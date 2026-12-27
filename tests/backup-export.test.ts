@@ -108,6 +108,7 @@ describe("exportWorkspace", () => {
     });
     await test.db.insert(schema.tasks).values({
       id: "task-a",
+      code: "K7F291",
       boardId: "board-a",
       columnId: "column-a",
       title: "Task",
@@ -187,6 +188,7 @@ describe("exportWorkspace", () => {
     expect(backup.workspace.columns[0]).toMatchObject({ id: "column-a", is_done: false });
     expect(backup.workspace.tasks[0]).toMatchObject({
       id: "task-a",
+      code: "K7F291",
       complexity: "M",
       completed_at: null,
       created_at: 1_000,

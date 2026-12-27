@@ -4,7 +4,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -40,14 +39,15 @@ let fixture: MigrationFixture;
  */
 function writePreLabelScopeTree(target: string): void {
   mkdirSync(join(target, "meta"), { recursive: true });
-  for (const file of readdirSync(SOURCE_MIGRATIONS)) {
-    if (file === "meta" || file === "0020_abnormal_donald_blake.sql") continue;
-    copyFileSync(join(SOURCE_MIGRATIONS, file), join(target, file));
-  }
   const journal = JSON.parse(
     readFileSync(join(SOURCE_MIGRATIONS, "meta", "_journal.json"), "utf8"),
   ) as { entries: Array<{ tag: string }> };
-  journal.entries = journal.entries.filter((entry) => !entry.tag.startsWith("0020_"));
+  journal.entries = journal.entries.filter((entry) => entry.tag < "0020_");
+  // Copy only the migrations the filtered journal references, so newer
+  // migrations never leak into the pre-label-scope tree.
+  for (const entry of journal.entries) {
+    copyFileSync(join(SOURCE_MIGRATIONS, `${entry.tag}.sql`), join(target, `${entry.tag}.sql`));
+  }
   writeFileSync(join(target, "meta", "_journal.json"), JSON.stringify(journal, null, 2));
 }
 

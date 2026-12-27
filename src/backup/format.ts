@@ -95,6 +95,8 @@ const labelSchema = z.object({
 
 const taskSchema = z.object({
   id: z.string().min(1).max(120),
+  /** Public task identifier (bare code); optional for pre-feature backups. */
+  code: z.string().min(1).max(64).nullable().optional(),
   board_id: z.string().min(1).max(120),
   column_id: z.string().min(1).max(120),
   title: z.string().min(1).max(200),

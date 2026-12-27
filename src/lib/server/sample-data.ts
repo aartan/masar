@@ -16,6 +16,7 @@ import type {
 import type { LabelColor, Priority, TaskComplexity } from "@/lib/constants";
 import { addDaysIso, todayIso } from "@/lib/dates";
 import { noteMarkdownToBlocks } from "@/lib/note-markdown";
+import { canonicalTaskCodes } from "@/lib/server/task-codes";
 
 /**
  * Mirrors the README screenshot dataset (`scripts/seed.ts`). Timestamps are
@@ -755,6 +756,11 @@ export function buildSampleWorkspace(ownerId: string): SampleWorkspaceRows {
         createdAt: daysAgo(comment.daysAgo),
       });
     });
+  }
+
+  const sampleTaskCodes = canonicalTaskCodes(taskRows.map((row) => row.id));
+  for (const row of taskRows) {
+    row.code = sampleTaskCodes.get(row.id) ?? null;
   }
 
   const whiteboardRows: Array<typeof whiteboards.$inferInsert> = [

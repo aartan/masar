@@ -5,6 +5,7 @@ import { TaskImagesSection } from "@/components/board/task-images-section";
 import { TaskDependenciesSection } from "@/components/board/task-dependencies-section";
 import {
   CalendarDays,
+  Check,
   CheckCircle2,
   ChevronRight,
   Circle,
@@ -90,6 +91,7 @@ export function TaskDetailSheet({
   const [detail, setDetail] = React.useState<TaskDetail | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [codeCopied, setCodeCopied] = React.useState(false);
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [subtaskTitle, setSubtaskTitle] = React.useState("");
@@ -712,6 +714,30 @@ export function TaskDetailSheet({
                   </p>
                 )}
                 <p className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-muted-foreground">
+                  {detail.code && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard
+                          .writeText(detail.code ?? "")
+                          .then(() => {
+                            setCodeCopied(true);
+                            window.setTimeout(() => setCodeCopied(false), 1500);
+                          })
+                          .catch(() => toast.error("Could not copy the task identifier."));
+                      }}
+                      aria-label={`Copy task identifier ${detail.code}`}
+                      title="Copy task identifier"
+                      className="inline-flex items-center gap-1 font-mono text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {detail.code}
+                      {codeCopied ? (
+                        <Check className="size-3 text-success" />
+                      ) : (
+                        <Copy className="size-3" />
+                      )}
+                    </button>
+                  )}
                   <span>Created {formatDateTime(detail.createdAt)}</span>
                   {detail.completedAt && (
                     <span className="inline-flex items-center gap-1 text-success">

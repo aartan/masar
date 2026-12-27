@@ -304,6 +304,9 @@ export const searchQuerySchema = z.object({
   q: z.string().trim().min(1).max(100),
 });
 
+/** Task identifier path param: bounded raw input before tolerant normalization. */
+export const taskCodeParamSchema = z.string().trim().min(1).max(40);
+
 export type BoardCreateInput = z.infer<typeof boardCreateSchema>;
 export type BoardUpdateInput = z.infer<typeof boardUpdateSchema>;
 export type ProjectCreateInput = z.infer<typeof projectCreateSchema>;

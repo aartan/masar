@@ -619,7 +619,6 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         board={board}
-        labels={[]}
         onSaved={(saved) => {
           setBoard(saved);
           void refresh();

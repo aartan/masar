@@ -17,8 +17,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * Task details pass `selectedIds`/`onToggle`
- * to select labels, while board settings pass `onUpdate`/`onDelete` to manage
- * them. Both modes share the same creation form.
+ * to select labels, while management dialogs pass `onUpdate`/`onDelete` to
+ * manage them. Both modes share the same creation form. Selection mode groups
+ * labels by scope (global / project / this space) so the distinction stays
+ * visible; management callers pass a single-scope list.
  */
 export function LabelManagerPopover({
   labels,
@@ -47,6 +49,23 @@ export function LabelManagerPopover({
   const [saving, setSaving] = React.useState(false);
   const selectable = Boolean(selectedIds && onToggle);
 
+  const groups = React.useMemo(() => {
+    const byScope: Array<{ key: string; title: string; items: Label[] }> = [
+      {
+        key: "global",
+        title: "Global",
+        items: labels.filter((label) => !label.boardId && !label.projectId),
+      },
+      {
+        key: "project",
+        title: "Project",
+        items: labels.filter((label) => !label.boardId && label.projectId),
+      },
+      { key: "board", title: "This space", items: labels.filter((label) => label.boardId) },
+    ];
+    return byScope.filter((group) => group.items.length > 0);
+  }, [labels]);
+
   function startEditing(label: Label) {
     setEditingId(label.id);
     setEditName(label.name);
@@ -66,6 +85,10 @@ export function LabelManagerPopover({
 
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
+    // The popover portals its content, but React events still walk the fiber
+    // tree; stop propagation so a popover nested in a dialog form never
+    // submits the outer form too.
+    event.stopPropagation();
     const trimmed = name.trim();
     if (!trimmed || creating) return;
     setCreating(true);
@@ -103,6 +126,160 @@ export function LabelManagerPopover({
     }
   }
 
+  function renderSelectableRow(label: Label) {
+    const selected = selectedIds?.includes(label.id) ?? false;
+    return (
+      <button
+        key={label.id}
+        type="button"
+        onClick={() => onToggle?.(label)}
+        aria-pressed={selected}
+        className="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-[12px] transition-colors hover:bg-accent/60"
+      >
+        <span
+          className={cn(
+            "grid size-4 place-items-center rounded border",
+            selected ? "border-primary bg-primary text-primary-foreground" : "border-border",
+          )}
+        >
+          {selected && <Check className="size-2.5" strokeWidth={3} />}
+        </span>
+        <span className={cn("size-2 rounded-full", LABEL_COLOR_SWATCH[label.color])} />
+        <span className="truncate">{label.name}</span>
+      </button>
+    );
+  }
+
+  function renderManagedRow(label: Label) {
+    return (
+      <div
+        key={label.id}
+        className="group/label flex items-center gap-2 rounded-md px-1.5 py-1.5 text-[12px] transition-colors hover:bg-accent/60"
+      >
+        <span className={cn("size-2 shrink-0 rounded-full", LABEL_COLOR_SWATCH[label.color])} />
+        <span className="min-w-0 flex-1 truncate">{label.name}</span>
+        <div className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover/label:opacity-100 sm:group-focus-within/label:opacity-100">
+          {onUpdate && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="size-6"
+              onClick={() => startEditing(label)}
+              aria-label={`Edit label ${label.name}`}
+            >
+              <Pencil className="size-3" />
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="size-6 hover:text-destructive"
+              onClick={() => onDelete(label)}
+              aria-label={`Delete label ${label.name}`}
+            >
+              <Trash2 className="size-3" />
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  function renderList() {
+    if (labels.length === 0) {
+      return (
+        <p className="px-1 py-2 text-[11.5px] text-muted-foreground">
+          No labels yet. Create one below.
+        </p>
+      );
+    }
+
+    if (selectable && groups.length > 1) {
+      return (
+        <div className="max-h-52 space-y-1.5 overflow-y-auto">
+          {groups.map((group) => (
+            <div key={group.key}>
+              <p className="px-1 pb-0.5 text-[9.5px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                {group.title}
+              </p>
+              <div className="space-y-0.5">
+                {group.items.map((label) => renderSelectableRow(label))}
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    return (
+      <div className="max-h-52 space-y-0.5 overflow-y-auto">
+        {labels.map((label) => {
+          if (editingId === label.id) {
+            return (
+              <div
+                key={label.id}
+                className="space-y-2 rounded-md border border-border/70 bg-muted/20 p-2"
+              >
+                <div className="flex items-center gap-1">
+                  <Input
+                    autoFocus
+                    value={editName}
+                    onChange={(event) => setEditName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void saveEdit(label);
+                      } else if (event.key === "Escape") {
+                        event.preventDefault();
+                        cancelEditing();
+                      }
+                    }}
+                    maxLength={40}
+                    aria-label="Label name"
+                    className="h-7 flex-1 text-[11.5px]"
+                    disabled={saving}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="size-6"
+                    onClick={() => void saveEdit(label)}
+                    disabled={!editName.trim() || saving}
+                    aria-label="Save label"
+                  >
+                    {saving ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : (
+                      <Check className="size-3" />
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="size-6"
+                    onClick={cancelEditing}
+                    disabled={saving}
+                    aria-label="Cancel label edit"
+                  >
+                    <X className="size-3" />
+                  </Button>
+                </div>
+                <LabelColorPicker value={editColor} onChange={setEditColor} disabled={saving} />
+              </div>
+            );
+          }
+
+          return selectable ? renderSelectableRow(label) : renderManagedRow(label);
+        })}
+      </div>
+    );
+  }
+
   return (
     <Popover open={open} onOpenChange={handleOpenChange} modal={modal}>
       <PopoverTrigger asChild>
@@ -118,136 +295,7 @@ export function LabelManagerPopover({
         <p className="px-1 pb-1.5 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
           Labels
         </p>
-        {labels.length === 0 ? (
-          <p className="px-1 py-2 text-[11.5px] text-muted-foreground">
-            No labels yet. Create one below.
-          </p>
-        ) : (
-          <div className="max-h-52 space-y-0.5 overflow-y-auto">
-            {labels.map((label) => {
-              if (editingId === label.id) {
-                return (
-                  <div
-                    key={label.id}
-                    className="space-y-2 rounded-md border border-border/70 bg-muted/20 p-2"
-                  >
-                    <div className="flex items-center gap-1">
-                      <Input
-                        autoFocus
-                        value={editName}
-                        onChange={(event) => setEditName(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            void saveEdit(label);
-                          } else if (event.key === "Escape") {
-                            event.preventDefault();
-                            cancelEditing();
-                          }
-                        }}
-                        maxLength={40}
-                        aria-label="Label name"
-                        className="h-7 flex-1 text-[11.5px]"
-                        disabled={saving}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-6"
-                        onClick={() => void saveEdit(label)}
-                        disabled={!editName.trim() || saving}
-                        aria-label="Save label"
-                      >
-                        {saving ? (
-                          <Loader2 className="size-3 animate-spin" />
-                        ) : (
-                          <Check className="size-3" />
-                        )}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-6"
-                        onClick={cancelEditing}
-                        disabled={saving}
-                        aria-label="Cancel label edit"
-                      >
-                        <X className="size-3" />
-                      </Button>
-                    </div>
-                    <LabelColorPicker value={editColor} onChange={setEditColor} disabled={saving} />
-                  </div>
-                );
-              }
-
-              if (selectable) {
-                const selected = selectedIds?.includes(label.id) ?? false;
-                return (
-                  <button
-                    key={label.id}
-                    type="button"
-                    onClick={() => onToggle?.(label)}
-                    aria-pressed={selected}
-                    className="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-[12px] transition-colors hover:bg-accent/60"
-                  >
-                    <span
-                      className={cn(
-                        "grid size-4 place-items-center rounded border",
-                        selected
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border",
-                      )}
-                    >
-                      {selected && <Check className="size-2.5" strokeWidth={3} />}
-                    </span>
-                    <span className={cn("size-2 rounded-full", LABEL_COLOR_SWATCH[label.color])} />
-                    <span className="truncate">{label.name}</span>
-                  </button>
-                );
-              }
-
-              return (
-                <div
-                  key={label.id}
-                  className="group/label flex items-center gap-2 rounded-md px-1.5 py-1.5 text-[12px] transition-colors hover:bg-accent/60"
-                >
-                  <span
-                    className={cn("size-2 shrink-0 rounded-full", LABEL_COLOR_SWATCH[label.color])}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{label.name}</span>
-                  <div className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover/label:opacity-100 sm:group-focus-within/label:opacity-100">
-                    {onUpdate && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-6"
-                        onClick={() => startEditing(label)}
-                        aria-label={`Edit label ${label.name}`}
-                      >
-                        <Pencil className="size-3" />
-                      </Button>
-                    )}
-                    {onDelete && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-6 hover:text-destructive"
-                        onClick={() => onDelete(label)}
-                        aria-label={`Delete label ${label.name}`}
-                      >
-                        <Trash2 className="size-3" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {renderList()}
         <form onSubmit={handleCreate} className="mt-2 border-t border-border/70 pt-2">
           <Input
             value={name}

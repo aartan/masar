@@ -84,7 +84,9 @@ const columnSchema = z.object({
 
 const labelSchema = z.object({
   id: z.string().min(1).max(120),
-  board_id: z.string().min(1).max(120),
+  owner_id: z.string().min(1).max(120).nullable().optional(),
+  board_id: z.string().min(1).max(120).nullable(),
+  project_id: z.string().min(1).max(120).nullable().optional(),
   name: z.string().min(1).max(40),
   color: z.string().min(1).max(40),
   created_at: timestampMs,
@@ -439,9 +441,15 @@ function assertReferences(workspace: BackupWorkspace): void {
     }
   }
   for (const row of workspace.labels) {
-    if (!boards.has(row.board_id)) {
+    if (row.board_id !== null && !boards.has(row.board_id)) {
       throw new BackupValidationError(
         `The backup is missing board ${row.board_id} referenced by label ${row.id}.`,
+      );
+    }
+    const projectId = row.project_id ?? null;
+    if (row.board_id === null && projectId !== null && !projects.has(projectId)) {
+      throw new BackupValidationError(
+        `The backup is missing project ${projectId} referenced by label ${row.id}.`,
       );
     }
   }

@@ -28,7 +28,14 @@ import {
 } from "@/lib/server/boards";
 import { createColumn, deleteColumn, reorderColumns, updateColumn } from "@/lib/server/columns";
 import { createComment, deleteComment } from "@/lib/server/comments";
-import { createLabel, deleteLabel, updateLabel } from "@/lib/server/labels";
+import {
+  createLabel,
+  createLabelForBoard,
+  deleteLabel,
+  listGlobalLabels,
+  listProjectLabels,
+  updateLabel,
+} from "@/lib/server/labels";
 import {
   archiveProject,
   createProject,
@@ -86,11 +93,12 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await test.db.delete(boards);
+  await test.db.delete(labels);
   await test.db.delete(projects);
 });
 
-async function makeBoard(name = "Test board", ownerId = owner.id) {
-  const board = await createBoard({ name }, ownerId, test.db);
+async function makeBoard(name = "Test board", ownerId = owner.id, projectId?: string) {
+  const board = await createBoard({ name, projectId }, ownerId, test.db);
   const detail = await getBoardDetail(board.id, ownerId, test.db);
   const byName = (columnName: string) => {
     const column = detail.columns.find((item) => item.name === columnName);
@@ -316,7 +324,7 @@ describe("projects", () => {
       owner.id,
       test.db,
     );
-    const label = await createLabel(board.id, { name: "Frozen label" }, owner.id, test.db);
+    const label = await createLabelForBoard(board.id, { name: "Frozen label" }, owner.id, test.db);
     const subtask = await createSubtask(task.id, "Frozen subtask", owner.id, test.db);
     const comment = await createComment(task.id, { body: "Frozen comment" }, owner.id, test.db);
     const whiteboard = await createBoard(
@@ -344,7 +352,7 @@ describe("projects", () => {
         createTask(board.id, { columnId: column.id, title: "New task" }, owner.id, test.db),
       updateTask: () => updateTask(task.id, { title: "Renamed task" }, owner.id, test.db),
       deleteTask: () => deleteTask(task.id, owner.id, test.db),
-      createLabel: () => createLabel(board.id, { name: "New label" }, owner.id, test.db),
+      createLabel: () => createLabelForBoard(board.id, { name: "New label" }, owner.id, test.db),
       updateLabel: () => updateLabel(label.id, { name: "Renamed label" }, owner.id, test.db),
       deleteLabel: () => deleteLabel(label.id, owner.id, test.db),
       createSubtask: () => createSubtask(task.id, "New subtask", owner.id, test.db),
@@ -745,10 +753,15 @@ describe("tasks", () => {
     expect(task.completedAt).not.toBeNull();
   });
 
-  it("rejects columns and labels from another board", async () => {
+  it("rejects columns from another space and labels from another project", async () => {
     const first = await makeBoard("First");
     const second = await makeBoard("Second");
-    const secondLabel = await createLabel(second.board.id, { name: "Ops" }, owner.id, test.db);
+    const secondLabel = await createLabelForBoard(
+      second.board.id,
+      { name: "Ops" },
+      owner.id,
+      test.db,
+    );
 
     await expect(
       createTask(
@@ -759,13 +772,40 @@ describe("tasks", () => {
       ),
     ).rejects.toMatchObject({ status: 400 });
 
+    // Both spaces share the default project, so a project label is available
+    // across them.
+    const shared = await createTask(
+      first.board.id,
+      {
+        columnId: first.todo.id,
+        title: "Shared label",
+        labelIds: [secondLabel.id],
+      },
+      owner.id,
+      test.db,
+    );
+    expect(shared.labelIds).toEqual([secondLabel.id]);
+
+    // A label from a different project is not available in this space.
+    const otherProject = await createProject({ name: "Other" }, owner.id, test.db);
+    const otherBoard = await createBoard(
+      { name: "Other board", projectId: otherProject.id },
+      owner.id,
+      test.db,
+    );
+    const foreignLabel = await createLabelForBoard(
+      otherBoard.id,
+      { name: "Foreign" },
+      owner.id,
+      test.db,
+    );
     await expect(
       createTask(
         first.board.id,
         {
           columnId: first.todo.id,
           title: "Wrong label",
-          labelIds: [secondLabel.id],
+          labelIds: [foreignLabel.id],
         },
         owner.id,
         test.db,
@@ -775,7 +815,7 @@ describe("tasks", () => {
 
   it("updates properties, labels, and completion state when moving columns", async () => {
     const { board, todo, done } = await makeBoard();
-    const label = await createLabel(
+    const label = await createLabelForBoard(
       board.id,
       { name: "Design", color: "violet" },
       owner.id,
@@ -828,7 +868,7 @@ describe("tasks", () => {
 
   it("duplicates labels and subtasks without comments", async () => {
     const { board, todo } = await makeBoard();
-    const label = await createLabel(board.id, { name: "Design" }, owner.id, test.db);
+    const label = await createLabelForBoard(board.id, { name: "Design" }, owner.id, test.db);
     const task = await createTask(
       board.id,
       { columnId: todo.id, title: "Source", labelIds: [label.id] },
@@ -994,7 +1034,7 @@ describe("task board moves", () => {
   it("moves a task to another board's To Do column and preserves its data", async () => {
     const source = await makeBoard("Source");
     const target = await makeBoard("Target");
-    const label = await createLabel(source.board.id, { name: "Design" }, owner.id, test.db);
+    const label = await createLabelForBoard(source.board.id, { name: "Design" }, owner.id, test.db);
     const task = await createTask(
       source.board.id,
       {
@@ -1021,7 +1061,7 @@ describe("task board moves", () => {
       dueDate: "2026-12-01",
     });
     expect(moved.completedAt).toBeNull();
-    expect(moved.labelIds).toEqual([]);
+    expect(moved.labelIds).toEqual([label.id]);
 
     const sourceDetail = await getBoardDetail(source.board.id, owner.id, test.db);
     expect(sourceDetail.board.taskCount).toBe(0);
@@ -1136,7 +1176,7 @@ describe("task board moves", () => {
       owner.id,
       test.db,
     );
-    const label = await createLabel(source.board.id, { name: "Design" }, owner.id, test.db);
+    const label = await createLabelForBoard(source.board.id, { name: "Design" }, owner.id, test.db);
     const first = await createTask(
       source.board.id,
       {
@@ -1182,7 +1222,7 @@ describe("task board moves", () => {
       priority: "high",
       complexity: "M",
       dueDate: "2026-12-01",
-      labelIds: [],
+      labelIds: [label.id],
       subtaskCount: 1,
       commentCount: 1,
     });
@@ -1293,7 +1333,7 @@ describe("bulk task deletion", () => {
       owner.id,
       test.db,
     );
-    const label = await createLabel(board.id, { name: "Design" }, owner.id, test.db);
+    const label = await createLabelForBoard(board.id, { name: "Design" }, owner.id, test.db);
     const first = await createTask(
       board.id,
       { columnId: todo.id, title: "Delete first", labelIds: [label.id] },
@@ -1410,21 +1450,156 @@ describe("subtasks, comments, and labels", () => {
     expect(detail.commentCount).toBe(1);
   });
 
-  it("enforces unique label names per board", async () => {
+  it("enforces unique label names per project", async () => {
     const { board } = await makeBoard();
-    await createLabel(board.id, { name: "Design" }, owner.id, test.db);
+    await createLabelForBoard(board.id, { name: "Design" }, owner.id, test.db);
     await expect(
-      createLabel(board.id, { name: "Design" }, owner.id, test.db),
+      createLabelForBoard(board.id, { name: "Design" }, owner.id, test.db),
     ).rejects.toMatchObject({
       status: 409,
     });
   });
 });
 
+describe("global and project labels", () => {
+  it("creates, lists, updates, and deletes global labels with unique names", async () => {
+    const label = await createLabel(
+      owner.id,
+      { name: "Global", color: "sky", scope: "global" },
+      test.db,
+    );
+    expect(label).toMatchObject({ name: "Global", color: "sky", boardId: null, projectId: null });
+
+    await expect(
+      createLabel(owner.id, { name: "Global", scope: "global" }, test.db),
+    ).rejects.toMatchObject({ status: 409 });
+
+    expect((await listGlobalLabels(owner.id, test.db)).map((item) => item.name)).toEqual([
+      "Global",
+    ]);
+
+    const renamed = await updateLabel(label.id, { name: "Global renamed" }, owner.id, test.db);
+    expect(renamed.name).toBe("Global renamed");
+
+    await deleteLabel(label.id, owner.id, test.db);
+    expect(await listGlobalLabels(owner.id, test.db)).toEqual([]);
+  });
+
+  it("keeps project labels inside their project and allows equal names elsewhere", async () => {
+    const alpha = await createProject({ name: "Alpha" }, owner.id, test.db);
+    const beta = await createProject({ name: "Beta" }, owner.id, test.db);
+
+    const label = await createLabel(
+      owner.id,
+      { name: "Design", scope: "project", projectId: alpha.id },
+      test.db,
+    );
+    expect(label).toMatchObject({ projectId: alpha.id, boardId: null });
+
+    // The same name is fine in another project and at the global level.
+    await createLabel(owner.id, { name: "Design", scope: "project", projectId: beta.id }, test.db);
+    await createLabel(owner.id, { name: "Design", scope: "global" }, test.db);
+
+    // But not twice inside one project.
+    await expect(
+      createLabel(owner.id, { name: "Design", scope: "project", projectId: alpha.id }, test.db),
+    ).rejects.toMatchObject({ status: 409 });
+
+    expect((await listProjectLabels(alpha.id, owner.id, test.db)).map((item) => item.name)).toEqual(
+      ["Design"],
+    );
+    expect(await listProjectLabels(beta.id, owner.id, test.db)).toHaveLength(1);
+  });
+
+  it("exposes global and project labels in a space's context", async () => {
+    const project = await createProject({ name: "Shared" }, owner.id, test.db);
+    const boardA = await createBoard({ name: "A", projectId: project.id }, owner.id, test.db);
+    const boardB = await createBoard({ name: "B", projectId: project.id }, owner.id, test.db);
+    const otherProject = await createProject({ name: "Other" }, owner.id, test.db);
+    const boardC = await createBoard({ name: "C", projectId: otherProject.id }, owner.id, test.db);
+
+    await createLabel(owner.id, { name: "Global", scope: "global" }, test.db);
+    await createLabel(
+      owner.id,
+      { name: "Project", scope: "project", projectId: project.id },
+      test.db,
+    );
+    await createLabel(
+      owner.id,
+      { name: "Other project", scope: "project", projectId: otherProject.id },
+      test.db,
+    );
+
+    const detailA = await getBoardDetail(boardA.id, owner.id, test.db);
+    expect(detailA.labels.map((item) => item.name).sort()).toEqual(["Global", "Project"]);
+
+    // Both spaces of the project see the same labels.
+    const detailB = await getBoardDetail(boardB.id, owner.id, test.db);
+    expect(detailB.labels.map((item) => item.name).sort()).toEqual(["Global", "Project"]);
+
+    // Unrelated projects never see each other's labels.
+    const detailC = await getBoardDetail(boardC.id, owner.id, test.db);
+    expect(detailC.labels.map((item) => item.name).sort()).toEqual(["Global", "Other project"]);
+  });
+
+  it("retains labels on task moves within a project and drops foreign ones across projects", async () => {
+    const project = await createProject({ name: "From" }, owner.id, test.db);
+    const otherProject = await createProject({ name: "To" }, owner.id, test.db);
+    const source = await createBoard({ name: "Source", projectId: project.id }, owner.id, test.db);
+    const sameProjectTarget = await createBoard(
+      { name: "Target", projectId: project.id },
+      owner.id,
+      test.db,
+    );
+    const crossProjectTarget = await createBoard(
+      { name: "Far", projectId: otherProject.id },
+      owner.id,
+      test.db,
+    );
+
+    const global = await createLabel(owner.id, { name: "Global", scope: "global" }, test.db);
+    const projectLabel = await createLabel(
+      owner.id,
+      { name: "Local", scope: "project", projectId: project.id },
+      test.db,
+    );
+
+    const sourceDetail = await getBoardDetail(source.id, owner.id, test.db);
+    const task = await createTask(
+      source.id,
+      {
+        columnId: sourceDetail.columns[0]!.id,
+        title: "Traveler",
+        labelIds: [global.id, projectLabel.id],
+      },
+      owner.id,
+      test.db,
+    );
+
+    // Inside the same project both labels travel with the task.
+    const movedWithin = await moveTaskToBoard(
+      task.id,
+      { boardId: sameProjectTarget.id },
+      owner.id,
+      test.db,
+    );
+    expect(movedWithin.labelIds.sort()).toEqual([global.id, projectLabel.id].sort());
+
+    // Moving to another project keeps the global label and drops the project one.
+    const movedAcross = await moveTaskToBoard(
+      task.id,
+      { boardId: crossProjectTarget.id },
+      owner.id,
+      test.db,
+    );
+    expect(movedAcross.labelIds).toEqual([global.id]);
+  });
+});
+
 describe("board deletion and dashboard stats", () => {
   it("cascades board deletion to every child row", async () => {
     const { board, todo } = await makeBoard();
-    const label = await createLabel(board.id, { name: "Ops" }, owner.id, test.db);
+    const label = await createLabelForBoard(board.id, { name: "Ops" }, owner.id, test.db);
     const task = await createTask(
       board.id,
       { columnId: todo.id, title: "Task", labelIds: [label.id] },
@@ -1439,6 +1614,8 @@ describe("board deletion and dashboard stats", () => {
     expect(await test.db.select().from(boards).where(eq(boards.id, board.id))).toEqual([]);
     expect(await test.db.select().from(columns).where(eq(columns.boardId, board.id))).toEqual([]);
     expect(await test.db.select().from(tasks).where(eq(tasks.boardId, board.id))).toEqual([]);
+    // Project labels outlive the space; only legacy board-scoped rows cascade.
+    expect(await test.db.select().from(labels).where(eq(labels.id, label.id))).toHaveLength(1);
     expect(await test.db.select().from(labels).where(eq(labels.boardId, board.id))).toEqual([]);
     expect(await test.db.select().from(taskLabels).where(eq(taskLabels.taskId, task.id))).toEqual(
       [],
@@ -1593,7 +1770,12 @@ describe("workspace isolation", () => {
       owner.id,
       test.db,
     );
-    const label = await createLabel(mine.board.id, { name: "Private label" }, owner.id, test.db);
+    const label = await createLabelForBoard(
+      mine.board.id,
+      { name: "Private label" },
+      owner.id,
+      test.db,
+    );
     const subtask = await createSubtask(task.id, "Private subtask", owner.id, test.db);
     const comment = await createComment(task.id, { body: "Private comment" }, owner.id, test.db);
 
@@ -1649,7 +1831,7 @@ describe("workspace isolation", () => {
     ).rejects.toMatchObject({ status: 404 });
 
     await expect(
-      createLabel(mine.board.id, { name: "Invader" }, other.id, test.db),
+      createLabelForBoard(mine.board.id, { name: "Invader" }, other.id, test.db),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
       updateLabel(label.id, { name: "Stolen" }, other.id, test.db),
@@ -1733,7 +1915,7 @@ describe("workspace isolation", () => {
 describe("calendar data", () => {
   it("returns every workspace task with its columns and labels", async () => {
     const { board, todo, done } = await makeBoard("Calendar board");
-    const label = await createLabel(
+    const label = await createLabelForBoard(
       board.id,
       { name: "Design", color: "violet" },
       owner.id,

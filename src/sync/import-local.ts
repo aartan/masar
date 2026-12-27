@@ -36,7 +36,7 @@ const TABLES = [
   },
   {
     table: "labels",
-    columns: "id, board_id, name, color, created_at, updated_at",
+    columns: "id, owner_id, board_id, project_id, name, color, created_at, updated_at",
   },
   {
     table: "tasks",

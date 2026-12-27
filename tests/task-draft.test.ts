@@ -34,7 +34,8 @@ const columns: BoardColumn[] = [
 const labels: Label[] = [
   {
     id: "label-1",
-    boardId: "board-1",
+    boardId: null,
+    projectId: "project-1",
     name: "Design",
     color: "violet",
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -42,6 +43,7 @@ const labels: Label[] = [
   {
     id: "label-2",
     boardId: "board-1",
+    projectId: null,
     name: "Bug",
     color: "rose",
     createdAt: "2026-01-01T00:00:00.000Z",

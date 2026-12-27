@@ -146,3 +146,8 @@ restore envelope (`masar-backup` v1), and image endpoint shapes.
   stable per batch, and only acknowledge after the server response.
 - `base_revision`/`client_sequence` are captured when the outbox row is
   created and are never recomputed at push time.
+- Label entities carry `board_id` (nullable) and `project_id` (nullable) in
+  their `data` payload. `board_id` set means a legacy board-scoped label;
+  otherwise `project_id` set means a project label and both null a global
+  label. The API accepts old board-scoped payloads and new scoped ones, and
+  parent checks follow the same rules (board, then project, then none).

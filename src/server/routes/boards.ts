@@ -12,7 +12,13 @@ import {
   updateBoard,
 } from "@/lib/server/boards";
 import { createColumn, deleteColumn, reorderColumns, updateColumn } from "@/lib/server/columns";
-import { createLabel, deleteLabel, updateLabel } from "@/lib/server/labels";
+import {
+  createLabel,
+  createLabelForBoard,
+  deleteLabel,
+  listGlobalLabels,
+  updateLabel,
+} from "@/lib/server/labels";
 import {
   deleteTaskDraft,
   getTaskDraft,
@@ -133,11 +139,38 @@ boardRoutes.post("/boards/:boardId/columns/reorder", async (c) => {
   }
 });
 
+/**
+ * Deprecated label creation path: labels belong to the space's project now.
+ * Kept so older clients and e2e helpers keep working; the created label joins
+ * the board's project.
+ */
 boardRoutes.post("/boards/:boardId/labels", async (c) => {
   try {
     const user = await requireApiUser();
     const input = await parseJsonBody(c.req.raw, labelCreateSchema);
-    return jsonOk({ label: await createLabel(c.req.param("boardId"), input, user.id) }, 201);
+    return jsonOk(
+      { label: await createLabelForBoard(c.req.param("boardId"), input, user.id) },
+      201,
+    );
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+boardRoutes.get("/labels", async (_c) => {
+  try {
+    const user = await requireApiUser();
+    return jsonOk({ labels: await listGlobalLabels(user.id) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+boardRoutes.post("/labels", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, labelCreateSchema);
+    return jsonOk({ label: await createLabel(user.id, { ...input, scope: "global" }) }, 201);
   } catch (error) {
     return handleRouteError(error);
   }

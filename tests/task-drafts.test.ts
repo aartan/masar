@@ -2,10 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { eq } from "drizzle-orm";
 
-import { boards, projects, taskDrafts, tasks as taskRows } from "@/db/schema";
+import { boards, labels, projects, taskDrafts, tasks as taskRows } from "@/db/schema";
 import { createBoard, deleteBoard, getBoardDetail } from "@/lib/server/boards";
 import { deleteColumn, createColumn } from "@/lib/server/columns";
-import { createLabel, deleteLabel } from "@/lib/server/labels";
+import { createLabelForBoard, deleteLabel } from "@/lib/server/labels";
 import { archiveProject, createProject } from "@/lib/server/projects";
 import { getDashboardData } from "@/lib/server/stats";
 import { getCalendarData } from "@/lib/server/calendar";
@@ -36,6 +36,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await test.db.delete(boards);
+  await test.db.delete(labels);
   await test.db.delete(projects);
   await test.client.execute(
     "insert or ignore into sync_state (id, device_id) values (1, 'test-device')",
@@ -69,7 +70,7 @@ describe("task drafts service", () => {
     const { board, todo, done } = await makeBoard();
     expect(await getTaskDraft(board.id, owner.id, test.db)).toBeNull();
 
-    const label = await createLabel(
+    const label = await createLabelForBoard(
       board.id,
       { name: "Design", color: "violet" },
       owner.id,
@@ -141,15 +142,21 @@ describe("task drafts service", () => {
     expect(saved).toMatchObject({ title: "", description: "Notes only" });
   });
 
-  it("rejects columns and labels from another space and other users", async () => {
+  it("rejects columns from another space, labels from another project, and other users", async () => {
     const first = await makeBoard();
-    const second = await makeBoard(owner.id, "Other board");
-    const foreignLabel = await createLabel(
-      second.board.id,
+    const otherProject = await createProject({ name: "Foreign" }, owner.id, test.db);
+    const foreignBoard = await createBoard(
+      { name: "Foreign board", projectId: otherProject.id },
+      owner.id,
+      test.db,
+    );
+    const foreignLabel = await createLabelForBoard(
+      foreignBoard.id,
       { name: "Bug", color: "rose" },
       owner.id,
       test.db,
     );
+    const second = await makeBoard(owner.id, "Other board");
 
     await expect(
       saveTaskDraft(first.board.id, draftInput({ columnId: second.todo.id }), owner.id, test.db),
@@ -192,8 +199,13 @@ describe("task drafts service", () => {
   it("clears the saved column when its column is deleted and drops deleted labels", async () => {
     const { board } = await makeBoard();
     const custom = await createColumn(board.id, { name: "Custom" }, owner.id, test.db);
-    const keep = await createLabel(board.id, { name: "Keep", color: "sage" }, owner.id, test.db);
-    const remove = await createLabel(
+    const keep = await createLabelForBoard(
+      board.id,
+      { name: "Keep", color: "sage" },
+      owner.id,
+      test.db,
+    );
+    const remove = await createLabelForBoard(
       board.id,
       { name: "Remove", color: "amber" },
       owner.id,
@@ -219,7 +231,12 @@ describe("task drafts service", () => {
 
   it("is hidden from task queries and never emits sync changes", async () => {
     const { board, todo } = await makeBoard();
-    const label = await createLabel(board.id, { name: "Private", color: "sky" }, owner.id, test.db);
+    const label = await createLabelForBoard(
+      board.id,
+      { name: "Private", color: "sky" },
+      owner.id,
+      test.db,
+    );
     await test.client.execute("delete from sync_changes");
 
     await saveTaskDraft(
@@ -257,7 +274,12 @@ describe("task drafts service", () => {
 
   it("publishes a draft into a real task and removes the draft", async () => {
     const { board, todo, done } = await makeBoard();
-    const label = await createLabel(board.id, { name: "Launch", color: "sky" }, owner.id, test.db);
+    const label = await createLabelForBoard(
+      board.id,
+      { name: "Launch", color: "sky" },
+      owner.id,
+      test.db,
+    );
     await saveTaskDraft(
       board.id,
       draftInput({

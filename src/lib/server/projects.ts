@@ -15,6 +15,7 @@ import {
 } from "./board-cleanup";
 import { premiumImageClient, type SceneImageStorage } from "./images";
 import { deleteBoardsCache } from "./image-cache";
+import { listProjectLabels } from "./labels";
 import {
   assertProjectWritable,
   fetchBoardSummaries,
@@ -177,15 +178,17 @@ export async function getProjectDetail(
   await requireProject(database, projectId, ownerId);
   const summary = await fetchProjectSummary(database, projectId, ownerId);
   if (!summary) throw new ApiError("Project not found.", 404);
-  const [allBoards, projectFolders, dashboard] = await Promise.all([
+  const [allBoards, projectFolders, projectLabels, dashboard] = await Promise.all([
     fetchBoardSummaries(database, ownerId),
     fetchFolderSummaries(database, ownerId, projectId),
+    listProjectLabels(projectId, ownerId, database),
     getDashboardData(ownerId, database, projectId),
   ]);
   return {
     project: summary,
     folders: projectFolders,
     boards: allBoards.filter((board) => board.projectId === projectId),
+    labels: projectLabels,
     totals: {
       boards: dashboard.totals.boards,
       tasks: dashboard.totals.tasks,

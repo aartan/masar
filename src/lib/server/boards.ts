@@ -12,10 +12,10 @@ import type { BoardCreateInput, BoardUpdateInput, MoveBoardInput } from "@/lib/v
 import {
   assertBoardWritable,
   assertProjectWritable,
+  fetchAvailableLabels,
   fetchBoardSummaries,
   fetchBoardSummary,
   fetchColumns,
-  fetchLabels,
   fetchTasks,
   nextBoardPositionInProject,
   requireFolder,
@@ -149,7 +149,7 @@ export async function getBoardDetail(
   const [columnsData, tasksData, labelsData] = await Promise.all([
     fetchColumns(database, boardId, ownerId),
     fetchTasks(database, { ownerId, boardId }),
-    fetchLabels(database, boardId, ownerId),
+    fetchAvailableLabels(database, board, ownerId),
   ]);
 
   return {

@@ -21,7 +21,7 @@ describe("backup format", () => {
       folders: 1,
       boards: 3,
       columns: 1,
-      labels: 1,
+      labels: 2,
       tasks: 1,
       taskLabels: 1,
       taskDependencies: 0,
@@ -300,9 +300,9 @@ describe("backup format", () => {
 
   it("counts every row and enforces the entity budget", () => {
     const backup = parseBackup(makeBackup());
-    expect(countBackupEntities(backup)).toBe(14);
+    expect(countBackupEntities(backup)).toBe(15);
     const previous = process.env.MASAR_MAX_BACKUP_ENTITIES;
-    process.env.MASAR_MAX_BACKUP_ENTITIES = "13";
+    process.env.MASAR_MAX_BACKUP_ENTITIES = "14";
     try {
       expect(() => assertBackupLimits(backup)).toThrow(/too many items/);
       expect(() => parseBackup(makeBackup())).toThrow(/too many items/);
@@ -314,7 +314,7 @@ describe("backup format", () => {
 
   it("accepts a backup at exactly the entity limit", () => {
     const previous = process.env.MASAR_MAX_BACKUP_ENTITIES;
-    process.env.MASAR_MAX_BACKUP_ENTITIES = "14";
+    process.env.MASAR_MAX_BACKUP_ENTITIES = "15";
     try {
       expect(() => parseBackup(makeBackup())).not.toThrow();
     } finally {

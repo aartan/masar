@@ -1,14 +1,19 @@
 import { randomUUID } from "node:crypto";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
-import { columns, labels, taskDrafts, type TaskDraftRow } from "@/db/schema";
+import { columns, taskDrafts, type TaskDraftRow } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { Priority, TaskComplexity } from "@/lib/constants";
 import type { TaskDetail, TaskDraft } from "@/lib/types";
 import type { TaskCreateInput, TaskDraftSaveInput } from "@/lib/validation";
-import { assertBoardWritable, assertLabelsBelongToBoard, requireColumn } from "./queries";
+import {
+  assertBoardWritable,
+  assertLabelsAvailable,
+  availableLabelIds,
+  requireColumn,
+} from "./queries";
 import { createTask } from "./tasks";
 
 function parseLabelIds(raw: string): string[] {
@@ -44,19 +49,14 @@ function serializeTaskDraft(row: TaskDraftRow, labelIds: string[]): TaskDraft {
   };
 }
 
-/** Drops label ids that no longer exist on the space (labels are not FK-linked). */
-async function existingBoardLabelIds(
+/** Drops label ids no longer available in the space's context (labels are not FK-linked). */
+async function existingContextLabelIds(
   database: AppDatabase,
-  boardId: string,
+  board: { id: string; projectId: string | null },
+  ownerId: string,
   labelIds: string[],
 ): Promise<string[]> {
-  if (labelIds.length === 0) return [];
-  const rows = await database
-    .select({ id: labels.id })
-    .from(labels)
-    .where(and(eq(labels.boardId, boardId), inArray(labels.id, labelIds)));
-  const existing = new Set(rows.map((row) => row.id));
-  return labelIds.filter((id) => existing.has(id));
+  return availableLabelIds(database, board, ownerId, labelIds);
 }
 
 export async function getTaskDraft(
@@ -64,7 +64,7 @@ export async function getTaskDraft(
   ownerId: string,
   database: AppDatabase = getDb(),
 ): Promise<TaskDraft | null> {
-  await assertBoardWritable(database, boardId, ownerId);
+  const board = await assertBoardWritable(database, boardId, ownerId);
   const [row] = await database
     .select()
     .from(taskDrafts)
@@ -72,7 +72,12 @@ export async function getTaskDraft(
     .limit(1);
   if (!row) return null;
 
-  const labelIds = await existingBoardLabelIds(database, boardId, parseLabelIds(row.labelIds));
+  const labelIds = await existingContextLabelIds(
+    database,
+    board,
+    ownerId,
+    parseLabelIds(row.labelIds),
+  );
 
   // Column deletion sets the FK to null; this also guards any stale id left by
   // a restore or external edit.
@@ -95,7 +100,7 @@ export async function saveTaskDraft(
   ownerId: string,
   database: AppDatabase = getDb(),
 ): Promise<TaskDraft> {
-  await assertBoardWritable(database, boardId, ownerId);
+  const board = await assertBoardWritable(database, boardId, ownerId);
 
   if (input.columnId) {
     const column = await requireColumn(database, input.columnId, ownerId);
@@ -104,7 +109,7 @@ export async function saveTaskDraft(
     }
   }
 
-  const labelIds = await assertLabelsBelongToBoard(database, boardId, input.labelIds ?? []);
+  const labelIds = await assertLabelsAvailable(database, board, ownerId, input.labelIds ?? []);
   const now = new Date();
   const values = {
     columnId: input.columnId ?? null,

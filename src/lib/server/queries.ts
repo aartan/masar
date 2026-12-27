@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
 import {
@@ -129,7 +129,8 @@ export function serializeColumn(row: {
 
 export function serializeLabel(row: {
   id: string;
-  boardId: string;
+  boardId: string | null;
+  projectId: string | null;
   name: string;
   color: string;
   createdAt: Date;
@@ -137,6 +138,7 @@ export function serializeLabel(row: {
   return {
     id: row.id,
     boardId: row.boardId,
+    projectId: row.projectId,
     name: row.name,
     color: row.color as LabelColor,
     createdAt: row.createdAt.toISOString(),
@@ -311,18 +313,36 @@ export async function fetchColumns(
   return rows.map(serializeColumn);
 }
 
-export async function fetchLabels(
+/**
+ * Labels available in a space's context: global labels, labels of the space's
+ * project, and legacy labels still scoped to the space itself. Ordered by
+ * scope (global first) and then creation time so grouping stays stable.
+ */
+export async function fetchAvailableLabels(
   database: AppDatabase,
-  boardId: string,
+  board: { id: string; projectId: string | null },
   ownerId: string,
 ): Promise<Label[]> {
+  const projectCondition = board.projectId
+    ? and(isNull(labels.boardId), eq(labels.projectId, board.projectId))
+    : undefined;
   const rows = await database
     .select()
     .from(labels)
     .where(
-      and(eq(labels.boardId, boardId), inArray(labels.boardId, ownedBoardIds(database, ownerId))),
+      and(
+        eq(labels.ownerId, ownerId),
+        or(
+          and(isNull(labels.boardId), isNull(labels.projectId)),
+          ...(projectCondition ? [projectCondition] : []),
+          eq(labels.boardId, board.id),
+        ),
+      ),
     )
-    .orderBy(asc(labels.createdAt));
+    .orderBy(
+      sql`case when ${labels.boardId} is null and ${labels.projectId} is null then 0 when ${labels.projectId} is not null then 1 else 2 end`,
+      asc(labels.createdAt),
+    );
   return rows.map(serializeLabel);
 }
 
@@ -630,8 +650,7 @@ export async function requireLabel(database: AppDatabase, labelId: string, owner
   const [row] = await database
     .select({ label: labels })
     .from(labels)
-    .innerJoin(boards, eq(labels.boardId, boards.id))
-    .where(and(eq(labels.id, labelId), eq(boards.ownerId, ownerId)))
+    .where(and(eq(labels.id, labelId), eq(labels.ownerId, ownerId)))
     .limit(1);
   if (!row) throw new ApiError("Label not found.", 404);
   return row.label;
@@ -734,19 +753,51 @@ export async function nextFolderPosition(
   return (row?.value ?? -1) + 1;
 }
 
-export async function assertLabelsBelongToBoard(
+/**
+ * Ids from `candidateIds` that are available in the given space's context
+ * (global labels, the space's project labels, and its legacy board labels).
+ */
+export async function availableLabelIds(
   database: AppDatabase,
-  boardId: string,
+  board: { id: string; projectId: string | null },
+  ownerId: string,
+  candidateIds: string[],
+): Promise<string[]> {
+  const unique = Array.from(new Set(candidateIds));
+  if (unique.length === 0) return [];
+  const projectCondition = board.projectId
+    ? and(isNull(labels.boardId), eq(labels.projectId, board.projectId))
+    : undefined;
+  const rows = await database
+    .select({ id: labels.id })
+    .from(labels)
+    .where(
+      and(
+        eq(labels.ownerId, ownerId),
+        inArray(labels.id, unique),
+        or(
+          and(isNull(labels.boardId), isNull(labels.projectId)),
+          ...(projectCondition ? [projectCondition] : []),
+          eq(labels.boardId, board.id),
+        ),
+      ),
+    );
+  const available = new Set(rows.map((row) => row.id));
+  return unique.filter((id) => available.has(id));
+}
+
+/** Asserts every label id belongs to the space's context (global, project, or legacy). */
+export async function assertLabelsAvailable(
+  database: AppDatabase,
+  board: { id: string; projectId: string | null },
+  ownerId: string,
   labelIds: string[],
 ): Promise<string[]> {
   const unique = Array.from(new Set(labelIds));
   if (unique.length === 0) return [];
-  const rows = await database
-    .select({ id: labels.id })
-    .from(labels)
-    .where(and(eq(labels.boardId, boardId), inArray(labels.id, unique)));
-  if (rows.length !== unique.length) {
-    throw new ApiError("One or more labels do not belong to this space.", 400);
+  const available = await availableLabelIds(database, board, ownerId, unique);
+  if (available.length !== unique.length) {
+    throw new ApiError("One or more labels are not available in this space.", 400);
   }
   return unique;
 }

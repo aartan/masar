@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, labels } from "@/db/schema";
@@ -24,7 +24,12 @@ export async function getCalendarData(
     database
       .select()
       .from(labels)
-      .where(inArray(labels.boardId, ownedBoardIds))
+      .where(
+        and(
+          eq(labels.ownerId, ownerId),
+          or(inArray(labels.boardId, ownedBoardIds), isNull(labels.boardId)),
+        ),
+      )
       .orderBy(asc(labels.createdAt)),
     fetchTasks(database, { ownerId }),
   ]);

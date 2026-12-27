@@ -204,7 +204,7 @@ test.describe("board workflows", () => {
     }
   });
 
-  test("manages labels from space settings", async ({ page }) => {
+  test("manages labels from project settings", async ({ page }) => {
     const errors = collectPageErrors(page);
     const boardName = uniqueName("E2E Labels");
     const taskTitle = "Label target";
@@ -222,17 +222,17 @@ test.describe("board workflows", () => {
         title: taskTitle,
       });
 
-      await page.goto(`/boards/${boardId}`);
-      await page.getByRole("button", { name: "Space actions" }).click();
-      await page.getByRole("menuitem", { name: "Space settings" }).click();
+      await page.goto(`/projects/${board.projectId}`);
+      await page.getByRole("button", { name: "Project actions" }).click();
+      await page.getByRole("menuitem", { name: "Project settings" }).click();
 
-      const settings = page.getByRole("dialog", { name: "Space settings" });
+      const settings = page.getByRole("dialog", { name: "Project settings" });
       await expect(settings).toBeVisible();
       await settings.getByRole("button", { name: "Manage" }).click();
 
       const createLabel = page.waitForResponse(
         (response) =>
-          /\/api\/boards\/[^/]+\/labels$/.test(new URL(response.url()).pathname) &&
+          /\/api\/projects\/[^/]+\/labels$/.test(new URL(response.url()).pathname) &&
           response.request().method() === "POST",
       );
       await page.getByPlaceholder("New label").fill(labelName);
@@ -260,6 +260,8 @@ test.describe("board workflows", () => {
       await settings.getByRole("button", { name: "Close" }).click();
       await expect(settings).toHaveCount(0);
 
+      // The project label is available on every space of the project.
+      await page.goto(`/boards/${boardId}`);
       await page.getByRole("button", { name: `Open task: ${taskTitle}` }).click();
       const sheet = page.getByRole("dialog", { name: "Task details" });
       await sheet.getByRole("button", { name: "Manage" }).click();
@@ -271,10 +273,11 @@ test.describe("board workflows", () => {
       const card = page.getByRole("button", { name: `Open task: ${taskTitle}` });
       await expect(card.getByText(renamedLabel, { exact: true })).toBeVisible();
 
-      await page.getByRole("button", { name: "Space actions" }).click();
-      await page.getByRole("menuitem", { name: "Space settings" }).click();
+      await page.goto(`/projects/${board.projectId}`);
+      await page.getByRole("button", { name: "Project actions" }).click();
+      await page.getByRole("menuitem", { name: "Project settings" }).click();
       const reopenedSettings = page.getByRole("dialog", {
-        name: "Space settings",
+        name: "Project settings",
       });
       await reopenedSettings.getByRole("button", { name: "Manage" }).click();
       await page.getByRole("button", { name: `Delete label ${renamedLabel}` }).click();
@@ -297,16 +300,96 @@ test.describe("board workflows", () => {
       await expect(page.getByPlaceholder("New label")).toHaveCount(0);
       await reopenedSettings.getByRole("button", { name: "Close" }).click();
       await expect(reopenedSettings).toHaveCount(0);
-      await expect(card.getByText(renamedLabel, { exact: true })).toHaveCount(0);
 
-      await page.reload();
+      await page.goto(`/boards/${boardId}`);
       await expect(
         page
           .getByRole("button", { name: `Open task: ${taskTitle}` })
           .getByText(renamedLabel, { exact: true }),
       ).toHaveCount(0);
       await page.getByRole("button", { name: "Labels", exact: true }).click();
-      await expect(page.getByText("No labels on this space")).toBeVisible();
+      const labelMenu = page.getByRole("menu", { name: "Labels" });
+      await expect(labelMenu.getByRole("menuitemcheckbox", { name: renamedLabel })).toHaveCount(0);
+
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
+  test("manages global labels from the sidebar and assigns them to tasks", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Global Labels");
+    const taskTitle = "Global label target";
+    const labelName = uniqueName("Workspace");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+      await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: taskTitle,
+      });
+      // A project label makes the picker show its scope groups.
+      const projectLabelResponse = await page.request.post(
+        `/api/projects/${board.projectId}/labels`,
+        { data: { name: uniqueName("Project side"), color: "sage" } },
+      );
+      expect(projectLabelResponse.ok()).toBe(true);
+      const projectLabelId = ((await projectLabelResponse.json()) as { label: { id: string } })
+        .label.id;
+
+      await page.goto(`/boards/${boardId}`);
+      await page.getByRole("button", { name: /Settings menu/ }).click();
+      await page.getByRole("menuitem", { name: "Workspace labels" }).click();
+
+      const dialog = page.getByRole("dialog", { name: "Workspace labels" });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Manage" }).click();
+
+      const createLabel = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/labels" &&
+          response.request().method() === "POST",
+      );
+      await page.getByPlaceholder("New label").fill(labelName);
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      expect((await createLabel).ok()).toBe(true);
+
+      await page.keyboard.press("Escape");
+      await expect(dialog.getByText(labelName, { exact: true })).toBeVisible();
+      await dialog.getByRole("button", { name: "Close" }).click();
+
+      // Reload so the board picks up the new global label in its context.
+      await page.reload();
+
+      // The global label is selectable from the task picker's Global group.
+      await page.getByRole("button", { name: `Open task: ${taskTitle}` }).click();
+      const sheet = page.getByRole("dialog", { name: "Task details" });
+      await sheet.getByRole("button", { name: "Manage" }).click();
+      await expect(page.getByText("Global", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: labelName, exact: true }).click();
+      await page.keyboard.press("Escape");
+      await expect(sheet.getByText(labelName, { exact: true })).toBeVisible();
+      await sheet.getByRole("button", { name: "Close task details" }).click();
+
+      const card = page.getByRole("button", { name: `Open task: ${taskTitle}` });
+      await expect(card.getByText(labelName, { exact: true })).toBeVisible();
+
+      // Clean up through the workspace dialog.
+      await page.getByRole("button", { name: /Settings menu/ }).click();
+      await page.getByRole("menuitem", { name: "Workspace labels" }).click();
+      const reopened = page.getByRole("dialog", { name: "Workspace labels" });
+      await reopened.getByRole("button", { name: "Manage" }).click();
+      await page.getByRole("button", { name: `Delete label ${labelName}` }).click();
+      const confirm = page.getByRole("alertdialog");
+      await confirm.getByRole("button", { name: "Delete label" }).click();
+      await expect(page.getByRole("button", { name: `Delete label ${labelName}` })).toHaveCount(0);
+
+      await page.request.delete(`/api/labels/${projectLabelId}`);
 
       expect(errors).toEqual([]);
     } finally {

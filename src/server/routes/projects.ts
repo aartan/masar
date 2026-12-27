@@ -2,6 +2,7 @@ import { Hono } from "hono";
 
 import { handleRouteError, jsonOk, parseJsonBody } from "@/lib/api";
 import { requireApiUser } from "@/lib/server/auth";
+import { createLabel } from "@/lib/server/labels";
 import {
   archiveProject,
   createProject,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/server/projects";
 import {
   deleteProjectSchema,
+  labelCreateSchema,
   projectCreateSchema,
   projectUpdateSchema,
   reorderProjectsSchema,
@@ -55,6 +57,25 @@ projectRoutes.get("/projects/:projectId", async (c) => {
   try {
     const user = await requireApiUser();
     return jsonOk({ project: await getProjectDetail(c.req.param("projectId"), user.id) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+projectRoutes.post("/projects/:projectId/labels", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, labelCreateSchema);
+    return jsonOk(
+      {
+        label: await createLabel(user.id, {
+          ...input,
+          scope: "project",
+          projectId: c.req.param("projectId"),
+        }),
+      },
+      201,
+    );
   } catch (error) {
     return handleRouteError(error);
   }

@@ -7,12 +7,34 @@ export type LabelDraft = {
   color: LabelColor;
 };
 
-export async function createLabel(boardId: string, draft: LabelDraft): Promise<Label> {
+/** Deprecated: creates a label in the space's project (kept for older clients). */
+export async function createLabelForBoard(boardId: string, draft: LabelDraft): Promise<Label> {
   const { label } = await api<{ label: Label }>(`/api/boards/${boardId}/labels`, {
     method: "POST",
     body: JSON.stringify(draft),
   });
   return label;
+}
+
+export async function createProjectLabel(projectId: string, draft: LabelDraft): Promise<Label> {
+  const { label } = await api<{ label: Label }>(`/api/projects/${projectId}/labels`, {
+    method: "POST",
+    body: JSON.stringify(draft),
+  });
+  return label;
+}
+
+export async function createGlobalLabel(draft: LabelDraft): Promise<Label> {
+  const { label } = await api<{ label: Label }>(`/api/labels`, {
+    method: "POST",
+    body: JSON.stringify(draft),
+  });
+  return label;
+}
+
+export async function listGlobalLabels(): Promise<Label[]> {
+  const { labels } = await api<{ labels: Label[] }>(`/api/labels`);
+  return labels;
 }
 
 export async function updateLabel(labelId: string, draft: LabelDraft): Promise<Label> {

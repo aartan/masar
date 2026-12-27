@@ -30,6 +30,7 @@ const ENTITY_TYPES = [
   "task",
   "label",
   "task_label",
+  "task_dependency",
   "subtask",
   "comment",
   "whiteboard",

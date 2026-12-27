@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { eq } from "drizzle-orm";
 
-import { boards, folders } from "@/db/schema";
+import { boards, folders, taskDependencies } from "@/db/schema";
 import { getClient, getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
@@ -1199,5 +1199,167 @@ describe("local sync outbox", () => {
     const state = await getSyncState();
     expect(state.remoteUserId).toBe("remote-user-a");
     expect(await listPendingChanges(0, 500)).toHaveLength(0);
+  });
+
+  it("bootstraps existing task_dependency edges on first sync", async () => {
+    const { board, detail } = await makeBoard("Existing dependencies");
+    const first = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "First" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const second = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Second" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    // Written before sync is prepared, so only the bootstrap pass can see it.
+    await test.db.insert(taskDependencies).values({
+      taskId: second.id,
+      dependsOnTaskId: first.id,
+    });
+
+    await prepareSync("remote-user-a");
+    const pending = await listPendingChanges(0, 500);
+    const edge = pending.find((change) => change.entityType === "task_dependency");
+    expect(edge).toMatchObject({
+      entityId: `${second.id}:${first.id}`,
+      deleted: false,
+    });
+    expect(edge?.data).toEqual({
+      task_id: second.id,
+      depends_on_task_id: first.id,
+    });
+  });
+
+  it("applies task_dependency edges and deletes them on a tombstone", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Remote dependencies");
+    const first = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "First" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const second = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Second" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const now = Date.now();
+
+    const upsert = await applyRemoteChanges(1, [
+      {
+        entityType: "task_dependency",
+        entityId: `${second.id}:${first.id}`,
+        deleted: false,
+        data: { task_id: second.id, depends_on_task_id: first.id },
+        updatedAt: new Date(now).toISOString(),
+        revision: 1,
+      },
+    ]);
+    expect(upsert.applied).toBe(1);
+
+    const edges = await test.db.select().from(taskDependencies);
+    expect(edges).toEqual([{ taskId: second.id, dependsOnTaskId: first.id }]);
+
+    // Remote applies are suppressed, so the edge must not echo back.
+    const pending = await listPendingChanges(0, 500);
+    expect(pending.filter((change) => change.entityType === "task_dependency")).toHaveLength(0);
+
+    const tombstone = await applyRemoteChanges(2, [
+      {
+        entityType: "task_dependency",
+        entityId: `${second.id}:${first.id}`,
+        deleted: true,
+        data: {},
+        updatedAt: new Date(now + 1).toISOString(),
+        revision: 2,
+      },
+    ]);
+    expect(tombstone.applied).toBe(1);
+    expect(await test.db.select().from(taskDependencies)).toEqual([]);
+  });
+
+  it("skips a task_dependency whose referenced task is missing", async () => {
+    await prepareSync("remote-user-a");
+    const now = Date.now();
+
+    const result = await applyRemoteChanges(1, [
+      {
+        entityType: "task_dependency",
+        entityId: "orphan-task:missing-task",
+        deleted: false,
+        data: { task_id: "orphan-task", depends_on_task_id: "missing-task" },
+        updatedAt: new Date(now).toISOString(),
+        revision: 1,
+      },
+    ]);
+
+    expect(result.applied).toBe(0);
+    expect(result.skipped).toEqual([
+      expect.objectContaining({
+        entityType: "task_dependency",
+        entityId: "orphan-task:missing-task",
+        reason: "Parent task no longer exists",
+      }),
+    ]);
+  });
+
+  it("applies task_dependency edges after their parent tasks regardless of order", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Ordered dependencies");
+    const now = Date.now();
+    const taskData = (id: string, title: string) => ({
+      id,
+      board_id: board.id,
+      column_id: detail.columns[0]!.id,
+      title,
+      description: null,
+      priority: "none",
+      complexity: null,
+      due_date: null,
+      assignee: null,
+      position: 0,
+      completed_at: null,
+      created_at: now,
+      updated_at: now,
+    });
+
+    // Deliberately edge-first: applyUpsert ranks tasks before dependencies.
+    const result = await applyRemoteChanges(1, [
+      {
+        entityType: "task_dependency",
+        entityId: "remote-b:remote-a",
+        deleted: false,
+        data: { task_id: "remote-b", depends_on_task_id: "remote-a" },
+        updatedAt: new Date(now).toISOString(),
+        revision: 1,
+      },
+      {
+        entityType: "task",
+        entityId: "remote-a",
+        deleted: false,
+        data: taskData("remote-a", "Remote A"),
+        updatedAt: new Date(now).toISOString(),
+        revision: 1,
+      },
+      {
+        entityType: "task",
+        entityId: "remote-b",
+        deleted: false,
+        data: taskData("remote-b", "Remote B"),
+        updatedAt: new Date(now).toISOString(),
+        revision: 1,
+      },
+    ]);
+
+    expect(result.applied).toBe(3);
+    expect(await test.db.select().from(taskDependencies)).toEqual([
+      { taskId: "remote-b", dependsOnTaskId: "remote-a" },
+    ]);
   });
 });

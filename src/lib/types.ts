@@ -73,6 +73,35 @@ export interface Task {
   subtaskDoneCount: number;
   commentCount: number;
   imageCount: number;
+  /** Derived: the task is incomplete and has at least one incomplete dependency. */
+  isBlocked: boolean;
+  /** Derived: how many incomplete dependencies the task is waiting on. */
+  waitingOnCount: number;
+}
+
+/**
+ * A task on the other end of a dependency edge, with enough context to render
+ * a legible cross-project row ("Project › Board › task").
+ */
+export interface TaskDependencyInfo {
+  taskId: string;
+  title: string;
+  boardId: string;
+  boardName: string;
+  columnName: string;
+  projectName: string | null;
+  done: boolean;
+}
+
+/** A candidate task in the dependency picker (exclusions applied server-side). */
+export interface TaskDependencyCandidate {
+  taskId: string;
+  title: string;
+  boardId: string;
+  boardName: string;
+  columnName: string;
+  projectName: string | null;
+  done: boolean;
 }
 
 export interface Label {
@@ -117,6 +146,8 @@ export interface TaskDetail extends Task {
   subtasks: Subtask[];
   comments: Comment[];
   images: TaskImage[];
+  dependencies: TaskDependencyInfo[];
+  dependents: TaskDependencyInfo[];
 }
 
 export interface BoardDetail {
@@ -165,6 +196,7 @@ export interface SyncConflictView {
     | "task"
     | "label"
     | "task_label"
+    | "task_dependency"
     | "subtask"
     | "comment"
     | "whiteboard"

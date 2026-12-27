@@ -26,7 +26,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MoveToBoardMenu } from "@/components/board/move-to-board-menu";
-import { SizeBadge, DueDateChip, LabelChip, PriorityBars } from "@/components/shared/task-meta";
+import {
+  SizeBadge,
+  DueDateChip,
+  LabelChip,
+  PriorityBars,
+  BlockedBadge,
+} from "@/components/shared/task-meta";
 import type { BoardColumn, Label, Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -211,6 +217,7 @@ export function TaskCard({
           {task.priority !== "none" && <PriorityBars priority={task.priority} />}
           <SizeBadge size={task.complexity} />
           <DueDateChip task={task} columnDone={column.isDone} />
+          {task.isBlocked && <BlockedBadge waitingOnCount={task.waitingOnCount} />}
         </div>
         <div className="flex shrink-0 items-center gap-2 text-muted-foreground">
           {task.subtaskCount > 0 && (

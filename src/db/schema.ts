@@ -25,9 +25,11 @@ const updatedAt = () =>
     .default(sql`(unixepoch() * 1000)`);
 
 /**
- * Authentication tables are managed by Better Auth. They use plural table
- * names because the server and test helpers pass `usePlural: true` to the
- * Drizzle adapter.
+ * Authentication tables retained from the former hosted app. Auth, sessions,
+ * and password hashing now live in the premium sync API (`masar-api`); the
+ * desktop only ever inserts its implicit `local-user` row (see
+ * `src/lib/server/desktop.ts`) and the mirror users created during sync.
+ * Tables use plural names for compatibility with the original Drizzle adapter.
  */
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
@@ -291,6 +293,29 @@ export const taskLabels = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.taskId, table.labelId] }),
     index("task_labels_label_idx").on(table.labelId),
+  ],
+);
+
+/**
+ * Finish-to-start task dependencies: `taskId` cannot begin until
+ * `dependsOnTaskId` is completed. Blocked state is derived from this table
+ * and never enforced, so edits stay local-first. Junction mirrors
+ * `task_labels`: composite primary key, cascade on either task, no timestamps
+ * (insert/delete-only sync, remote wins on conflict).
+ */
+export const taskDependencies = sqliteTable(
+  "task_dependencies",
+  {
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    dependsOnTaskId: text("depends_on_task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.dependsOnTaskId] }),
+    index("task_dependencies_depends_on_idx").on(table.dependsOnTaskId),
   ],
 );
 
@@ -605,3 +630,4 @@ export type ProjectRow = typeof projects.$inferSelect;
 export type FolderRow = typeof folders.$inferSelect;
 export type BoardRow = typeof boards.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
+export type TaskDependencyRow = typeof taskDependencies.$inferSelect;

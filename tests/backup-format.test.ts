@@ -24,6 +24,7 @@ describe("backup format", () => {
       labels: 1,
       tasks: 1,
       taskLabels: 1,
+      taskDependencies: 0,
       subtasks: 1,
       comments: 1,
       taskImages: 1,
@@ -230,6 +231,71 @@ describe("backup format", () => {
     const backup = makeBackup();
     backup.workspace.task_labels.push({ ...backup.workspace.task_labels[0]! });
     expect(() => parseBackup(backup)).toThrow(/duplicate task label/);
+  });
+
+  it("accepts dependency edges between tasks and rejects a duplicated edge", () => {
+    const secondTask = {
+      id: "task-2",
+      board_id: "board-1",
+      column_id: "column-1",
+      title: "Second",
+      description: null,
+      priority: "none",
+      complexity: null,
+      due_date: null,
+      assignee: null,
+      position: 1,
+      completed_at: null,
+      created_at: 1_000,
+      updated_at: 2_000,
+    };
+    const backup = makeBackup({
+      workspace: {
+        tasks: [makeBackup().workspace.tasks[0]!, secondTask],
+        task_dependencies: [{ task_id: "task-2", depends_on_task_id: "task-1" }],
+      },
+    });
+    expect(parseBackup(backup).workspace.task_dependencies).toHaveLength(1);
+
+    backup.workspace.task_dependencies.push({
+      ...backup.workspace.task_dependencies[0]!,
+    });
+    expect(() => parseBackup(backup)).toThrow(/duplicate dependency/);
+  });
+
+  it("rejects a dependency on a missing task and a self-dependency", () => {
+    const secondTask = {
+      id: "task-2",
+      board_id: "board-1",
+      column_id: "column-1",
+      title: "Second",
+      description: null,
+      priority: "none",
+      complexity: null,
+      due_date: null,
+      assignee: null,
+      position: 1,
+      completed_at: null,
+      created_at: 1_000,
+      updated_at: 2_000,
+    };
+    const withMissing = makeBackup({
+      workspace: {
+        tasks: [makeBackup().workspace.tasks[0]!, secondTask],
+        task_dependencies: [{ task_id: "task-2", depends_on_task_id: "missing-task" }],
+      },
+    });
+    expect(() => parseBackup(withMissing)).toThrow(
+      /missing task missing-task referenced by a task dependency/,
+    );
+
+    const withSelf = makeBackup({
+      workspace: {
+        tasks: [makeBackup().workspace.tasks[0]!, secondTask],
+        task_dependencies: [{ task_id: "task-2", depends_on_task_id: "task-2" }],
+      },
+    });
+    expect(() => parseBackup(withSelf)).toThrow(/depending on itself/);
   });
 
   it("counts every row and enforces the entity budget", () => {

@@ -190,6 +190,21 @@ describe("conflict diff", () => {
     expect(diff.summary).toBe("Only metadata changed");
   });
 
+  it("handles task dependency conflicts without field comparison", () => {
+    const diff = buildConflictDiff(
+      conflict({
+        entityType: "task_dependency",
+        entityId: "task-2:task-1",
+        incomingData: { task_id: "task-2", depends_on_task_id: "task-1" },
+        winningData: { task_id: "task-2", depends_on_task_id: "task-1" },
+        entityLabel: "Design the API",
+      }),
+      lookup,
+    );
+    expect(diff.changed).toEqual([]);
+    expect(diff.summary).toBe("Only metadata changed");
+  });
+
   it("compares task image metadata without rendering the URL", () => {
     const diff = buildConflictDiff(
       conflict({

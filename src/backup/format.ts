@@ -122,6 +122,11 @@ const taskLabelSchema = z.object({
   label_id: z.string().min(1).max(120),
 });
 
+const taskDependencySchema = z.object({
+  task_id: z.string().min(1).max(120),
+  depends_on_task_id: z.string().min(1).max(120),
+});
+
 const subtaskSchema = z.object({
   id: z.string().min(1).max(120),
   task_id: z.string().min(1).max(120),
@@ -178,6 +183,7 @@ export const backupSchema = z.object({
     labels: z.array(labelSchema),
     tasks: z.array(taskSchema),
     task_labels: z.array(taskLabelSchema),
+    task_dependencies: z.array(taskDependencySchema).default([]),
     subtasks: z.array(subtaskSchema),
     comments: z.array(commentSchema),
     task_images: z.array(taskImageSchema),
@@ -207,6 +213,7 @@ export interface BackupSummary {
   labels: number;
   tasks: number;
   taskLabels: number;
+  taskDependencies: number;
   subtasks: number;
   comments: number;
   taskImages: number;
@@ -223,6 +230,7 @@ export function emptySummary(): BackupSummary {
     labels: 0,
     tasks: 0,
     taskLabels: 0,
+    taskDependencies: 0,
     subtasks: 0,
     comments: 0,
     taskImages: 0,
@@ -241,6 +249,7 @@ export function summarizeBackup(backup: BackupFile): BackupSummary {
     labels: workspace.labels.length,
     tasks: workspace.tasks.length,
     taskLabels: workspace.task_labels.length,
+    taskDependencies: workspace.task_dependencies.length,
     subtasks: workspace.subtasks.length,
     comments: workspace.comments.length,
     taskImages: workspace.task_images.length,
@@ -355,6 +364,17 @@ export function assertBackupIntegrity(backup: BackupFile): void {
     taskLabelKeys.add(key);
   }
 
+  const taskDependencyKeys = new Set<string>();
+  for (const row of workspace.task_dependencies) {
+    const key = `${row.task_id}\u0000${row.depends_on_task_id}`;
+    if (taskDependencyKeys.has(key)) {
+      throw new BackupValidationError(
+        `The backup contains a duplicate dependency of task ${row.task_id} on task ${row.depends_on_task_id}.`,
+      );
+    }
+    taskDependencyKeys.add(key);
+  }
+
   assertReferences(workspace);
 }
 
@@ -446,6 +466,23 @@ function assertReferences(workspace: BackupWorkspace): void {
     if (!labels.has(row.label_id)) {
       throw new BackupValidationError(
         `The backup is missing label ${row.label_id} referenced by a task label.`,
+      );
+    }
+  }
+  for (const row of workspace.task_dependencies) {
+    if (!tasks.has(row.task_id)) {
+      throw new BackupValidationError(
+        `The backup is missing task ${row.task_id} referenced by a task dependency.`,
+      );
+    }
+    if (!tasks.has(row.depends_on_task_id)) {
+      throw new BackupValidationError(
+        `The backup is missing task ${row.depends_on_task_id} referenced by a task dependency.`,
+      );
+    }
+    if (row.task_id === row.depends_on_task_id) {
+      throw new BackupValidationError(
+        `The backup contains a task depending on itself (${row.task_id}).`,
       );
     }
   }

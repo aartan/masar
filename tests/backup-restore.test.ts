@@ -31,6 +31,7 @@ beforeEach(async () => {
   await test.client.execute("delete from sync_conflicts");
   await test.client.execute("delete from sync_entity_revisions");
   await test.client.execute("delete from sync_state");
+  await test.client.execute("delete from task_dependencies");
   await test.client.execute("delete from task_labels");
   await test.client.execute("delete from comments");
   await test.client.execute("delete from subtasks");
@@ -99,6 +100,57 @@ describe("restoreWorkspace", () => {
     await restoreWorkspace(original);
     const reExported = parseBackup(await exportWorkspace(test.client));
     expect(reExported.workspace).toEqual(original.workspace);
+  });
+
+  it("restores dependency edges with both tasks intact", async () => {
+    const withEdges = makeBackup({
+      workspace: {
+        tasks: [
+          {
+            id: "task-1",
+            board_id: "board-1",
+            column_id: "column-1",
+            title: "First",
+            description: null,
+            priority: "none",
+            complexity: null,
+            due_date: null,
+            assignee: null,
+            position: 0,
+            completed_at: null,
+            created_at: 1_000,
+            updated_at: 2_000,
+          },
+          {
+            id: "task-2",
+            board_id: "board-1",
+            column_id: "column-1",
+            title: "Second",
+            description: null,
+            priority: "none",
+            complexity: null,
+            due_date: null,
+            assignee: null,
+            position: 1,
+            completed_at: null,
+            created_at: 1_000,
+            updated_at: 2_000,
+          },
+        ],
+        task_dependencies: [{ task_id: "task-2", depends_on_task_id: "task-1" }],
+      },
+    });
+    await restoreWorkspace(parseBackup(withEdges));
+
+    const edges = await test.client.execute(
+      "select task_id, depends_on_task_id from task_dependencies",
+    );
+    expect(edges.rows).toEqual([{ task_id: "task-2", depends_on_task_id: "task-1" }]);
+
+    const reExported = parseBackup(await exportWorkspace(test.client));
+    expect(reExported.workspace.task_dependencies).toEqual([
+      { task_id: "task-2", depends_on_task_id: "task-1" },
+    ]);
   });
 
   it("replaces existing workspace data instead of merging", async () => {

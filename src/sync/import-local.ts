@@ -7,6 +7,8 @@ import { LOCAL_USER_ID } from "@/lib/server/desktop";
 export interface ImportLocalResult {
   boards: number;
   tasks: number;
+  /** Dependency edges copied; dangling or cycle-forming edges are skipped. */
+  dependencies: number;
 }
 
 /**
@@ -116,6 +118,66 @@ async function copyTable(
   return rows.length;
 }
 
+/** Would adding the edge `taskId → start` close a cycle in this graph? */
+function wouldCycle(dependsOn: Map<string, Set<string>>, taskId: string, start: string): boolean {
+  const queue = [start];
+  const visited = new Set<string>();
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (id === taskId) return true;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    for (const next of dependsOn.get(id) ?? []) queue.push(next);
+  }
+  return false;
+}
+
+/**
+ * Dependency edges are copied separately from the generic table list: an edge
+ * whose endpoint task did not make it into the mirror (legacy or corrupt
+ * source) must not abort the import on an FK violation, and an edge that would
+ * close a cycle against the mirror's existing graph must not be imported.
+ * Rows keep their ids, so a repeated import is a no-op.
+ */
+async function copyTaskDependencies(source: Client, target: Transaction): Promise<number> {
+  const result = await source.execute("select task_id, depends_on_task_id from task_dependencies");
+  if (result.rows.length === 0) return 0;
+
+  const targetTasks = await target.execute({ sql: "select id from tasks", args: [] });
+  const existing = new Set(targetTasks.rows.map((row) => String(row.id)));
+
+  const targetEdges = await target.execute({
+    sql: "select task_id, depends_on_task_id from task_dependencies",
+    args: [],
+  });
+  const dependsOn = new Map<string, Set<string>>();
+  for (const row of targetEdges.rows) {
+    const list = dependsOn.get(String(row.task_id)) ?? new Set<string>();
+    list.add(String(row.depends_on_task_id));
+    dependsOn.set(String(row.task_id), list);
+  }
+
+  let imported = 0;
+  for (const row of result.rows) {
+    const taskId = String(row.task_id);
+    const dependsOnTaskId = String(row.depends_on_task_id);
+    if (!existing.has(taskId) || !existing.has(dependsOnTaskId)) continue;
+    if (taskId === dependsOnTaskId) continue;
+    if (dependsOn.get(taskId)?.has(dependsOnTaskId)) continue;
+    if (wouldCycle(dependsOn, taskId, dependsOnTaskId)) continue;
+
+    await target.execute({
+      sql: "insert into task_dependencies (task_id, depends_on_task_id) values (?, ?)",
+      args: [taskId, dependsOnTaskId],
+    });
+    const list = dependsOn.get(taskId) ?? new Set<string>();
+    list.add(dependsOnTaskId);
+    dependsOn.set(taskId, list);
+    imported += 1;
+  }
+  return imported;
+}
+
 /**
  * The only sanctioned path for local data to enter a cloud workspace, and
  * always an explicit user action; background sync never reads the local
@@ -135,6 +197,7 @@ export async function importLocalWorkspace(localDatabaseUrl: string): Promise<Im
   }
   let boards = 0;
   let tasks = 0;
+  let dependencies = 0;
 
   try {
     const tx = await target.transaction("write");
@@ -144,6 +207,8 @@ export async function importLocalWorkspace(localDatabaseUrl: string): Promise<Im
         if (table === "boards") boards = copied;
         if (table === "tasks") tasks = copied;
       }
+      // Edges last: both endpoint tasks must already exist in the mirror.
+      dependencies = await copyTaskDependencies(source, tx);
       await tx.commit();
     } catch (error) {
       await tx.rollback();
@@ -151,7 +216,7 @@ export async function importLocalWorkspace(localDatabaseUrl: string): Promise<Im
     } finally {
       tx.close();
     }
-    return { boards, tasks };
+    return { boards, tasks, dependencies };
   } catch {
     throw new ApiError(
       "Could not read the local workspace. Open the local workspace once, then import again.",

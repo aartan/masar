@@ -11,6 +11,7 @@ export type SyncEntityType =
   | "task"
   | "label"
   | "task_label"
+  | "task_dependency"
   | "subtask"
   | "comment"
   | "whiteboard"
@@ -89,6 +90,7 @@ const ENTITY_TYPES = new Set<SyncEntityType>([
   "task",
   "label",
   "task_label",
+  "task_dependency",
   "subtask",
   "comment",
   "whiteboard",
@@ -293,6 +295,11 @@ async function bootstrapChanges(tx: Transaction): Promise<void> {
        json_object('task_id', task_id, 'label_id', label_id),
        unixepoch() * 1000
      from task_labels`,
+    `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
+     select 'task_dependency', task_id || ':' || depends_on_task_id, 0,
+       json_object('task_id', task_id, 'depends_on_task_id', depends_on_task_id),
+       unixepoch() * 1000
+     from task_dependencies`,
     `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
      select 'subtask', id, 0,
        json_object('id', id, 'task_id', task_id, 'title', title, 'completed', completed,
@@ -708,6 +715,21 @@ async function conflictContext(
       const name = typeof label?.rows[0]?.name === "string" ? label.rows[0].name : "Task label";
       return { ...context, entityLabel: name };
     }
+    case "task_dependency": {
+      const context = await taskContext(asString(data.task_id));
+      const dependsOnId = asString(data.depends_on_task_id, entityId.split(":", 2)[1] ?? "");
+      const dependency = dependsOnId
+        ? await tx.execute({
+            sql: "select title from tasks where id = ? limit 1",
+            args: [dependsOnId],
+          })
+        : null;
+      const name =
+        typeof dependency?.rows[0]?.title === "string"
+          ? dependency.rows[0].title
+          : "Task dependency";
+      return { ...context, entityLabel: name };
+    }
     case "subtask": {
       const context = await taskContext(asString(data.task_id));
       return { ...context, entityLabel: asNullableString(data.title) };
@@ -1006,16 +1028,18 @@ function dependencyRank(type: SyncEntityType): number {
       return 5;
     case "task_image":
       return 6;
-    case "task_label":
+    case "task_dependency":
       return 7;
-    case "subtask":
+    case "task_label":
       return 8;
-    case "comment":
+    case "subtask":
       return 9;
-    case "whiteboard":
+    case "comment":
       return 10;
-    case "note":
+    case "whiteboard":
       return 11;
+    case "note":
+      return 12;
     default:
       return 99;
   }
@@ -1026,7 +1050,7 @@ async function localTimestamp(
   entityType: SyncEntityType,
   entityId: string,
 ): Promise<number | null> {
-  const queries: Record<Exclude<SyncEntityType, "task_label">, string> = {
+  const queries: Record<Exclude<SyncEntityType, "task_label" | "task_dependency">, string> = {
     project: "select updated_at as value from projects where id = ?",
     folder: "select updated_at as value from folders where id = ?",
     board: "select updated_at as value from boards where id = ?",
@@ -1039,7 +1063,7 @@ async function localTimestamp(
     note: "select updated_at as value from notes where board_id = ?",
     task_image: "select updated_at as value from task_images where id = ?",
   };
-  if (entityType === "task_label") return null;
+  if (entityType === "task_label" || entityType === "task_dependency") return null;
   const result = await tx.execute({ sql: queries[entityType], args: [entityId] });
   const value = result.rows[0]?.value;
   return typeof value === "number" ? value : null;
@@ -1077,7 +1101,7 @@ async function keepLocalIfNewer(tx: Transaction, change: RemoteSyncChange): Prom
   const local = await localTimestamp(tx, change.entityType, change.entityId);
   if (local === null) return false;
   if (local <= remote) return false;
-  if (change.entityType === "task_label") return false;
+  if (change.entityType === "task_label" || change.entityType === "task_dependency") return false;
 
   await queueCurrentEntity(tx, change.entityType, change.entityId);
   return true;
@@ -1085,10 +1109,10 @@ async function keepLocalIfNewer(tx: Transaction, change: RemoteSyncChange): Prom
 
 async function queueCurrentEntity(
   tx: Transaction,
-  entityType: Exclude<SyncEntityType, "task_label">,
+  entityType: Exclude<SyncEntityType, "task_label" | "task_dependency">,
   entityId: string,
 ): Promise<void> {
-  const statements: Record<Exclude<SyncEntityType, "task_label">, string> = {
+  const statements: Record<Exclude<SyncEntityType, "task_label" | "task_dependency">, string> = {
     project: `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
       select 'project', id, 0,
         json_object('id', id, 'owner_id', owner_id, 'name', name, 'description', description,
@@ -1275,6 +1299,16 @@ async function deleteEntity(tx: Transaction, change: RemoteSyncChange): Promise<
       await tx.execute({
         sql: "delete from task_labels where task_id = ? and label_id = ?",
         args: [taskId, labelId],
+      });
+      break;
+    }
+    case "task_dependency": {
+      const [fallbackTask, fallbackDependsOn] = change.entityId.split(":", 2);
+      const taskId = asString(change.data.task_id, fallbackTask ?? "");
+      const dependsOnTaskId = asString(change.data.depends_on_task_id, fallbackDependsOn ?? "");
+      await tx.execute({
+        sql: "delete from task_dependencies where task_id = ? and depends_on_task_id = ?",
+        args: [taskId, dependsOnTaskId],
       });
       break;
     }
@@ -1494,6 +1528,17 @@ async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<s
       await tx.execute({
         sql: "insert into task_labels (task_id, label_id) values (?, ?) on conflict do nothing",
         args: [taskId, labelId],
+      });
+      return null;
+    }
+    case "task_dependency": {
+      const taskId = asString(data.task_id);
+      const dependsOnTaskId = asString(data.depends_on_task_id);
+      if (!(await exists(tx, "tasks", taskId))) return "Parent task no longer exists";
+      if (!(await exists(tx, "tasks", dependsOnTaskId))) return "Dependency task no longer exists";
+      await tx.execute({
+        sql: "insert into task_dependencies (task_id, depends_on_task_id) values (?, ?) on conflict do nothing",
+        args: [taskId, dependsOnTaskId],
       });
       return null;
     }

@@ -65,6 +65,9 @@ export async function exportWorkspaceFrom(
   const taskLabels = await client.execute(
     `select task_id, label_id from task_labels order by task_id, label_id`,
   );
+  const taskDependencies = await client.execute(
+    `select task_id, depends_on_task_id from task_dependencies order by task_id, depends_on_task_id`,
+  );
   const subtasks = await client.execute(
     `select id, task_id, title, completed, position, created_at, updated_at
      from subtasks order by task_id, position, id`,
@@ -160,6 +163,10 @@ export async function exportWorkspaceFrom(
       task_labels: taskLabels.rows.map((row) => ({
         task_id: String(row.task_id),
         label_id: String(row.label_id),
+      })),
+      task_dependencies: taskDependencies.rows.map((row) => ({
+        task_id: String(row.task_id),
+        depends_on_task_id: String(row.depends_on_task_id),
       })),
       subtasks: subtasks.rows.map((row) => ({
         id: String(row.id),

@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarDays, CircleDashed } from "lucide-react";
+import { AlertTriangle, Ban, CalendarDays, CircleDashed } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { Label, Task } from "@/lib/types";
@@ -126,6 +126,32 @@ export function PriorityBars({ priority, className }: { priority: Priority; clas
           style={{ height: `${5 + index * 3.5}px` }}
         />
       ))}
+    </span>
+  );
+}
+
+/**
+ * Derived blocked indicator: the task is incomplete and waiting on at least
+ * one incomplete dependency. Purely informational — it never blocks edits.
+ */
+export function BlockedBadge({
+  waitingOnCount,
+  className,
+}: {
+  waitingOnCount: number;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full bg-warning/10 px-1.5 py-0.5 text-[10.5px] font-medium text-warning",
+        className,
+      )}
+      title={`Blocked — waiting on ${waitingOnCount} incomplete task${waitingOnCount === 1 ? "" : "s"}`}
+      aria-label={`Blocked, waiting on ${waitingOnCount} incomplete task${waitingOnCount === 1 ? "" : "s"}`}
+    >
+      <Ban className="size-3" />
+      Blocked{waitingOnCount > 1 ? ` · ${waitingOnCount}` : ""}
     </span>
   );
 }

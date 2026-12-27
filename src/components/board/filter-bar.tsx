@@ -5,6 +5,7 @@ import {
   ArrowDownWideNarrow,
   ArrowUpDown,
   ArrowUpNarrowWide,
+  Ban,
   CalendarClock,
   ChevronDown,
   CircleX,
@@ -69,7 +70,8 @@ export function FilterBar({
     filters.priorities.length +
     filters.labelIds.length +
     (filters.due !== "any" ? 1 : 0) +
-    (filters.columnId ? 1 : 0);
+    (filters.columnId ? 1 : 0) +
+    (filters.blocked ? 1 : 0);
 
   function update(patch: Partial<TaskFilters>) {
     onChange({ ...filters, ...patch });
@@ -198,6 +200,16 @@ export function FilterBar({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+      </FilterMenu>
+
+      <FilterMenu label="Blocked" icon={Ban} active={filters.blocked}>
+        <DropdownMenuLabel>Blocked</DropdownMenuLabel>
+        <DropdownMenuCheckboxItem
+          checked={filters.blocked}
+          onCheckedChange={(checked) => update({ blocked: checked === true })}
+        >
+          Only blocked tasks
+        </DropdownMenuCheckboxItem>
       </FilterMenu>
 
       <FilterMenu

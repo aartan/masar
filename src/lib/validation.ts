@@ -182,6 +182,10 @@ export const taskMoveSchema = z.object({
   boardId: idSchema,
 });
 
+export const taskDependencyCreateSchema = z.object({
+  dependsOnTaskId: idSchema,
+});
+
 function isSupportedImageDataUrl(value: string): boolean {
   if (!value.startsWith("data:")) return false;
   const comma = value.indexOf(",");

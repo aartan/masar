@@ -39,6 +39,7 @@ const TYPE_LABEL: Record<SyncConflictView["entityType"], string> = {
   task: "Task",
   label: "Label",
   task_label: "Task label",
+  task_dependency: "Task dependency",
   subtask: "Subtask",
   comment: "Comment",
   whiteboard: "Whiteboard",

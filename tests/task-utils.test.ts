@@ -40,6 +40,8 @@ function task(overrides: Partial<Task> & Pick<Task, "id">): Task {
     subtaskDoneCount: 0,
     commentCount: 0,
     imageCount: 0,
+    isBlocked: false,
+    waitingOnCount: 0,
     ...overrides,
   };
 }
@@ -409,6 +411,7 @@ describe("hasActiveFilters", () => {
     expect(hasActiveFilters(filters({ labelIds: ["l1"] }))).toBe(true);
     expect(hasActiveFilters(filters({ due: "today" }))).toBe(true);
     expect(hasActiveFilters(filters({ columnId: "todo" }))).toBe(true);
+    expect(hasActiveFilters(filters({ blocked: true }))).toBe(true);
   });
 
   it("does not treat sorting as a filter", () => {
@@ -459,6 +462,14 @@ describe("matchesFilters", () => {
     expect(matchesFilters(later, filters({ due: "week" }), reference)).toBe(false);
     expect(matchesFilters(none, filters({ due: "none" }), reference)).toBe(true);
     expect(matchesFilters(today, filters({ due: "none" }), reference)).toBe(false);
+  });
+
+  it("filters to blocked tasks only", () => {
+    const blocked = task({ id: "a", isBlocked: true, waitingOnCount: 2 });
+    const clear = task({ id: "b", isBlocked: false });
+    expect(matchesFilters(blocked, filters({ blocked: true }), reference)).toBe(true);
+    expect(matchesFilters(clear, filters({ blocked: true }), reference)).toBe(false);
+    expect(matchesFilters(blocked, filters({}), reference)).toBe(true);
   });
 });
 

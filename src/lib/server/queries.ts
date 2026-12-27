@@ -10,6 +10,7 @@ import {
   notes,
   projects,
   subtasks,
+  taskDependencies,
   taskImages,
   taskLabels,
   tasks,
@@ -151,6 +152,7 @@ export function serializeTask(
     commentCount: number;
     imageCount: number;
   },
+  blocked: { isBlocked: boolean; waitingOnCount: number },
 ): Task {
   return {
     id: row.id,
@@ -170,6 +172,8 @@ export function serializeTask(
     subtaskDoneCount: counts.subtaskDoneCount,
     commentCount: counts.commentCount,
     imageCount: counts.imageCount,
+    isBlocked: blocked.isBlocked,
+    waitingOnCount: blocked.waitingOnCount,
   };
 }
 
@@ -339,7 +343,7 @@ export async function fetchTasks(
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
 
-  const [labelRows, subtaskRows, commentRows, imageRows] = await Promise.all([
+  const [labelRows, subtaskRows, commentRows, imageRows, blockedRows] = await Promise.all([
     database
       .select({ taskId: taskLabels.taskId, labelId: taskLabels.labelId })
       .from(taskLabels)
@@ -365,6 +369,22 @@ export async function fetchTasks(
       .from(taskImages)
       .where(inArray(taskImages.taskId, ids))
       .groupBy(taskImages.taskId),
+    database
+      .select({
+        taskId: taskDependencies.taskId,
+        waiting: count(),
+      })
+      .from(taskDependencies)
+      .innerJoin(tasks, eq(taskDependencies.dependsOnTaskId, tasks.id))
+      .innerJoin(columns, eq(tasks.columnId, columns.id))
+      .where(
+        and(
+          inArray(taskDependencies.taskId, ids),
+          eq(columns.isDone, false),
+          isNull(tasks.completedAt),
+        ),
+      )
+      .groupBy(taskDependencies.taskId),
   ]);
 
   const labelsByTask = new Map<string, string[]>();
@@ -376,15 +396,25 @@ export async function fetchTasks(
   const subtaskMap = new Map(subtaskRows.map((row) => [row.taskId, row]));
   const commentMap = new Map(commentRows.map((row) => [row.taskId, row.total]));
   const imageMap = new Map(imageRows.map((row) => [row.taskId, row.total]));
+  const waitingMap = new Map(blockedRows.map((row) => [row.taskId, row.waiting]));
 
   return rows.map((row) => {
     const subtask = subtaskMap.get(row.id);
-    return serializeTask(row, labelsByTask.get(row.id) ?? [], {
-      subtaskCount: subtask?.total ?? 0,
-      subtaskDoneCount: subtask?.done ?? 0,
-      commentCount: commentMap.get(row.id) ?? 0,
-      imageCount: imageMap.get(row.id) ?? 0,
-    });
+    const waitingOnCount = row.completedAt === null ? (waitingMap.get(row.id) ?? 0) : 0;
+    return serializeTask(
+      row,
+      labelsByTask.get(row.id) ?? [],
+      {
+        subtaskCount: subtask?.total ?? 0,
+        subtaskDoneCount: subtask?.done ?? 0,
+        commentCount: commentMap.get(row.id) ?? 0,
+        imageCount: imageMap.get(row.id) ?? 0,
+      },
+      {
+        isBlocked: waitingOnCount > 0,
+        waitingOnCount,
+      },
+    );
   });
 }
 

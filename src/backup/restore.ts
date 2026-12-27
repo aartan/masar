@@ -104,6 +104,7 @@ export interface RestoreWorkspaceOptions {
  * timestamp columns.
  */
 const DELETE_TABLES = [
+  "task_dependencies",
   "task_labels",
   "comments",
   "subtasks",
@@ -341,6 +342,15 @@ async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise
 
   for (const row of workspace.task_labels) {
     await insertRow(tx, "task_labels", ["task_id", "label_id"], [row.task_id, row.label_id]);
+  }
+
+  for (const row of workspace.task_dependencies) {
+    await insertRow(
+      tx,
+      "task_dependencies",
+      ["task_id", "depends_on_task_id"],
+      [row.task_id, row.depends_on_task_id],
+    );
   }
 
   for (const row of workspace.subtasks) {

@@ -31,6 +31,8 @@ function task(overrides: Partial<Task> & Pick<Task, "id">): Task {
     subtaskDoneCount: 0,
     commentCount: 0,
     imageCount: 0,
+    isBlocked: false,
+    waitingOnCount: 0,
     ...overrides,
   };
 }

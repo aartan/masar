@@ -164,6 +164,7 @@ export interface TaskFilters {
   labelIds: string[];
   due: "any" | "overdue" | "today" | "week" | "none";
   columnId: string | null;
+  blocked: boolean;
   sort: TaskSort;
   sortDirection: SortDirection;
 }
@@ -185,6 +186,7 @@ export const EMPTY_FILTERS: TaskFilters = {
   labelIds: [],
   due: "any",
   columnId: null,
+  blocked: false,
   sort: "manual",
   sortDirection: "asc",
 };
@@ -195,7 +197,8 @@ export function hasActiveFilters(filters: TaskFilters): boolean {
     filters.priorities.length > 0 ||
     filters.labelIds.length > 0 ||
     filters.due !== "any" ||
-    filters.columnId !== null
+    filters.columnId !== null ||
+    filters.blocked
   );
 }
 
@@ -216,6 +219,7 @@ export function matchesFilters(
     return false;
   }
   if (filters.columnId && task.columnId !== filters.columnId) return false;
+  if (filters.blocked && !task.isBlocked) return false;
 
   if (filters.due !== "any") {
     if (filters.due === "none" && task.dueDate) return false;

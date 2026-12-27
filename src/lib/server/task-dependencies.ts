@@ -1,8 +1,9 @@
-import { and, eq, ne, not, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, ne, not, inArray, or, sql } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, projects, taskDependencies, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
+import type { TaskDependencyInfo } from "@/lib/types";
 import { assertTaskWritable, requireProject, requireTask } from "./queries";
 
 export interface TaskDependency {
@@ -21,6 +22,50 @@ export interface TaskDependencyCandidate {
 }
 
 const CANDIDATE_LIMIT = 20;
+
+/**
+ * The tasks on the other end of a task's dependency edges, with board/column/
+ * project context. `outgoing` lists what the task depends on; `incoming`
+ * lists what depends on the task (blocked by).
+ */
+export async function fetchDependencyInfo(
+  database: AppDatabase,
+  taskId: string,
+  direction: "outgoing" | "incoming",
+): Promise<TaskDependencyInfo[]> {
+  const anchor =
+    direction === "outgoing" ? taskDependencies.taskId : taskDependencies.dependsOnTaskId;
+  const other =
+    direction === "outgoing" ? taskDependencies.dependsOnTaskId : taskDependencies.taskId;
+
+  const rows = await database
+    .select({
+      taskId: tasks.id,
+      title: tasks.title,
+      boardId: boards.id,
+      boardName: boards.name,
+      columnName: columns.name,
+      projectName: projects.name,
+      done: columns.isDone,
+    })
+    .from(taskDependencies)
+    .innerJoin(tasks, eq(tasks.id, other))
+    .innerJoin(boards, eq(tasks.boardId, boards.id))
+    .innerJoin(columns, eq(tasks.columnId, columns.id))
+    .leftJoin(projects, eq(boards.projectId, projects.id))
+    .where(eq(anchor, taskId))
+    .orderBy(asc(tasks.title));
+
+  return rows.map((row) => ({
+    taskId: row.taskId,
+    title: row.title,
+    boardId: row.boardId,
+    boardName: row.boardName,
+    columnName: row.columnName,
+    projectName: row.projectName,
+    done: row.done,
+  }));
+}
 
 /**
  * Would adding the edge `taskId → dependsOnTaskId` close a cycle? A cycle

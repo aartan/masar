@@ -5,7 +5,8 @@ import { eq } from "drizzle-orm";
 import { boards, projects, taskDependencies, tasks as taskRows } from "@/db/schema";
 import { createBoard, getBoardDetail } from "@/lib/server/boards";
 import { archiveProject, createProject } from "@/lib/server/projects";
-import { createTask } from "@/lib/server/tasks";
+import { fetchTasks } from "@/lib/server/queries";
+import { createTask, getTaskDetail, updateTask } from "@/lib/server/tasks";
 import {
   createTaskDependency,
   listDependencyCandidates,
@@ -297,6 +298,110 @@ describe("task dependencies service", () => {
       const { tasks } = await makeBoardWithTasks(["Anything"]);
       expect(await listDependencyCandidates(tasks[0]!.id, "", owner.id, test.db)).toEqual([]);
       expect(await listDependencyCandidates(tasks[0]!.id, "  ", owner.id, test.db)).toEqual([]);
+    });
+  });
+
+  describe("read model", () => {
+    it("marks a task blocked with a waiting count while its dependency is incomplete", async () => {
+      const { board, tasks } = await makeBoardWithTasks(["A", "B"]);
+      await createTaskDependency(tasks[1]!.id, tasks[0]!.id, owner.id, test.db);
+
+      const listed = await fetchTasks(test.db, { ownerId: owner.id, boardId: board.id });
+      const a = listed.find((task) => task.id === tasks[0]!.id);
+      const b = listed.find((task) => task.id === tasks[1]!.id);
+
+      expect(a?.isBlocked).toBe(false);
+      expect(a?.waitingOnCount).toBe(0);
+      expect(b?.isBlocked).toBe(true);
+      expect(b?.waitingOnCount).toBe(1);
+    });
+
+    it("clears the blocked state when the dependency completes", async () => {
+      const { board, detail, tasks } = await makeBoardWithTasks(["A", "B"]);
+      await createTaskDependency(tasks[1]!.id, tasks[0]!.id, owner.id, test.db);
+      const done = detail.columns.find((column) => column.isDone)!;
+      await updateTask(tasks[0]!.id, { columnId: done.id }, owner.id, test.db);
+
+      const listed = await fetchTasks(test.db, { ownerId: owner.id, boardId: board.id });
+      expect(listed.find((task) => task.id === tasks[1]!.id)?.isBlocked).toBe(false);
+    });
+
+    it("does not mark a completed task blocked even with incomplete dependencies", async () => {
+      const { board, detail, tasks } = await makeBoardWithTasks(["A", "B"]);
+      await createTaskDependency(tasks[1]!.id, tasks[0]!.id, owner.id, test.db);
+      const done = detail.columns.find((column) => column.isDone)!;
+      await updateTask(tasks[1]!.id, { columnId: done.id }, owner.id, test.db);
+
+      const listed = await fetchTasks(test.db, { ownerId: owner.id, boardId: board.id });
+      const b = listed.find((task) => task.id === tasks[1]!.id)!;
+      expect(b.isBlocked).toBe(false);
+      expect(b.completedAt).not.toBeNull();
+    });
+
+    it("derives blocked state safely when the graph contains a cycle", async () => {
+      const { board, tasks } = await makeBoardWithTasks(["A", "B"]);
+      await test.db.insert(taskDependencies).values([
+        { taskId: tasks[0]!.id, dependsOnTaskId: tasks[1]!.id },
+        { taskId: tasks[1]!.id, dependsOnTaskId: tasks[0]!.id },
+      ]);
+
+      const listed = await fetchTasks(test.db, { ownerId: owner.id, boardId: board.id });
+      expect(listed.find((task) => task.id === tasks[0]!.id)?.isBlocked).toBe(true);
+      expect(listed.find((task) => task.id === tasks[1]!.id)?.isBlocked).toBe(true);
+    });
+
+    it("returns dependency and dependent lists on task detail with project names", async () => {
+      const projectAlpha = await createProject({ name: "Alpha project" }, owner.id, test.db);
+      const boardAlpha = await createBoard(
+        { name: "Alpha board", projectId: projectAlpha.id },
+        owner.id,
+        test.db,
+      );
+      const detailAlpha = await getBoardDetail(boardAlpha.id, owner.id, test.db);
+      const a = await createTask(
+        boardAlpha.id,
+        { columnId: detailAlpha.columns[0]!.id, title: "Alpha task" },
+        owner.id,
+        test.db,
+      );
+
+      const projectBeta = await createProject({ name: "Beta project" }, owner.id, test.db);
+      const boardBeta = await createBoard(
+        { name: "Beta board", projectId: projectBeta.id },
+        owner.id,
+        test.db,
+      );
+      const detailBeta = await getBoardDetail(boardBeta.id, owner.id, test.db);
+      const b = await createTask(
+        boardBeta.id,
+        { columnId: detailBeta.columns[0]!.id, title: "Beta task" },
+        owner.id,
+        test.db,
+      );
+
+      await createTaskDependency(b.id, a.id, owner.id, test.db);
+
+      const detail = await getTaskDetail(b.id, owner.id, test.db);
+      expect(detail.dependencies).toEqual([
+        expect.objectContaining({
+          taskId: a.id,
+          title: "Alpha task",
+          projectName: "Alpha project",
+          boardName: "Alpha board",
+          done: false,
+        }),
+      ]);
+      expect(detail.dependents).toEqual([]);
+
+      const detailA = await getTaskDetail(a.id, owner.id, test.db);
+      expect(detailA.dependents).toEqual([
+        expect.objectContaining({
+          taskId: b.id,
+          title: "Beta task",
+          projectName: "Beta project",
+        }),
+      ]);
+      expect(detailA.dependencies).toEqual([]);
     });
   });
 });

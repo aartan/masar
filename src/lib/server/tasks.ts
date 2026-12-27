@@ -22,6 +22,7 @@ import {
   requireColumn,
 } from "./queries";
 import { cleanupDeletedTaskImages, fetchTaskImages } from "./task-images";
+import { fetchDependencyInfo } from "./task-dependencies";
 import { premiumImageClient, type SceneImageStorage } from "./images";
 
 export function serializeSubtask(row: {
@@ -66,7 +67,7 @@ export async function getTaskDetail(
   const task = (await fetchTasks(database, { ownerId, taskId }))[0];
   if (!task) throw new ApiError("Task not found.", 404);
 
-  const [subtaskRows, commentRows, images] = await Promise.all([
+  const [subtaskRows, commentRows, images, dependencies, dependents] = await Promise.all([
     database
       .select()
       .from(subtasks)
@@ -78,6 +79,8 @@ export async function getTaskDetail(
       .where(eq(comments.taskId, taskId))
       .orderBy(asc(comments.createdAt)),
     fetchTaskImages(taskId, database),
+    fetchDependencyInfo(database, taskId, "outgoing"),
+    fetchDependencyInfo(database, taskId, "incoming"),
   ]);
 
   return {
@@ -85,6 +88,8 @@ export async function getTaskDetail(
     subtasks: subtaskRows.map(serializeSubtask),
     comments: commentRows.map(serializeComment),
     images,
+    dependencies,
+    dependents,
   };
 }
 

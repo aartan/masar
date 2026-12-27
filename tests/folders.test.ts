@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { boards, projects } from "@/db/schema";
-import { createBoard, listBoards, moveBoard } from "@/lib/server/boards";
+import { eq } from "drizzle-orm";
+
+import { boards, columns, projects, tasks } from "@/db/schema";
+import { createBoard, getBoardDetail, listBoards, moveBoard } from "@/lib/server/boards";
 import {
   createFolder,
   deleteFolder,
@@ -15,6 +17,7 @@ import {
   deleteProject,
   getProjectDetail,
 } from "@/lib/server/projects";
+import { createTask } from "@/lib/server/tasks";
 import type { TestDatabase } from "./helpers/test-db";
 import { createTestDatabase, createTestUser } from "./helpers/test-db";
 
@@ -152,10 +155,20 @@ describe("folders", () => {
     });
   });
 
-  it("deletes a folder by promoting its child folders and spaces", async () => {
+  it("deletes a folder tree and its spaces without touching siblings", async () => {
     const project = await makeProject();
     const existing = await createFolder(
       { projectId: project.id, name: "Existing" },
+      owner.id,
+      test.db,
+    );
+    const existingSpace = await createBoard(
+      { name: "Existing space", projectId: project.id, folderId: existing.id },
+      owner.id,
+      test.db,
+    );
+    const rootSpace = await createBoard(
+      { name: "Root space", projectId: project.id },
       owner.id,
       test.db,
     );
@@ -165,8 +178,25 @@ describe("folders", () => {
       owner.id,
       test.db,
     );
-    const space = await createBoard(
-      { name: "Kept space", projectId: project.id, folderId: doomed.id },
+    const grandchild = await createFolder(
+      { projectId: project.id, parentId: child.id, name: "Grandchild" },
+      owner.id,
+      test.db,
+    );
+    const doomedSpace = await createBoard(
+      { name: "Doomed space", projectId: project.id, folderId: doomed.id },
+      owner.id,
+      test.db,
+    );
+    const nestedSpace = await createBoard(
+      { name: "Nested space", projectId: project.id, folderId: grandchild.id },
+      owner.id,
+      test.db,
+    );
+    const nestedDetail = await getBoardDetail(nestedSpace.id, owner.id, test.db);
+    await createTask(
+      nestedSpace.id,
+      { columnId: nestedDetail.columns[0]!.id, title: "Doomed task" },
       owner.id,
       test.db,
     );
@@ -174,17 +204,16 @@ describe("folders", () => {
     await deleteFolder(doomed.id, owner.id, test.db);
 
     const folders = await listFolders(owner.id, test.db);
-    expect(folders.some((folder) => folder.id === doomed.id)).toBe(false);
-    expect(folders.find((folder) => folder.id === existing.id)?.position).toBe(0);
-    expect(folders.find((folder) => folder.id === child.id)).toMatchObject({
-      parentId: null,
-      position: 1,
-    });
+    expect(folders.map((folder) => folder.id)).toEqual([existing.id]);
     const all = await listBoards(owner.id, test.db);
-    expect(all.find((board) => board.id === space.id)).toMatchObject({
-      folderId: null,
-      position: 0,
-    });
+    expect(all.map((board) => board.id).sort()).toEqual([existingSpace.id, rootSpace.id].sort());
+    expect(all.some((board) => board.id === doomedSpace.id || board.id === nestedSpace.id)).toBe(
+      false,
+    );
+    expect(await test.db.select().from(tasks).where(eq(tasks.boardId, nestedSpace.id))).toEqual([]);
+    expect(await test.db.select().from(columns).where(eq(columns.boardId, nestedSpace.id))).toEqual(
+      [],
+    );
   });
 
   it("renames folders and refuses cross-project parents", async () => {

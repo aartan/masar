@@ -224,9 +224,7 @@ test("creates nested folders and a space, then persists collapsed state", async 
   }
 });
 
-test("renames and moves a folder, then deletes a parent while promoting its contents", async ({
-  page,
-}) => {
+test("renames and moves a folder, then deletes it with its contents", async ({ page }) => {
   const errors = collectPageErrors(page);
   const project = await createProject(page.request, uniqueName("Folder actions"));
   const parentName = uniqueName("Parent folder");
@@ -292,9 +290,13 @@ test("renames and moves a folder, then deletes a parent while promoting its cont
     await page.getByRole("menuitem", { name: "Delete folder" }).click();
     const deleteDialog = page.getByRole("dialog");
     await expect(deleteDialog.getByRole("heading", { name: "Delete folder" })).toBeVisible();
-    await expect(deleteDialog).toContainText(
-      "Spaces and subfolders inside it are kept and moved to the project root.",
-    );
+    await expect(deleteDialog).toContainText("This permanently deletes");
+    await expect(deleteDialog).toContainText("It contains 2 subfolders and 2 spaces (2 Kanban).");
+    await expect(deleteDialog).not.toContainText("This folder contains:");
+    await expect(deleteDialog).not.toContainText("Whiteboard");
+    await expect(deleteDialog).not.toContainText("Note");
+    await expect(deleteDialog).not.toContainText("task");
+    await expect(deleteDialog).toContainText("This cannot be undone.");
     const deleteFolderResponse = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === `/api/folders/${parent.id}` &&
@@ -304,25 +306,17 @@ test("renames and moves a folder, then deletes a parent while promoting its cont
     expect((await deleteFolderResponse).ok()).toBeTruthy();
 
     await expect(main.getByRole("button", { name: `Collapse ${parentName}` })).toHaveCount(0);
-    await expect(main.getByRole("button", { name: `Collapse ${childName}` })).toBeVisible();
-    await expect(main.getByRole("button", { name: `Collapse ${renamedPeer}` })).toBeVisible();
-    await expect(
-      page
-        .locator(`#folder-content-${child.id}`)
-        .getByRole("button")
-        .filter({ hasText: childBoardName }),
-    ).toBeVisible();
-    await expect(main.getByRole("button").filter({ hasText: parentBoardName })).toBeVisible();
+    await expect(main.getByRole("button", { name: `Collapse ${childName}` })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: `Collapse ${renamedPeer}` })).toHaveCount(0);
+    await expect(main.getByRole("button").filter({ hasText: childBoardName })).toHaveCount(0);
+    await expect(main.getByRole("button").filter({ hasText: parentBoardName })).toHaveCount(0);
 
     detail = await readProjectDetail(page, project.id);
     expect(detail.folders.some((folder) => folder.id === parent.id)).toBe(false);
-    expect(detail.folders.find((folder) => folder.id === child.id)?.parentId).toBeNull();
-    expect(detail.folders.find((folder) => folder.id === peer.id)).toMatchObject({
-      name: renamedPeer,
-      parentId: null,
-    });
-    expect(detail.boards.find((board) => board.id === parentBoard.id)?.folderId).toBeNull();
-    expect(detail.boards.find((board) => board.id === childBoard.id)?.folderId).toBe(child.id);
+    expect(detail.folders.some((folder) => folder.id === child.id)).toBe(false);
+    expect(detail.folders.some((folder) => folder.id === peer.id)).toBe(false);
+    expect(detail.boards.some((board) => board.id === parentBoard.id)).toBe(false);
+    expect(detail.boards.some((board) => board.id === childBoard.id)).toBe(false);
 
     expect(errors).toEqual([]);
   } finally {

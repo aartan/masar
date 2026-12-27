@@ -10,7 +10,7 @@ Masar is a project management tool for organising work across projects and space
 
 ![Masar projects and spaces](docs/assets/projects.png)
 
-Work is organised as **Workspace → Projects → Folders → Spaces → Tasks**. Folders are optional: projects can hold spaces directly, folders, or a mix, and folders can contain both spaces and more folders with no depth limit. Create, rename, move, and delete folders from the sidebar or project overview; deleting a folder promotes its contents to the parent instead of deleting them. Each project can hold any mix of three space types:
+Work is organised as **Workspace → Projects → Folders → Spaces → Tasks**. Folders are optional: projects can hold spaces directly, folders, or a mix, and folders can contain both spaces and more folders with no depth limit. Create, rename, move, and delete folders from the sidebar or project overview; deleting a folder permanently deletes its nested folders and spaces, including their contents. Each project can hold any mix of three space types:
 
 - **Kanban spaces** for task-based work with columns and task cards.
 - **Whiteboards** for free-form diagrams, sketches, and brainstorms.

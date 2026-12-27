@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/select";
 import { api, errorMessage } from "@/lib/client-api";
 import { folderPathLabel, folderSubtreeIds } from "@/lib/folder-tree";
-import type { FolderSummary } from "@/lib/types";
+import type { BoardSummary, FolderSummary } from "@/lib/types";
 
 const ROOT_VALUE = "__root__";
 
@@ -357,20 +357,50 @@ export function MoveFolderDialog({
 export function DeleteFolderDialog({
   folder,
   folders,
+  boards,
   open,
   onOpenChange,
   onDeleted,
 }: {
   folder: FolderSummary | null;
   folders: FolderSummary[];
+  boards: BoardSummary[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDeleted?: () => void;
+  onDeleted?: (folder: FolderSummary) => void;
 }) {
   const [loading, setLoading] = React.useState(false);
-  const parentLabel = folder?.parentId
-    ? folderPathLabel(folders, folder.parentId)
-    : "the project root";
+  const subtreeIds = folder ? folderSubtreeIds(folders, folder.id) : new Set<string>();
+  const containedBoards = folder
+    ? boards.filter((board) => board.folderId !== null && subtreeIds.has(board.folderId))
+    : [];
+  const subfolderCount = Math.max(0, subtreeIds.size - 1);
+  const spaceCount = containedBoards.length;
+  const kanbanCount = containedBoards.filter((board) => board.type === "kanban").length;
+  const whiteboardCount = containedBoards.filter((board) => board.type === "whiteboard").length;
+  const noteCount = containedBoards.filter((board) => board.type === "note").length;
+  const taskCount = containedBoards.reduce((total, board) => total + board.taskCount, 0);
+  const spaceBreakdown = [
+    ...(kanbanCount > 0 ? [`${kanbanCount} Kanban`] : []),
+    ...(whiteboardCount > 0 ? [`${whiteboardCount} Whiteboard`] : []),
+    ...(noteCount > 0 ? [`${noteCount} Note`] : []),
+  ].join(", ");
+  const summaryParts = [
+    ...(subfolderCount > 0
+      ? [`${subfolderCount} subfolder${subfolderCount === 1 ? "" : "s"}`]
+      : []),
+    ...(spaceCount > 0
+      ? [
+          `${spaceCount} space${spaceCount === 1 ? "" : "s"}${spaceBreakdown ? ` (${spaceBreakdown})` : ""}`,
+        ]
+      : []),
+    ...(taskCount > 0 ? [`${taskCount} task${taskCount === 1 ? "" : "s"}`] : []),
+  ];
+  const contentSummary =
+    summaryParts.length > 1
+      ? `${summaryParts.slice(0, -1).join(", ")} and ${summaryParts[summaryParts.length - 1]}`
+      : (summaryParts[0] ?? "");
+  const isEmpty = summaryParts.length === 0;
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -379,9 +409,9 @@ export function DeleteFolderDialog({
     try {
       await api(`/api/folders/${folder.id}`, { method: "DELETE" });
       onOpenChange(false);
-      onDeleted?.();
+      onDeleted?.(folder);
       toast.success("Folder deleted", {
-        description: "Its subfolders and spaces were moved up one level.",
+        description: `${folder.name} and its contents were permanently deleted.`,
       });
     } catch (error) {
       toast.error("Could not delete folder", {
@@ -398,8 +428,9 @@ export function DeleteFolderDialog({
         <DialogHeader>
           <DialogTitle>Delete folder</DialogTitle>
           <DialogDescription>
-            Delete <strong>{folder?.name}</strong>? Spaces and subfolders inside it are kept and
-            moved to {parentLabel}. No tasks are deleted.
+            This permanently deletes <strong>{folder?.name}</strong>.{" "}
+            {isEmpty ? "This folder is empty." : `It contains ${contentSummary}.`} This cannot be
+            undone.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>

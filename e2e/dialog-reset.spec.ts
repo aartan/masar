@@ -116,6 +116,10 @@ test("move space dialog re-derives the destination after cancel and reopen", asy
 test("delete project dialog clears the confirmation after cancel and reopen", async ({ page }) => {
   const errors = collectPageErrors(page);
   const project = await createProject(page.request, uniqueName("Reset delete"));
+  await createBoard(page.request, uniqueName("Delete note"), {
+    projectId: project.id,
+    type: "note",
+  });
   const archive = await page.request.post(`/api/projects/${project.id}/archive`);
   expect(archive.ok()).toBeTruthy();
 
@@ -131,6 +135,10 @@ test("delete project dialog clears the confirmation after cancel and reopen", as
     await page.getByRole("menuitem", { name: "Delete project" }).click();
 
     await expect(dialog(page).getByRole("heading", { name: "Delete project" })).toBeVisible();
+    await expect(dialog(page)).toContainText("It contains 1 space (1 Note).");
+    await expect(dialog(page)).not.toContainText("Kanban");
+    await expect(dialog(page)).not.toContainText("Whiteboard");
+    await expect(dialog(page)).not.toContainText("task");
     await dialog(page)
       .getByLabel(/Type .* to confirm/)
       .fill(project.name);

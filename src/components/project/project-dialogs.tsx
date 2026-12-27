@@ -241,9 +241,28 @@ export function DeleteProjectDialog({
   }
 
   const boardCount = project?.boardCount ?? 0;
-  const taskCount = project?.taskCount ?? 0;
+  const kanbanCount = project?.kanbanCount ?? 0;
   const whiteboardCount = project?.whiteboardCount ?? 0;
   const noteCount = project?.noteCount ?? 0;
+  const taskCount = project?.taskCount ?? 0;
+  const spaceBreakdown = [
+    ...(kanbanCount > 0 ? [`${kanbanCount} Kanban`] : []),
+    ...(whiteboardCount > 0 ? [`${whiteboardCount} Whiteboard`] : []),
+    ...(noteCount > 0 ? [`${noteCount} Note`] : []),
+  ].join(", ");
+  const summaryParts = [
+    ...(boardCount > 0
+      ? [
+          `${boardCount} space${boardCount === 1 ? "" : "s"}${spaceBreakdown ? ` (${spaceBreakdown})` : ""}`,
+        ]
+      : []),
+    ...(taskCount > 0 ? [`${taskCount} task${taskCount === 1 ? "" : "s"}`] : []),
+  ];
+  const contentSummary =
+    summaryParts.length > 1
+      ? `${summaryParts.slice(0, -1).join(", ")} and ${summaryParts[summaryParts.length - 1]}`
+      : (summaryParts[0] ?? "");
+  const isEmpty = summaryParts.length === 0;
   const expected = project?.name ?? "";
 
   async function handleSubmit(event: React.FormEvent) {
@@ -273,10 +292,9 @@ export function DeleteProjectDialog({
         <DialogHeader>
           <DialogTitle>Delete project</DialogTitle>
           <DialogDescription>
-            This permanently deletes <strong>{project?.name}</strong>. It contains {boardCount}{" "}
-            space{boardCount === 1 ? "" : "s"} ({project?.kanbanCount ?? 0} Kanban,{" "}
-            {whiteboardCount} Whiteboard, {noteCount} Note) and {taskCount} task
-            {taskCount === 1 ? "" : "s"}. This cannot be undone.
+            This permanently deletes <strong>{project?.name}</strong>.{" "}
+            {isEmpty ? "This project is empty." : `It contains ${contentSummary}.`} This cannot be
+            undone.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5">

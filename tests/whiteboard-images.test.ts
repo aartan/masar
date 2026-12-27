@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { boards, images as imagesTable, projects } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import { createBoard, deleteBoard } from "@/lib/server/boards";
+import { createFolder, deleteFolder } from "@/lib/server/folders";
 import {
   createImageStorageClient,
   type RemoteImage,
@@ -413,6 +414,48 @@ describe("note image cleanup", () => {
 
     await saveNoteDocument(second.id, "[]", owner.id, test.db, images);
     expect(images.removed).toEqual(["image-shared"]);
+  });
+
+  it("deletes images in a folder tree but keeps images referenced outside it", async () => {
+    const project = await createProject({ name: "Folder image project" }, owner.id, test.db);
+    const folder = await createFolder({ projectId: project.id, name: "Folder" }, owner.id, test.db);
+    const child = await createFolder(
+      { projectId: project.id, parentId: folder.id, name: "Child" },
+      owner.id,
+      test.db,
+    );
+    const inside = await createBoard(
+      { name: "Inside folder", type: "note", projectId: project.id, folderId: child.id },
+      owner.id,
+      test.db,
+    );
+    const outside = await createBoard(
+      { name: "Outside folder", type: "note", projectId: project.id },
+      owner.id,
+      test.db,
+    );
+    const images = new FakeImageStorage();
+
+    await saveNoteDocument(
+      inside.id,
+      noteDocumentWithImages("image-folder-shared", "image-folder-only"),
+      owner.id,
+      test.db,
+      images,
+    );
+    await saveNoteDocument(
+      outside.id,
+      noteDocumentWithImages("image-folder-shared"),
+      owner.id,
+      test.db,
+      images,
+    );
+
+    await deleteFolder(folder.id, owner.id, test.db, images);
+
+    expect(images.removed).toEqual(["image-folder-only"]);
+    const remaining = await test.db.select().from(boards);
+    expect(remaining.map((board) => board.id)).toEqual([outside.id]);
   });
 
   it("keeps a project image still referenced by a board outside it", async () => {

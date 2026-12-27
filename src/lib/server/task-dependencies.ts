@@ -3,22 +3,12 @@ import { and, asc, eq, ne, not, inArray, or, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, projects, taskDependencies, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import type { TaskDependencyInfo } from "@/lib/types";
+import type { TaskDependencyCandidate, TaskDependencyInfo } from "@/lib/types";
 import { assertTaskWritable, requireProject, requireTask } from "./queries";
 
 export interface TaskDependency {
   taskId: string;
   dependsOnTaskId: string;
-}
-
-export interface TaskDependencyCandidate {
-  taskId: string;
-  title: string;
-  boardId: string;
-  boardName: string;
-  columnName: string;
-  projectName: string | null;
-  done: boolean;
 }
 
 const CANDIDATE_LIMIT = 20;

@@ -93,6 +93,17 @@ export interface TaskDependencyInfo {
   done: boolean;
 }
 
+/** A candidate task in the dependency picker (exclusions applied server-side). */
+export interface TaskDependencyCandidate {
+  taskId: string;
+  title: string;
+  boardId: string;
+  boardName: string;
+  columnName: string;
+  projectName: string | null;
+  done: boolean;
+}
+
 export interface Label {
   id: string;
   boardId: string;

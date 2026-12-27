@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { TaskImagesSection } from "@/components/board/task-images-section";
+import { TaskDependenciesSection } from "@/components/board/task-dependencies-section";
 import {
   CalendarDays,
   CheckCircle2,
@@ -846,6 +847,13 @@ export function TaskDetailSheet({
                   images={detail.images}
                   readOnly={readOnly}
                   onImagesChange={handleImagesChange}
+                />
+
+                <TaskDependenciesSection
+                  task={detail}
+                  detail={detail}
+                  readOnly={readOnly}
+                  onDependenciesChange={commitDetail}
                 />
 
                 <section className="mt-6 border-t border-border/60 pt-5">

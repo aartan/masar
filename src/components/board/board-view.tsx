@@ -19,6 +19,7 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import {
+  ChevronLeft,
   ChevronRight,
   Info,
   LayoutGrid,
@@ -77,6 +78,7 @@ import type {
   Task,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useBoardHorizontalScroll } from "@/lib/use-board-horizontal-scroll";
 import { useBoardSortPreference } from "@/lib/use-board-sort-preference";
 
 type DragData = {
@@ -127,6 +129,14 @@ export function BoardView({
     sortDirection: boardSort.sortDirection,
   }));
   const view = React.useSyncExternalStore(subscribeToView, readStoredView);
+  const {
+    scrollerRef: boardScrollerRef,
+    hasOverflow: boardHasOverflow,
+    canScrollLeft: boardCanScrollLeft,
+    canScrollRight: boardCanScrollRight,
+    isPanning: boardIsPanning,
+    scrollByColumn: scrollBoardByColumn,
+  } = useBoardHorizontalScroll(`${columns.length}:${readOnly}`);
   const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(initialTaskId ?? null);
   const [newTaskOpen, setNewTaskOpen] = React.useState(false);
   const [newTaskColumnId, setNewTaskColumnId] = React.useState<string | undefined>();
@@ -799,6 +809,34 @@ export function BoardView({
             </div>
 
             <div className="ml-auto flex items-center gap-2">
+              {view === "board" && boardHasOverflow && (
+                <div
+                  role="group"
+                  aria-label="Scroll board"
+                  className="hidden items-center rounded-lg border border-border/80 bg-card/50 p-0.5 sm:flex"
+                >
+                  <button
+                    type="button"
+                    onClick={() => scrollBoardByColumn(-1)}
+                    disabled={!boardCanScrollLeft}
+                    aria-label="Scroll board left"
+                    title="Scroll left"
+                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollBoardByColumn(1)}
+                    disabled={!boardCanScrollRight}
+                    aria-label="Scroll board right"
+                    title="Scroll right"
+                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
+                </div>
+              )}
               <div className="hidden items-center rounded-lg border border-border/80 bg-card/50 p-0.5 sm:flex">
                 <button
                   type="button"
@@ -912,7 +950,17 @@ export function BoardView({
             onDragEnd={handleDragEnd}
             onDragCancel={handleDragCancel}
           >
-            <div className="scrollbar-thin flex h-full snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-4 py-4 sm:snap-none sm:px-6">
+            <div
+              ref={boardScrollerRef}
+              role="group"
+              aria-label="Board columns"
+              tabIndex={0}
+              className={cn(
+                "scrollbar-thin flex h-full snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-4 py-4 sm:snap-none sm:px-6",
+                boardHasOverflow &&
+                  (boardIsPanning ? "cursor-grabbing select-none" : "cursor-grab"),
+              )}
+            >
               {columns.map((column, index) => (
                 <BoardColumn
                   key={column.id}

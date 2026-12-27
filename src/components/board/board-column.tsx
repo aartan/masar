@@ -221,6 +221,7 @@ export function BoardColumn({
 
       <div
         ref={setDropRef}
+        data-column-scroller=""
         className={cn(
           "scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pt-1 transition-colors",
           isOver && "bg-primary/10",

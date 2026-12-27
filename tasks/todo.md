@@ -16,18 +16,19 @@
 - [x] Task 5: Import support — `TABLES` + endpoint/cycle filters in `src/sync/import-local.ts`
   - Acceptance: edges copied after tasks; dangling and cycle-forming edges skipped and counted; repeated import no-op
   - Verify: import coverage in `tests/sync-routes.test.ts` / `tests/sync-e2e.test.ts`
-- [ ] Task 6: Board card badge + list view indicator + "Blocked" filter
+- [x] Task 6: Board card badge + list view indicator + "Blocked" filter
   - Acceptance: badge with count on cards, chip in list view, filter in filter bar
   - Verify: `npm run build`, Playwright
-- [ ] Task 7: Detail sheet dependencies section + search picker
+- [x] Task 7: Detail sheet dependencies section + search picker
   - Acceptance: "Depends on" add/remove, "Blocked by" read-only, picker exclusions
   - Verify: `npm run build`, e2e
-- [ ] Task 8: masar-api acceptance + `docs/api-contracts/sync-protocol.md`
-  - Acceptance: sibling repo accepts `task_dependency`; contract doc updated
-  - Verify: masar-api test suite, `tests/sync-e2e.test.ts`
-- [ ] Task 9: E2E + GLOSSARY + final verify + code review
+- [x] Task 8: masar-api acceptance + backup/restore coverage + `docs/api-contracts/sync-protocol.md`
+  - Acceptance: sibling repo accepts `task_dependency` (validation, ordering, restore snapshots); desktop backup exports/restores edges; contract doc updated
+  - Verify: masar-api test suite, backup suites, `tests/sync-e2e.test.ts`
+- [x] Task 9: E2E + GLOSSARY + final verify + code review
   - Acceptance: `e2e/task-dependencies.spec.ts`, glossary entry, `npm run verify` + `test:e2e` green, review performed
   - Verify: full suite
+- [x] Review fixes: conflict view labels/diff + route schemas accept `task_dependency`
 
 ## Checkpoint: After Tasks 1-5
 
@@ -36,8 +37,8 @@
 
 ## Checkpoint: After Tasks 6-7
 
-- [ ] Full user flow works end-to-end
+- [x] Full user flow works end-to-end
 
 ## Checkpoint: After Tasks 8-9
 
-- [ ] All success criteria met; code review done
+- [x] All success criteria met; code review done

@@ -1,6 +1,6 @@
 # Spec: Task Dependencies — V1
 
-Status: approved (2026-12-27)
+Status: implemented (approved 2026-12-27)
 
 ## Objective
 

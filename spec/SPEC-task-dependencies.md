@@ -9,7 +9,7 @@ before Task B can begin". A task is **blocked** whenever any of its dependencies
 not yet completed; users see which tasks are blocked, what they're waiting for, and
 manage edges in the task detail sheet. Works across projects and boards within the
 user's workspace. Blocked state is derived and informational — it never blocks edits,
-so local-first offline editing and LWW sync invariants are untouched.
+so local-first offline editing and the causal sync invariants are untouched.
 
 ## Decisions (from clarification)
 

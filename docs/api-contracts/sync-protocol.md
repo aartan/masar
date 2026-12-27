@@ -1,14 +1,20 @@
-# Premium Sync API — wire contract
+# Premium Sync API — wire contract (mirror)
 
-Contract between the Masar desktop (`desktop/src/premium/client.ts`) and the
-premium sync API (sibling repo `masar-api`, package `masar-sync-api`). Verified
-against both codebases. Keep this file in sync with the sibling repo; a drift
-breaks sync in production.
+Mirror of the canonical contract owned by the premium sync API (sibling repo
+`masar-api`, package `masar-sync-api`, file
+`docs/api-contracts/sync-protocol.md` there). Contract between that API and
+the Masar desktop (`desktop/src/premium/client.ts`).
+
+The server defines the wire format, so the canonical copy lives in `masar-api`.
+Change procedure: update the server code, tests, and the canonical file first;
+then copy the canonical file here, update this repo's client and tests, and
+land both changes in the same coordination window. A drift between the two
+copies, or between either copy and the code, breaks sync in production.
 
 ## Basics
 
 - Base URL: configured per user (stored in Electron settings), normalised by
-  `desktop/src/api-config.ts`.
+  the desktop's `api-config.ts`.
 - Auth: opaque bearer session — `Authorization: Bearer <token>`. Tokens never
   leave the Electron main process.
 - Errors: JSON `{ error, code?, fieldErrors? }`. 429 carries a `retry-after`
@@ -65,12 +71,21 @@ resolvedChanges?[], conflicts: [{ id, entityType, entityId, winningUpdatedAt }] 
 ignores); the engine records these before acknowledging so an ambiguous retry
 cannot leave local causality stale. Older servers omit `acceptedChanges`.
 
+The server resolves changes causally, never by comparing client clocks:
+same-device higher sequence, matching base revision, or brand-new entity
+applies; an identical retry is ignored; a stale base from another device is
+rejected and stored in `conflicts` with the losing payload; multiple snapshots
+of one entity in a single push are coalesced to the newest sequence.
+Whiteboard snapshots are the exception across devices: they converge
+last-write-wins by arrival order. Accepted changes are stamped with the
+server's own clock, and each receives a monotonic revision.
+
 ### Pull — `GET /v1/sync/changes?since=<rev>&limit=<1..1000>`
 
 Response: `{ workspaceRevision, nextRevision, hasMore, changes: Array<SyncChange
 & { revision: number }> }`. The desktop applies pages in order and advances its
 cursor to `nextRevision`; if `workspaceRevision < cursor` it resets the cursor
-to 0 and re-pulls.
+to 0 and re-pulls. Deletions are tombstones and stay visible in pulls.
 
 ### Conflicts
 
@@ -79,6 +94,9 @@ to 0 and re-pulls.
 | GET    | `/v1/sync/conflicts?limit=` (1–100, default 20) | —                                    | `{ conflicts: RemoteConflictView[] }` |
 | GET    | `/v1/sync/conflicts/:id`                        | —                                    | `{ conflict, current }`               |
 | POST   | `/v1/sync/conflicts/:id/resolve`                | `{ resolution: "cloud" \| "local" }` | `{ conflict, current }`               |
+
+The server records the resolution first; the desktop then applies the same
+side locally.
 
 ### Restore
 
@@ -101,6 +119,23 @@ restore transaction so retries replay the original result and snapshot id.
 | POST   | `/v1/images`          | multipart: `file`, `kind` (`general` \| …) | `{ image: { id } }` |
 | GET    | `/v1/images/:imageId` | `variant` query                            | image bytes         |
 | DELETE | `/v1/images/:imageId` | —                                          | —                   |
+
+`masar://<imageId>` references inside whiteboard scenes are a desktop renderer
+convention only; they never appear in this wire format.
+
+## Protocol responsibilities
+
+| Desktop (`masar`)                                                                                    | API (`masar-api`, this repo)                                                        |
+| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Local capture: outbox rows, `base_revision`/`client_sequence` captured at insert and never rewritten | Revision assignment: monotonic per-workspace counter, never reset                   |
+| Push batching (≤50 batches, ≤200 changes each), stable `Idempotency-Key` per batch                   | Causal resolution, coalescing, server-owned timestamps, conflict storage            |
+| Pull application, cursor/outbox atomicity, trigger suppression, conflict UX                          | Pull stream: cursor semantics, tombstone visibility, workspace rollback signal      |
+| Import local workspace (explicit, user-initiated; the only path from local to cloud)                 | Restore: validation, transactional replace, recovery snapshots, idempotent response |
+| Token storage (Electron main, `safeStorage`), API URL resolution                                     | Auth/session issuance, entitlement enforcement, rate limiting                       |
+
+Neither side may change these shared elements unilaterally: entity types and
+id schemes, `SyncChange` fields and limits, conflict resolution semantics,
+restore envelope (`masar-backup` v1), and image endpoint shapes.
 
 ## Desktop-side notes
 

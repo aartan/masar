@@ -84,9 +84,12 @@ These boundaries are enforced — see `CONSTRAINTS.md`.
 - Local writes are captured by SQLite triggers into the `sync_changes` outbox;
   the cursor and outbox are updated in the same transaction as applied remote
   batches. Never bypass the triggers or split that transaction.
-- Sync uses last-write-wins on `updated_at` (server wins exact ties),
-  monotonic revisions, idempotent pushes (`Idempotency-Key`), and per-account
-  mirror DBs at `sync/<user-id>.db` guarded by `MASAR_SYNC_SCOPE`.
+- Sync resolves causally: outbox rows capture `base_revision` and
+  `client_sequence` at insert; the server assigns monotonic revisions, stamps
+  `updated_at` with its own clock, and rejects stale-base edits into
+  `conflicts` (whiteboards converge last-write-wins by arrival order).
+  Pushes are idempotent (`Idempotency-Key`). Per-account mirror DBs live at
+  `sync/<user-id>.db` guarded by `MASAR_SYNC_SCOPE`.
 - A sync failure must never corrupt local data or block local use.
 
 ## Database Guidelines

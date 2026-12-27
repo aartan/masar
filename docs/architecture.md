@@ -99,16 +99,18 @@ two-mode desktop app:
 ## Sync flow
 
 1. Desktop pushes pending outbox batches with an idempotency key.
-2. API applies changes per entity with last-write-wins timestamps. The server
-   wins exact ties and records rejected changes in `conflicts`.
+2. The API resolves each change causally against its `base_revision` and
+   `client_sequence` (never client clocks), stamps accepted changes with the
+   server clock, and records stale-base edits in `conflicts`. Whiteboard
+   snapshots converge last-write-wins by arrival order.
 3. Each accepted change receives a monotonic revision.
 4. Desktop pulls changes after its cursor and applies them in dependency order.
 5. If a pulled change is older than a newer unsynced local row, the local row is
    kept and queued for the next push.
 6. Cursor and outbox are updated in the same SQLite transaction as the applied
    remote batch.
-7. Duplicate pushes are ignored by timestamp/data equality; interrupted network
-   calls can be retried safely.
+7. Duplicate pushes are replayed idempotently by the server (payload hash /
+   `Idempotency-Key`); interrupted network calls can be retried safely.
 
 A mirror's pull cursor and outbox persist across restarts, so an interrupted or
 offline sync resumes where it left off. A fresh machine starts with an empty
@@ -116,9 +118,11 @@ mirror (cursor 0) and pulls the complete workspace from the API.
 
 ## Known limitations
 
-- Per-entity LWW uses client clocks. Clock skew can decide a conflict in favour
-  of the wrong side. A future version could use server-side vector clocks or
-  operation transforms for text fields.
+- Conflict resolution is causal, not clock-based: the server resolves against
+  `base_revision`/`client_sequence` and stamps accepted changes with its own
+  clock; client clocks are never compared. Whiteboard snapshots converge
+  last-write-wins by arrival order across devices; legacy pre-causality data
+  applies by arrival order.
 - `task_label` rows are relationships without their own timestamp; remote
   relationship changes currently win during pull.
 - Existing hosted accounts and Turso subscriptions are not migrated. Users

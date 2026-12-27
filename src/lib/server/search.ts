@@ -3,6 +3,7 @@ import { and, eq, or, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, tasks } from "@/db/schema";
 import type { Priority } from "@/lib/constants";
+import { formatTaskCode, normalizeTaskCode } from "@/lib/server/task-codes";
 import type { SearchResult } from "@/lib/types";
 
 export async function searchTasks(
@@ -13,11 +14,15 @@ export async function searchTasks(
 ): Promise<SearchResult[]> {
   const normalized = query.trim();
   if (!normalized) return [];
-  const pattern = `%${normalized.replace(/[\\%_]/g, "\\$&")}%`;
+  const escape = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+  const pattern = `%${escape(normalized)}%`;
+  const codeTerm = normalizeTaskCode(normalized);
+  const codePattern = `%${escape(codeTerm)}%`;
 
   const rows = await database
     .select({
       taskId: tasks.id,
+      code: tasks.code,
       title: tasks.title,
       boardId: boards.id,
       boardName: boards.name,
@@ -34,6 +39,7 @@ export async function searchTasks(
         or(
           sql`lower(${tasks.title}) like lower(${pattern}) escape '\\'`,
           sql`lower(coalesce(${tasks.description}, '')) like lower(${pattern}) escape '\\'`,
+          codeTerm.length > 0 ? sql`${tasks.code} like ${codePattern} escape '\\'` : undefined,
         ),
       ),
     )
@@ -42,6 +48,7 @@ export async function searchTasks(
 
   return rows.map((row) => ({
     taskId: row.taskId,
+    code: row.code ? formatTaskCode(row.code) : null,
     title: row.title,
     boardId: row.boardId,
     boardName: row.boardName,

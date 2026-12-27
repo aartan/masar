@@ -8,6 +8,7 @@ import { getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard, getBoardDetail } from "@/lib/server/boards";
 import { createTask } from "@/lib/server/tasks";
+import { deriveTaskCode } from "@/lib/server/task-codes";
 import { listPendingChanges } from "@/sync/local";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
@@ -361,13 +362,19 @@ describe("import local workspace", () => {
         method: "POST",
       });
       expect(response.status).toBe(201);
-      expect(await json<{ boards: number; tasks: number; dependencies: number }>(response)).toEqual(
-        {
-          boards: 1,
-          tasks: 1,
-          dependencies: 0,
-        },
-      );
+      expect(
+        await json<{
+          boards: number;
+          tasks: number;
+          dependencies: number;
+          codesAdjusted: number;
+        }>(response),
+      ).toEqual({
+        boards: 1,
+        tasks: 1,
+        dependencies: 0,
+        codesAdjusted: 1,
+      });
 
       const [project] = await test.db
         .select()
@@ -464,9 +471,14 @@ describe("import local workspace", () => {
 
       const response = await request("/api/sync/import-local", { method: "POST" });
       expect(response.status).toBe(201);
-      expect(await json<{ boards: number; tasks: number; dependencies: number }>(response)).toEqual(
-        { boards: 1, tasks: 2, dependencies: 1 },
-      );
+      expect(
+        await json<{
+          boards: number;
+          tasks: number;
+          dependencies: number;
+          codesAdjusted: number;
+        }>(response),
+      ).toEqual({ boards: 1, tasks: 2, dependencies: 1, codesAdjusted: 2 });
 
       expect(await test.db.select().from(taskDependencies)).toEqual([
         { taskId: "local-task-2", dependsOnTaskId: "local-task-1" },
@@ -525,9 +537,14 @@ describe("import local workspace", () => {
 
       const response = await request("/api/sync/import-local", { method: "POST" });
       expect(response.status).toBe(201);
-      expect(await json<{ boards: number; tasks: number; dependencies: number }>(response)).toEqual(
-        { boards: 1, tasks: 1, dependencies: 0 },
-      );
+      expect(
+        await json<{
+          boards: number;
+          tasks: number;
+          dependencies: number;
+          codesAdjusted: number;
+        }>(response),
+      ).toEqual({ boards: 1, tasks: 1, dependencies: 0, codesAdjusted: 1 });
       expect(await test.db.select().from(taskDependencies)).toEqual([]);
     } finally {
       await source.close();
@@ -568,12 +585,91 @@ describe("import local workspace", () => {
 
       const response = await request("/api/sync/import-local", { method: "POST" });
       expect(response.status).toBe(201);
-      expect(await json<{ boards: number; tasks: number; dependencies: number }>(response)).toEqual(
-        { boards: 1, tasks: 2, dependencies: 1 },
-      );
+      expect(
+        await json<{
+          boards: number;
+          tasks: number;
+          dependencies: number;
+          codesAdjusted: number;
+        }>(response),
+      ).toEqual({ boards: 1, tasks: 2, dependencies: 1, codesAdjusted: 2 });
       expect(await test.db.select().from(taskDependencies)).toEqual([
         { taskId: "local-task-1", dependsOnTaskId: "local-task-2" },
       ]);
+    } finally {
+      await source.close();
+    }
+  });
+
+  it("extends colliding incoming task codes without re-coding existing mirror tasks", async () => {
+    process.env.MASAR_SYNC_SCOPE = "remote-user-a";
+    const timestamp = 1_700_000_000_000;
+    const collidingId = "00000000-0000-4000-8000-000000047226";
+    const collidingCode = deriveTaskCode(collidingId, 6);
+
+    await test.client.batch(
+      [
+        `INSERT INTO projects (id, name, position, archived, created_at, updated_at)
+           VALUES ('mirror-project', 'Mirror project', 0, 0, ${timestamp}, ${timestamp})`,
+        `INSERT INTO boards (id, project_id, type, name, position, created_at, updated_at)
+           VALUES ('mirror-board', 'mirror-project', 'kanban', 'Mirror board', 0, ${timestamp}, ${timestamp})`,
+        `INSERT INTO columns (id, board_id, name, position, is_done, created_at, updated_at)
+           VALUES ('mirror-column', 'mirror-board', 'To Do', 0, 0, ${timestamp}, ${timestamp})`,
+        `INSERT INTO tasks (id, code, board_id, column_id, title, priority, position, created_at, updated_at)
+           VALUES ('mirror-task', '${collidingCode}', 'mirror-board', 'mirror-column', 'Existing', 'none', 0, ${timestamp}, ${timestamp})`,
+      ],
+      "write",
+    );
+
+    const source = await createTestDatabase();
+    try {
+      await source.client.batch(
+        [
+          `INSERT INTO users (id, name, email, email_verified, created_at, updated_at)
+             VALUES ('local-user', 'Local workspace', 'local@masar.app', 1, ${timestamp}, ${timestamp})`,
+          `INSERT INTO projects (id, owner_id, name, position, created_at, updated_at)
+             VALUES ('local-project-1', 'local-user', 'Local project', 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO boards (id, owner_id, project_id, name, position, created_at, updated_at)
+             VALUES ('local-board-1', 'local-user', 'local-project-1', 'Local board', 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO columns (id, board_id, name, position, is_done, created_at, updated_at)
+             VALUES ('local-column-1', 'local-board-1', 'To Do', 0, 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO tasks (id, code, board_id, column_id, title, priority, position, created_at, updated_at) VALUES
+             ('${collidingId}', '${collidingCode}', 'local-board-1', 'local-column-1', 'Colliding', 'none', 0, ${timestamp}, ${timestamp}),
+             ('local-task-free', 'ABC123', 'local-board-1', 'local-column-1', 'Free code', 'none', 1, ${timestamp}, ${timestamp})`,
+        ],
+        "write",
+      );
+      process.env.MASAR_LOCAL_DB_URL = source.url;
+
+      const response = await request("/api/sync/import-local", { method: "POST" });
+      expect(response.status).toBe(201);
+      expect(
+        await json<{
+          boards: number;
+          tasks: number;
+          dependencies: number;
+          codesAdjusted: number;
+        }>(response),
+      ).toEqual({ boards: 1, tasks: 2, dependencies: 0, codesAdjusted: 1 });
+
+      const imported = await test.client.execute({
+        sql: "select id, code from tasks where id in ('mirror-task', ?, 'local-task-free') order by id",
+        args: [collidingId],
+      });
+      const byId = new Map(imported.rows.map((row) => [String(row.id), String(row.code)]));
+      // Existing mirror task keeps its identifier.
+      expect(byId.get("mirror-task")).toBe(collidingCode);
+      // Incoming collision is deterministically extended past the taken code.
+      expect(byId.get(collidingId)).toBe(deriveTaskCode(collidingId, 9));
+      // Non-colliding incoming code is preserved verbatim.
+      expect(byId.get("local-task-free")).toBe("ABC123");
+
+      const again = await request("/api/sync/import-local", { method: "POST" });
+      expect(again.status).toBe(201);
+      expect(await json<{ tasks: number; codesAdjusted: number }>(again)).toMatchObject({
+        tasks: 2,
+        codesAdjusted: 0,
+      });
     } finally {
       await source.close();
     }

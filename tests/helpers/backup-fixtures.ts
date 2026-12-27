@@ -109,6 +109,7 @@ export function makeBackup(
       tasks: [
         {
           id: "task-1",
+          code: "FBXA6H",
           board_id: "board-1",
           column_id: "column-1",
           title: "Task",

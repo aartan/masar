@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { eq } from "drizzle-orm";
 
-import { boards, folders, labels, taskDependencies } from "@/db/schema";
+import { boards, folders, labels, taskDependencies, tasks as tasksTable } from "@/db/schema";
 import { getClient, getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
@@ -14,6 +14,7 @@ import { addTaskImage } from "@/lib/server/task-images";
 import { createTask, reorderTasks } from "@/lib/server/tasks";
 import { createSubtask } from "@/lib/server/subtasks";
 import { createComment } from "@/lib/server/comments";
+import { deriveTaskCode } from "@/lib/server/task-codes";
 import {
   acknowledgeChanges,
   applyCloudConflict,
@@ -1560,5 +1561,381 @@ describe("local sync outbox", () => {
     // Remote applies are suppressed, so nothing echoes back to the cloud.
     const pending = await listPendingChanges(0, 500);
     expect(pending.filter((change) => change.entityType === "label")).toHaveLength(0);
+  });
+});
+
+/**
+ * Two real UUIDs whose SHA-256 Crockford derivations collide on the same
+ * 6-char code (`GEDF9R`). Deterministic fixture for collision tests.
+ */
+const COLLISION_SMALLER = "00000000-0000-4000-8000-000000047226";
+const COLLISION_LARGER = "00000000-0000-4000-8000-000000065136";
+const COLLISION_CODE = "GEDF9R";
+
+function taskSyncPayload(options: {
+  id: string;
+  boardId: string;
+  columnId: string;
+  code?: string | null;
+  updatedAt?: number;
+  revision?: number;
+}) {
+  const now = options.updatedAt ?? Date.now();
+  return {
+    entityType: "task" as const,
+    entityId: options.id,
+    deleted: false,
+    data: {
+      id: options.id,
+      ...(options.code === undefined ? {} : { code: options.code }),
+      board_id: options.boardId,
+      column_id: options.columnId,
+      title: "Remote task",
+      description: null,
+      priority: "none",
+      complexity: null,
+      due_date: null,
+      assignee: null,
+      position: 0,
+      completed_at: null,
+      created_at: now,
+      updated_at: now,
+    },
+    updatedAt: new Date(now).toISOString(),
+    revision: options.revision ?? 1,
+  };
+}
+
+async function taskCodesById(): Promise<Map<string, string | null>> {
+  const result = await getClient().execute("select id, code from tasks");
+  return new Map(
+    result.rows.map((row) => [String(row.id), row.code == null ? null : String(row.code)]),
+  );
+}
+
+async function pendingTaskChanges(taskId: string) {
+  const pending = await listPendingChanges(0, 500);
+  return pending.filter((change) => change.entityType === "task" && change.entityId === taskId);
+}
+
+async function insertLocalTask(
+  taskId: string,
+  code: string | null,
+  boardId: string,
+  columnId: string,
+) {
+  await test.db.insert(tasksTable).values({
+    id: taskId,
+    code,
+    boardId,
+    columnId,
+    title: "Local task",
+    position: 0,
+  });
+}
+
+describe("task identifier sync", () => {
+  it("queues the derived code in local outbox changes", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Identifier outbox");
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Outbox code" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+
+    const changes = await pendingTaskChanges(task.id);
+    expect(changes.at(-1)?.data.code).toBe(deriveTaskCode(task.id));
+  });
+
+  it("bootstraps existing tasks with their code", async () => {
+    const { board, detail } = await makeBoard("Identifier bootstrap");
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Bootstrap code" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    await prepareSync("remote-user-a");
+
+    const changes = await pendingTaskChanges(task.id);
+    expect(changes.some((change) => change.data.code === deriveTaskCode(task.id))).toBe(true);
+  });
+
+  it("applies a remote task code without echoing it back", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Remote code");
+    const columnId = detail.columns[0]!.id;
+
+    await applyRemoteChanges(1, [
+      taskSyncPayload({ id: "remote-task-code", boardId: board.id, columnId, code: "9BW5WA" }),
+    ]);
+
+    expect((await taskCodesById()).get("remote-task-code")).toBe("9BW5WA");
+    expect(await pendingTaskChanges("remote-task-code")).toHaveLength(0);
+  });
+
+  it("derives and queues a code for a pre-feature remote payload without one", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Legacy payload");
+    const columnId = detail.columns[0]!.id;
+
+    await applyRemoteChanges(1, [
+      taskSyncPayload({ id: "legacy-remote-task", boardId: board.id, columnId }),
+    ]);
+
+    const derived = deriveTaskCode("legacy-remote-task");
+    expect((await taskCodesById()).get("legacy-remote-task")).toBe(derived);
+    const corrections = await pendingTaskChanges("legacy-remote-task");
+    expect(corrections).toHaveLength(1);
+    expect(corrections[0]?.data.code).toBe(derived);
+  });
+
+  it("keeps the existing local code when a remote update omits the code", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Keep local code");
+    const columnId = detail.columns[0]!.id;
+    const taskId = "00000000-0000-4000-8000-0000000000aa";
+    await insertLocalTask(taskId, deriveTaskCode(taskId), board.id, columnId);
+    await getClient().execute("delete from sync_changes");
+
+    await applyRemoteChanges(2, [
+      taskSyncPayload({ id: taskId, boardId: board.id, columnId, updatedAt: Date.now() + 1000 }),
+    ]);
+
+    expect((await taskCodesById()).get(taskId)).toBe(deriveTaskCode(taskId));
+    const corrections = await pendingTaskChanges(taskId);
+    expect(corrections.at(-1)?.data.code).toBe(deriveTaskCode(taskId));
+  });
+
+  it("reconciles a colliding remote task canonically when the remote UUID is larger", async () => {
+    expect(deriveTaskCode(COLLISION_SMALLER)).toBe(COLLISION_CODE);
+    expect(deriveTaskCode(COLLISION_LARGER)).toBe(COLLISION_CODE);
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Collision remote larger");
+    const columnId = detail.columns[0]!.id;
+    await insertLocalTask(COLLISION_SMALLER, COLLISION_CODE, board.id, columnId);
+    await getClient().execute("delete from sync_changes");
+
+    await applyRemoteChanges(1, [
+      taskSyncPayload({
+        id: COLLISION_LARGER,
+        boardId: board.id,
+        columnId,
+        code: COLLISION_CODE,
+      }),
+    ]);
+
+    const codes = await taskCodesById();
+    expect(codes.get(COLLISION_SMALLER)).toBe(COLLISION_CODE);
+    expect(codes.get(COLLISION_LARGER)).toBe(deriveTaskCode(COLLISION_LARGER, 9));
+    const corrections = await pendingTaskChanges(COLLISION_LARGER);
+    expect(corrections).toHaveLength(1);
+    expect(corrections[0]?.data.code).toBe(deriveTaskCode(COLLISION_LARGER, 9));
+    expect(await pendingTaskChanges(COLLISION_SMALLER)).toHaveLength(0);
+  });
+
+  it("re-codes the existing local task when the remote task has the smaller UUID", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Collision remote smaller");
+    const columnId = detail.columns[0]!.id;
+    await insertLocalTask(COLLISION_LARGER, COLLISION_CODE, board.id, columnId);
+    await getClient().execute("delete from sync_changes");
+
+    await applyRemoteChanges(1, [
+      taskSyncPayload({
+        id: COLLISION_SMALLER,
+        boardId: board.id,
+        columnId,
+        code: COLLISION_CODE,
+      }),
+    ]);
+
+    const codes = await taskCodesById();
+    expect(codes.get(COLLISION_SMALLER)).toBe(COLLISION_CODE);
+    expect(codes.get(COLLISION_LARGER)).toBe(deriveTaskCode(COLLISION_LARGER, 9));
+    const corrections = await pendingTaskChanges(COLLISION_LARGER);
+    expect(corrections).toHaveLength(1);
+    expect(corrections[0]?.data.code).toBe(deriveTaskCode(COLLISION_LARGER, 9));
+    expect(await pendingTaskChanges(COLLISION_SMALLER)).toHaveLength(0);
+  });
+
+  it("never shrinks an extended code when a stale payload carries the short derivation", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("No shrink");
+    const columnId = detail.columns[0]!.id;
+    const taskId = "00000000-0000-4000-8000-0000000000bb";
+    const extended = deriveTaskCode(taskId, 9);
+    await insertLocalTask(taskId, extended, board.id, columnId);
+    await getClient().execute("delete from sync_changes");
+
+    await applyRemoteChanges(2, [
+      taskSyncPayload({
+        id: taskId,
+        boardId: board.id,
+        columnId,
+        code: deriveTaskCode(taskId, 6),
+        updatedAt: Date.now() + 1000,
+      }),
+    ]);
+
+    expect((await taskCodesById()).get(taskId)).toBe(extended);
+    const corrections = await pendingTaskChanges(taskId);
+    expect(corrections.at(-1)?.data.code).toBe(extended);
+  });
+
+  it("adopts a longer remote code without queueing a correction", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Adopt longer");
+    const columnId = detail.columns[0]!.id;
+    const taskId = "00000000-0000-4000-8000-0000000000cc";
+    await insertLocalTask(taskId, deriveTaskCode(taskId, 6), board.id, columnId);
+    await getClient().execute("delete from sync_changes");
+
+    await applyRemoteChanges(2, [
+      taskSyncPayload({
+        id: taskId,
+        boardId: board.id,
+        columnId,
+        code: deriveTaskCode(taskId, 9),
+        updatedAt: Date.now() + 1000,
+      }),
+    ]);
+
+    expect((await taskCodesById()).get(taskId)).toBe(deriveTaskCode(taskId, 9));
+    expect(await pendingTaskChanges(taskId)).toHaveLength(0);
+  });
+
+  it("keeps the longer code when resolving a conflict toward the cloud", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Conflict cloud");
+    const columnId = detail.columns[0]!.id;
+    const taskId = "00000000-0000-4000-8000-0000000000dd";
+    const shorter = deriveTaskCode(taskId, 6);
+    const longer = deriveTaskCode(taskId, 9);
+    await insertLocalTask(taskId, shorter, board.id, columnId);
+    const now = Date.now();
+
+    await recordSyncConflicts([
+      {
+        id: "task-conflict-cloud",
+        entityType: "task",
+        entityId: taskId,
+        incomingDeleted: false,
+        incomingData: {
+          ...taskSyncPayload({
+            id: taskId,
+            boardId: board.id,
+            columnId,
+            code: shorter,
+            updatedAt: now,
+          }).data,
+        },
+        incomingUpdatedAt: new Date(now).toISOString(),
+        winningDeleted: false,
+        winningData: {
+          ...taskSyncPayload({
+            id: taskId,
+            boardId: board.id,
+            columnId,
+            code: longer,
+            updatedAt: now + 1000,
+          }).data,
+        },
+        winningUpdatedAt: new Date(now + 1000).toISOString(),
+        revision: 5,
+        createdAt: new Date(now + 1000).toISOString(),
+      },
+    ]);
+
+    await applyCloudConflict("task-conflict-cloud", {
+      deleted: false,
+      data: taskSyncPayload({
+        id: taskId,
+        boardId: board.id,
+        columnId,
+        code: longer,
+        updatedAt: now + 2000,
+      }).data,
+      updatedAt: new Date(now + 2000).toISOString(),
+      revision: 6,
+    });
+
+    expect((await taskCodesById()).get(taskId)).toBe(longer);
+  });
+
+  it("keeps the longer code when resolving a conflict toward the local snapshot", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Conflict local");
+    const columnId = detail.columns[0]!.id;
+    const taskId = "00000000-0000-4000-8000-0000000000ee";
+    const shorter = deriveTaskCode(taskId, 6);
+    const longer = deriveTaskCode(taskId, 9);
+    await insertLocalTask(taskId, shorter, board.id, columnId);
+    const now = Date.now();
+
+    await recordSyncConflicts([
+      {
+        id: "task-conflict-local",
+        entityType: "task",
+        entityId: taskId,
+        incomingDeleted: false,
+        incomingData: {
+          ...taskSyncPayload({
+            id: taskId,
+            boardId: board.id,
+            columnId,
+            code: shorter,
+            updatedAt: now,
+          }).data,
+        },
+        incomingUpdatedAt: new Date(now).toISOString(),
+        winningDeleted: false,
+        winningData: {
+          ...taskSyncPayload({
+            id: taskId,
+            boardId: board.id,
+            columnId,
+            code: longer,
+            updatedAt: now + 1000,
+          }).data,
+        },
+        winningUpdatedAt: new Date(now + 1000).toISOString(),
+        revision: 5,
+        createdAt: new Date(now + 1000).toISOString(),
+      },
+    ]);
+
+    await keepLocalConflict("task-conflict-local", 6);
+
+    const pending = await pendingTaskChanges(taskId);
+    expect(pending.at(-1)?.data.code).toBe(longer);
+    expect((await taskCodesById()).get(taskId)).toBe(longer);
+  });
+
+  it("does not let a stale code correction resurrect a locally deleted task", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Deleted task");
+    const columnId = detail.columns[0]!.id;
+    const taskId = "00000000-0000-4000-8000-0000000000ff";
+    await insertLocalTask(taskId, deriveTaskCode(taskId), board.id, columnId);
+
+    await test.db.delete(tasksTable).where(eq(tasksTable.id, taskId));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const result = await applyRemoteChanges(2, [
+      taskSyncPayload({
+        id: taskId,
+        boardId: board.id,
+        columnId,
+        code: deriveTaskCode(taskId, 9),
+        updatedAt: Date.now() - 60_000,
+        revision: 2,
+      }),
+    ]);
+
+    expect(result.skipped.some((item) => item.entityId === taskId)).toBe(true);
+    expect((await taskCodesById()).has(taskId)).toBe(false);
   });
 });

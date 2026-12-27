@@ -30,6 +30,7 @@ import type {
   Task,
 } from "@/lib/types";
 import type { BoardType, LabelColor, Priority, TaskComplexity } from "@/lib/constants";
+import { formatTaskCode } from "@/lib/server/task-codes";
 
 function ownedBoardIds(database: AppDatabase, ownerId: string) {
   return database.select({ id: boards.id }).from(boards).where(eq(boards.ownerId, ownerId));
@@ -158,6 +159,7 @@ export function serializeTask(
 ): Task {
   return {
     id: row.id,
+    code: row.code ? formatTaskCode(row.code) : null,
     boardId: row.boardId,
     columnId: row.columnId,
     title: row.title,

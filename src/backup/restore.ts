@@ -2,8 +2,9 @@ import type { Client, Transaction } from "@libsql/client";
 
 import { getClient } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
+import { availableTaskCode } from "@/lib/server/task-codes";
 import { exportWorkspaceFrom, type BackupQueryable } from "./export";
-import type { BackupFile, BackupSummary } from "./format";
+import type { BackupFile, BackupSummary, BackupWorkspace } from "./format";
 import { canonicalJson, canonicalWorkspaceJson, parseBackup, summarizeBackup } from "./format";
 
 export interface RestoreEntityRevision {
@@ -178,6 +179,35 @@ function orderFoldersParentFirst(
   return ordered;
 }
 
+/**
+ * Pre-feature backups have no task codes: derive them deterministically from
+ * the preserved UUIDs, canonical collision-aware over the restored set. New
+ * backups already carry their codes and pass through unchanged.
+ */
+function withDerivedTaskCodes(workspace: BackupWorkspace): BackupWorkspace {
+  const taken = new Set<string>();
+  for (const row of workspace.tasks) {
+    if (row.code) taken.add(row.code);
+  }
+  const codes = new Map<string, string>();
+  const missing = workspace.tasks
+    .filter((row) => !row.code)
+    .map((row) => row.id)
+    .sort();
+  for (const taskId of missing) {
+    const code = availableTaskCode(taskId, taken);
+    taken.add(code);
+    codes.set(taskId, code);
+  }
+  if (codes.size === 0) return workspace;
+  return {
+    ...workspace,
+    tasks: workspace.tasks.map((row) =>
+      row.code ? row : { ...row, code: codes.get(row.id) ?? null },
+    ),
+  };
+}
+
 async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise<void> {
   const workspace = backup.workspace;
 
@@ -296,12 +326,13 @@ async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise
     );
   }
 
-  for (const row of workspace.tasks) {
+  for (const row of withDerivedTaskCodes(workspace).tasks) {
     await insertRow(
       tx,
       "tasks",
       [
         "id",
+        "code",
         "board_id",
         "column_id",
         "title",
@@ -317,6 +348,7 @@ async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise
       ],
       [
         row.id,
+        row.code ?? null,
         row.board_id,
         row.column_id,
         row.title,
@@ -684,7 +716,10 @@ export async function verifyRestoredState(
     name: "masar",
     version: "verify",
   });
-  if (canonicalWorkspaceJson(exported.workspace) !== canonicalWorkspaceJson(backup.workspace)) {
+  if (
+    canonicalWorkspaceJson(exported.workspace) !==
+    canonicalWorkspaceJson(withDerivedTaskCodes(backup.workspace))
+  ) {
     throw new RestoreVerificationError(
       "The restored workspace does not match the backup contents.",
     );

@@ -2,11 +2,14 @@ import { z } from "zod";
 
 export class ApiError extends Error {
   readonly status: number;
+  /** Extra response fields merged alongside `error` (e.g. ambiguity matches). */
+  readonly extra?: Record<string, unknown>;
 
-  constructor(message: string, status = 400) {
+  constructor(message: string, status = 400, extra?: Record<string, unknown>) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.extra = extra;
   }
 }
 
@@ -16,7 +19,10 @@ export function jsonOk<T>(data: T, status = 200): Response {
 
 export function handleRouteError(error: unknown): Response {
   if (error instanceof ApiError) {
-    return Response.json({ error: error.message }, { status: error.status });
+    return Response.json(
+      { error: error.message, ...(error.extra ?? {}) },
+      { status: error.status },
+    );
   }
 
   if (error instanceof z.ZodError) {

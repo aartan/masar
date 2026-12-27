@@ -25,6 +25,7 @@ const BOARD_ID = "board-1";
 
 function task(overrides: Partial<Task> & Pick<Task, "id">): Task {
   return {
+    code: "MAS-AAAAAA",
     boardId: BOARD_ID,
     columnId: "todo",
     title: `Task ${overrides.id}`,

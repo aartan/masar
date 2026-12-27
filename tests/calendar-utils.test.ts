@@ -15,6 +15,7 @@ import type { Task } from "@/lib/types";
 
 function task(overrides: Partial<Task> & Pick<Task, "id">): Task {
   return {
+    code: "MAS-AAAAAA",
     boardId: "board-1",
     columnId: "todo",
     title: `Task ${overrides.id}`,

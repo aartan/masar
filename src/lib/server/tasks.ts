@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
@@ -27,6 +27,8 @@ import {
 } from "./queries";
 import { cleanupDeletedTaskImages, fetchTaskImages } from "./task-images";
 import { fetchDependencyInfo } from "./task-dependencies";
+import { assignTaskCodeForCreate } from "./task-code-assignment";
+import { formatTaskCode, normalizeTaskCode } from "./task-codes";
 import { premiumImageClient, type SceneImageStorage } from "./images";
 
 export function serializeSubtask(row: {
@@ -99,6 +101,52 @@ export async function getTaskDetail(
 
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
+/**
+ * Public identifier resolution for the API / future MCP tools: exact
+ * normalized match first, then a prefix match only when it is unambiguous.
+ * Multiple prefix matches return an explicit 409 ambiguity error listing the
+ * candidates — never an arbitrary pick.
+ */
+export async function getTaskByCode(
+  input: string,
+  ownerId: string,
+  database: AppDatabase = getDb(),
+): Promise<TaskDetail> {
+  const normalized = normalizeTaskCode(input);
+  if (!normalized) throw new ApiError("Task not found.", 404);
+
+  const exact = await database
+    .select({ id: tasks.id })
+    .from(tasks)
+    .innerJoin(boards, eq(tasks.boardId, boards.id))
+    .where(and(eq(boards.ownerId, ownerId), eq(tasks.code, normalized)))
+    .limit(1);
+  if (exact[0]) return getTaskDetail(exact[0].id, ownerId, database);
+
+  const escaped = normalized.replace(/[\\%_]/g, "\\$&");
+  const matches = await database
+    .select({ id: tasks.id, code: tasks.code, title: tasks.title })
+    .from(tasks)
+    .innerJoin(boards, eq(tasks.boardId, boards.id))
+    .where(and(eq(boards.ownerId, ownerId), sql`${tasks.code} like ${`${escaped}%`} escape '\\'`))
+    .limit(10);
+
+  const [onlyMatch] = matches;
+  if (matches.length === 1 && onlyMatch?.code) {
+    return getTaskDetail(onlyMatch.id, ownerId, database);
+  }
+  if (matches.length > 1) {
+    throw new ApiError("ambiguous_identifier", 409, {
+      matches: matches.map((match) => ({
+        code: formatTaskCode(String(match.code)),
+        taskId: match.id,
+        title: match.title,
+      })),
+    });
+  }
+  throw new ApiError("Task not found.", 404);
+}
+
 export async function createTask(
   boardId: string,
   input: TaskCreateInput,
@@ -118,8 +166,10 @@ export async function createTask(
   const now = new Date();
 
   await database.transaction(async (tx) => {
+    const code = await assignTaskCodeForCreate(tx, id);
     await tx.insert(tasks).values({
       id,
+      code,
       boardId,
       columnId: input.columnId,
       title: input.title,
@@ -482,8 +532,10 @@ export async function duplicateTask(
   const title = `${source.title} (copy)`.slice(0, 200);
 
   await database.transaction(async (tx) => {
+    const code = await assignTaskCodeForCreate(tx, newId);
     await tx.insert(tasks).values({
       id: newId,
+      code,
       boardId: source.boardId,
       columnId: source.columnId,
       title,

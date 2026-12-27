@@ -46,7 +46,7 @@ Headers: `Idempotency-Key` (required, ≤200 chars), `X-Device-Id` (optional,
 ```ts
 interface SyncChange {
   entityType: string; // project | folder | board | column | task |
-  // label | task_label | subtask | comment |
+  // label | task_label | task_dependency | subtask | comment |
   // whiteboard | note | task_image
   entityId: string;
   deleted: boolean;

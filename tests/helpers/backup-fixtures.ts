@@ -4,7 +4,11 @@ import type { BackupFile } from "@/backup/format";
  * A small but complete backup covering every table and relationship. Ids and
  * timestamps are deterministic so tests can assert exact round-trips.
  */
-export function makeBackup(overrides: Partial<BackupFile> = {}): BackupFile {
+export function makeBackup(
+  overrides: Partial<Omit<BackupFile, "workspace">> & {
+    workspace?: Partial<BackupFile["workspace"]>;
+  } = {},
+): BackupFile {
   const base: BackupFile = {
     format: "masar-backup",
     version: 1,
@@ -108,6 +112,7 @@ export function makeBackup(overrides: Partial<BackupFile> = {}): BackupFile {
         },
       ],
       task_labels: [{ task_id: "task-1", label_id: "label-1" }],
+      task_dependencies: [],
       subtasks: [
         {
           id: "subtask-1",

@@ -41,6 +41,7 @@ export interface BackupSummaryView {
   labels: number;
   tasks: number;
   taskLabels: number;
+  taskDependencies: number;
   subtasks: number;
   comments: number;
   taskImages: number;

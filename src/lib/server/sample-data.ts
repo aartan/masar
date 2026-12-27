@@ -684,7 +684,9 @@ export function buildSampleWorkspace(ownerId: string): SampleWorkspaceRows {
     labelIds.set(label.name, id);
     return {
       id,
-      boardId: kanbanBoardId,
+      ownerId,
+      boardId: null,
+      projectId,
       name: label.name,
       color: label.color,
       createdAt: new Date(daysAgo(14).getTime() + index * 1000),

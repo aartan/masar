@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, count, eq, isNull, or } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
-import { boards, folders, projects, users } from "@/db/schema";
+import { boards, folders, labels, projects, users } from "@/db/schema";
 
 export const LEGACY_WORKSPACE_ID = "legacy-workspace";
 
@@ -67,6 +67,13 @@ export async function claimLegacyWorkspace(
       .update(boards)
       .set({ ownerId: owner.id })
       .where(or(eq(boards.ownerId, LEGACY_WORKSPACE_ID), isNull(boards.ownerId)));
+    // Labels carry their own owner since the label-scope migration; reassign
+    // them alongside their parents so the legacy user's cascade cannot delete
+    // them and NULL-owned rows stay visible.
+    await tx
+      .update(labels)
+      .set({ ownerId: owner.id })
+      .where(or(eq(labels.ownerId, LEGACY_WORKSPACE_ID), isNull(labels.ownerId)));
 
     // Rollout-era boards can have neither an owner nor a project. Give them a
     // visible home now that they belong to an explicit account.

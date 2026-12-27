@@ -282,8 +282,17 @@ async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise
     await insertRow(
       tx,
       "labels",
-      ["id", "board_id", "name", "color", "created_at", "updated_at"],
-      [row.id, row.board_id, row.name, row.color, toMs(row.created_at), row.updated_at],
+      ["id", "owner_id", "board_id", "project_id", "name", "color", "created_at", "updated_at"],
+      [
+        row.id,
+        LOCAL_USER_ID,
+        row.board_id,
+        row.project_id ?? null,
+        row.name,
+        row.color,
+        toMs(row.created_at),
+        row.updated_at,
+      ],
     );
   }
 

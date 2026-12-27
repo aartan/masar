@@ -4,7 +4,6 @@ import * as React from "react";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import { LabelSettingsSection } from "@/components/board/label-settings-section";
 import { useWorkspace } from "@/components/layout/workspace-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -724,21 +723,13 @@ export function BoardSettingsDialog({
   open,
   onOpenChange,
   board,
-  labels,
   onSaved,
-  onLabelCreated,
-  onLabelUpdated,
-  onLabelDeleted,
   onRequestDelete,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   board: BoardSummary;
-  labels: BoardLabel[];
   onSaved: (board: BoardSummary) => void;
-  onLabelCreated?: (label: BoardLabel) => void;
-  onLabelUpdated?: (label: BoardLabel) => void;
-  onLabelDeleted?: (labelId: string) => void;
   onRequestDelete: () => void;
 }) {
   return (
@@ -746,11 +737,7 @@ export function BoardSettingsDialog({
       <DialogContent>
         <BoardSettingsForm
           board={board}
-          labels={labels}
           onSaved={onSaved}
-          onLabelCreated={onLabelCreated}
-          onLabelUpdated={onLabelUpdated}
-          onLabelDeleted={onLabelDeleted}
           onClose={() => onOpenChange(false)}
           onRequestDelete={onRequestDelete}
         />
@@ -761,20 +748,12 @@ export function BoardSettingsDialog({
 
 function BoardSettingsForm({
   board,
-  labels,
   onSaved,
-  onLabelCreated,
-  onLabelUpdated,
-  onLabelDeleted,
   onClose,
   onRequestDelete,
 }: {
   board: BoardSummary;
-  labels: BoardLabel[];
   onSaved: (board: BoardSummary) => void;
-  onLabelCreated?: (label: BoardLabel) => void;
-  onLabelUpdated?: (label: BoardLabel) => void;
-  onLabelDeleted?: (labelId: string) => void;
   onClose: () => void;
   onRequestDelete: () => void;
 }) {
@@ -910,15 +889,6 @@ function BoardSettingsForm({
           />
         </div>
       </form>
-      {board.type === "kanban" && (
-        <LabelSettingsSection
-          boardId={board.id}
-          labels={labels}
-          onCreated={onLabelCreated!}
-          onUpdated={onLabelUpdated ?? (() => undefined)}
-          onDeleted={onLabelDeleted ?? (() => undefined)}
-        />
-      )}
       <DialogFooter className="border-t border-border/60 pt-4">
         <Button
           type="button"

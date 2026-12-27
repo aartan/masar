@@ -2,11 +2,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { eq } from "drizzle-orm";
 
-import { boards, folders, taskDependencies } from "@/db/schema";
+import { boards, folders, labels, taskDependencies } from "@/db/schema";
 import { getClient, getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
 import { createFolder, deleteFolder } from "@/lib/server/folders";
+import { createLabel } from "@/lib/server/labels";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
 import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
 import { addTaskImage } from "@/lib/server/task-images";
@@ -42,6 +43,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await test.db.delete(boards);
+  await test.db.delete(labels);
   const client = getClient();
   // Boards cascade-delete columns/tasks/whiteboards; clear the remaining
   // top-level tables and sync bookkeeping so each test starts clean.
@@ -1419,5 +1421,144 @@ describe("local sync outbox", () => {
     expect(await test.db.select().from(taskDependencies)).toEqual([
       { taskId: "remote-b", dependsOnTaskId: "remote-a" },
     ]);
+  });
+
+  it("queues label changes with their scope in the payload", async () => {
+    const { board } = await makeBoard("Label scope board");
+    const projectId = board.projectId!;
+    const global = await createLabel(
+      LOCAL_USER_ID,
+      { name: "Global", color: "sky", scope: "global" },
+      test.db,
+    );
+    const projectLabel = await createLabel(
+      LOCAL_USER_ID,
+      { name: "Project", color: "violet", scope: "project", projectId },
+      test.db,
+    );
+
+    await prepareSync("remote-user-a");
+    const pending = await listPendingChanges(0, 500);
+    const labelChanges = pending.filter((change) => change.entityType === "label");
+    const byId = new Map(labelChanges.map((change) => [change.entityId, change.data]));
+    expect(labelChanges).toHaveLength(2);
+    expect(byId.get(global.id)).toMatchObject({
+      board_id: null,
+      project_id: null,
+      name: "Global",
+    });
+    expect(byId.get(projectLabel.id)).toMatchObject({
+      board_id: null,
+      project_id: projectId,
+      name: "Project",
+    });
+  });
+
+  it("applies remote labels in every scope and rejects missing parents", async () => {
+    await prepareSync("remote-user-a");
+    const now = Date.now();
+    const parentChange = (
+      entityType: "project" | "board" | "label",
+      entityId: string,
+      data: Record<string, unknown>,
+    ) => ({
+      entityType,
+      entityId,
+      deleted: false,
+      data,
+      updatedAt: new Date(now).toISOString(),
+      revision: 1,
+    });
+    const remoteLabel = (entityId: string, data: Record<string, unknown>) =>
+      parentChange("label", entityId, data);
+
+    const parents = await applyRemoteChanges(1, [
+      parentChange("project", "remote-project", {
+        id: "remote-project",
+        name: "Remote project",
+        description: null,
+        position: 0,
+        archived: false,
+        archived_at: null,
+        created_at: now,
+        updated_at: now,
+      }),
+      parentChange("board", "remote-board-1", {
+        id: "remote-board-1",
+        project_id: "remote-project",
+        type: "kanban",
+        name: "Remote board",
+        description: null,
+        position: 0,
+        created_at: now,
+        updated_at: now,
+      }),
+    ]);
+    expect(parents.applied).toBe(2);
+
+    const result = await applyRemoteChanges(2, [
+      remoteLabel("remote-global", {
+        id: "remote-global",
+        board_id: null,
+        project_id: null,
+        name: "Global",
+        color: "slate",
+        created_at: now,
+        updated_at: now,
+      }),
+      remoteLabel("remote-project-label", {
+        id: "remote-project-label",
+        board_id: null,
+        project_id: "remote-project",
+        name: "Project",
+        color: "sky",
+        created_at: now,
+        updated_at: now,
+      }),
+      remoteLabel("remote-legacy-label", {
+        id: "remote-legacy-label",
+        board_id: "remote-board-1",
+        project_id: null,
+        name: "Legacy",
+        color: "rose",
+        created_at: now,
+        updated_at: now,
+      }),
+      remoteLabel("remote-orphan", {
+        id: "remote-orphan",
+        board_id: "missing-board",
+        project_id: null,
+        name: "Orphan",
+        color: "amber",
+        created_at: now,
+        updated_at: now,
+      }),
+    ]);
+    expect(result.applied).toBe(3);
+    expect(result.skipped.map((change) => change.entityId)).toEqual(["remote-orphan"]);
+
+    const rows = await test.db.select().from(labels);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    expect(byId.get("remote-global")).toMatchObject({
+      ownerId: LOCAL_USER_ID,
+      boardId: null,
+      projectId: null,
+      name: "Global",
+    });
+    expect(byId.get("remote-project-label")).toMatchObject({
+      ownerId: LOCAL_USER_ID,
+      boardId: null,
+      projectId: "remote-project",
+    });
+    expect(byId.get("remote-legacy-label")).toMatchObject({
+      ownerId: LOCAL_USER_ID,
+      boardId: "remote-board-1",
+      projectId: null,
+    });
+    expect(byId.get("remote-orphan")).toBeUndefined();
+
+    // Remote applies are suppressed, so nothing echoes back to the cloud.
+    const pending = await listPendingChanges(0, 500);
+    expect(pending.filter((change) => change.entityType === "label")).toHaveLength(0);
   });
 });

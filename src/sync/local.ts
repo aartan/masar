@@ -276,11 +276,12 @@ async function bootstrapChanges(tx: Transaction): Promise<void> {
      order by board_id, position`,
     `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
      select 'label', id, 0,
-       json_object('id', id, 'board_id', board_id, 'name', name, 'color', color,
+       json_object('id', id, 'board_id', board_id, 'project_id', project_id,
+                   'name', name, 'color', color,
                    'created_at', created_at, 'updated_at', coalesce(updated_at, created_at)),
        coalesce(updated_at, created_at, unixepoch() * 1000)
      from labels
-     order by board_id, name`,
+     order by project_id, board_id, name`,
     `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
      select 'task', id, 0,
        json_object('id', id, 'board_id', board_id, 'column_id', column_id, 'title', title,
@@ -1469,17 +1470,27 @@ async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<s
       return null;
     }
     case "label": {
-      const boardId = asString(data.board_id);
-      if (!(await exists(tx, "boards", boardId))) return "Parent board no longer exists";
+      const boardId = asNullableString(data.board_id);
+      const projectId = asNullableString(data.project_id);
+      // Labels are global, project-scoped, or (legacy) board-scoped. Verify
+      // whichever parent the payload names exists before inserting.
+      if (boardId && !(await exists(tx, "boards", boardId))) {
+        return "Parent board no longer exists";
+      }
+      if (projectId && !(await exists(tx, "projects", projectId))) {
+        return "Parent project no longer exists";
+      }
       await tx.execute({
-        sql: `insert into labels (id, board_id, name, color, created_at, updated_at)
-              values (?, ?, ?, ?, ?, ?)
+        sql: `insert into labels (id, owner_id, board_id, project_id, name, color, created_at, updated_at)
+              values (?, 'local-user', ?, ?, ?, ?, ?, ?)
               on conflict(id) do update set
-                board_id = excluded.board_id, name = excluded.name, color = excluded.color,
+                board_id = excluded.board_id, project_id = excluded.project_id,
+                name = excluded.name, color = excluded.color,
                 updated_at = excluded.updated_at`,
         args: [
           change.entityId,
           boardId,
+          projectId,
           asString(data.name, "Label"),
           asString(data.color, "slate"),
           toMs(data.created_at, now),

@@ -16,22 +16,27 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { LabelSettingsSection } from "@/components/board/label-settings-section";
 import { api, errorMessage } from "@/lib/client-api";
-import type { ProjectSummary } from "@/lib/types";
+import { createProjectLabel } from "@/lib/labels";
+import type { Label as BoardLabel, ProjectSummary } from "@/lib/types";
 
 export function RenameProjectDialog({
   project,
+  projectLabels,
   open,
   onOpenChange,
   onDone,
 }: {
   project: ProjectSummary | null;
+  projectLabels: BoardLabel[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone?: () => void;
 }) {
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const [labels, setLabels] = React.useState<BoardLabel[]>([]);
   const [loading, setLoading] = React.useState(false);
 
   const [prevOpen, setPrevOpen] = React.useState(open);
@@ -40,6 +45,7 @@ export function RenameProjectDialog({
     if (open && project) {
       setName(project.name);
       setDescription(project.description ?? "");
+      setLabels(projectLabels);
     }
   }
 
@@ -115,6 +121,26 @@ export function RenameProjectDialog({
             </Button>
           </DialogFooter>
         </form>
+        {project && (
+          <LabelSettingsSection
+            labels={labels}
+            onCreate={(draft) => createProjectLabel(project.id, draft)}
+            onCreated={(label) =>
+              setLabels((current) =>
+                current.some((item) => item.id === label.id) ? current : [...current, label],
+              )
+            }
+            onUpdated={(updated) =>
+              setLabels((current) =>
+                current.map((label) => (label.id === updated.id ? updated : label)),
+              )
+            }
+            onDeleted={(labelId) =>
+              setLabels((current) => current.filter((label) => label.id !== labelId))
+            }
+            createHint="These labels are shared by every Kanban space in this project. Global labels are managed from the workspace labels menu."
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

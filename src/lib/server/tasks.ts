@@ -16,11 +16,13 @@ import type {
 } from "@/lib/validation";
 import {
   assertBoardWritable,
-  assertLabelsBelongToBoard,
+  assertLabelsAvailable,
   assertTaskWritable,
+  availableLabelIds,
   fetchColumns,
   fetchTasks,
   nextTaskPosition,
+  requireBoard,
   requireColumn,
 } from "./queries";
 import { cleanupDeletedTaskImages, fetchTaskImages } from "./task-images";
@@ -104,13 +106,13 @@ export async function createTask(
   database: AppDatabase = getDb(),
   hooks: { afterInsert?: (tx: Transaction) => Promise<void> } = {},
 ): Promise<TaskDetail> {
-  await assertBoardWritable(database, boardId, ownerId);
+  const board = await assertBoardWritable(database, boardId, ownerId);
   const column = await requireColumn(database, input.columnId, ownerId);
   if (column.boardId !== boardId) {
     throw new ApiError("That column does not belong to this space.", 400);
   }
 
-  const labelIds = await assertLabelsBelongToBoard(database, boardId, input.labelIds ?? []);
+  const labelIds = await assertLabelsAvailable(database, board, ownerId, input.labelIds ?? []);
   const position = await nextTaskPosition(database, input.columnId);
   const id = randomUUID();
   const now = new Date();
@@ -168,7 +170,12 @@ export async function updateTask(
 
   const labelIds =
     input.labelIds !== undefined
-      ? await assertLabelsBelongToBoard(database, existing.boardId, input.labelIds)
+      ? await assertLabelsAvailable(
+          database,
+          await requireBoard(database, existing.boardId, ownerId),
+          ownerId,
+          input.labelIds,
+        )
       : undefined;
 
   await database.transaction(async (tx) => {
@@ -212,15 +219,40 @@ async function resolveBoardMoveTarget(database: AppDatabase, boardId: string, ow
   if (!targetColumn) {
     throw new ApiError("The destination space has no columns.", 400);
   }
-  return targetColumn;
+  return { targetBoard, targetColumn };
+}
+
+/**
+ * Labels a task keeps when it moves: global labels always travel with the
+ * task, project labels only stay while the task stays inside that project,
+ * and legacy board labels never leave their space.
+ */
+async function labelsKeptOnMove(
+  database: AppDatabase,
+  ownerId: string,
+  taskId: string,
+  targetBoard: { id: string; projectId: string | null },
+): Promise<string[]> {
+  const current = await database
+    .select({ labelId: taskLabels.labelId })
+    .from(taskLabels)
+    .where(eq(taskLabels.taskId, taskId));
+  if (current.length === 0) return [];
+  return availableLabelIds(
+    database,
+    targetBoard,
+    ownerId,
+    current.map((row) => row.labelId),
+  );
 }
 
 /**
  * Moves a task to another Kanban board. The task keeps its title, description,
  * priority, complexity and due date, and its subtasks, comments and images
- * follow because they are task-scoped. Labels are board-scoped, so the task's
- * label associations are dropped; the labels themselves remain on the source
- * board. The task lands in the destination board's default column ("To Do",
+ * follow because they are task-scoped. Labels survive the move wherever they
+ * are available in the destination space's context: global labels always,
+ * project labels while the task stays in the project, everything else is
+ * dropped. The task lands in the destination board's default column ("To Do",
  * falling back to the first column) at the end of that column.
  */
 export async function moveTaskToBoard(
@@ -234,7 +266,12 @@ export async function moveTaskToBoard(
     throw new ApiError("The task is already on this space.", 400);
   }
 
-  const targetColumn = await resolveBoardMoveTarget(database, input.boardId, ownerId);
+  const { targetBoard, targetColumn } = await resolveBoardMoveTarget(
+    database,
+    input.boardId,
+    ownerId,
+  );
+  const keptLabelIds = await labelsKeptOnMove(database, ownerId, taskId, targetBoard);
   const position = await nextTaskPosition(database, targetColumn.id);
   const now = new Date();
 
@@ -251,6 +288,9 @@ export async function moveTaskToBoard(
       .where(eq(tasks.id, taskId));
 
     await tx.delete(taskLabels).where(eq(taskLabels.taskId, taskId));
+    if (keptLabelIds.length > 0) {
+      await tx.insert(taskLabels).values(keptLabelIds.map((labelId) => ({ taskId, labelId })));
+    }
   });
 
   return getTaskDetail(taskId, ownerId, database);
@@ -298,7 +338,30 @@ export async function moveTasksToBoard(
     throw new ApiError("The task is already on this space.", 400);
   }
 
-  const targetColumn = await resolveBoardMoveTarget(database, input.boardId, ownerId);
+  const { targetBoard, targetColumn } = await resolveBoardMoveTarget(
+    database,
+    input.boardId,
+    ownerId,
+  );
+  const labelRows = await database
+    .select({ taskId: taskLabels.taskId, labelId: taskLabels.labelId })
+    .from(taskLabels)
+    .where(inArray(taskLabels.taskId, taskIds));
+  const keptByTask = new Map<string, string[]>();
+  for (const row of labelRows) {
+    const list = keptByTask.get(row.taskId) ?? [];
+    list.push(row.labelId);
+    keptByTask.set(row.taskId, list);
+  }
+  for (const taskId of taskIds) {
+    const kept = await availableLabelIds(
+      database,
+      targetBoard,
+      ownerId,
+      keptByTask.get(taskId) ?? [],
+    );
+    keptByTask.set(taskId, kept);
+  }
   const startPosition = await nextTaskPosition(database, targetColumn.id);
   const now = new Date();
 
@@ -317,6 +380,12 @@ export async function moveTasksToBoard(
     }
 
     await tx.delete(taskLabels).where(inArray(taskLabels.taskId, taskIds));
+    const kept = taskIds.flatMap((taskId) =>
+      (keptByTask.get(taskId) ?? []).map((labelId) => ({ taskId, labelId })),
+    );
+    if (kept.length > 0) {
+      await tx.insert(taskLabels).values(kept);
+    }
   });
 
   return taskIds;

@@ -291,9 +291,23 @@ export const labels = sqliteTable(
   "labels",
   {
     id: text("id").primaryKey(),
-    boardId: text("board_id")
-      .notNull()
-      .references(() => boards.id, { onDelete: "cascade" }),
+    /**
+     * Nullable for the same migration-first reason as projects/boards. New
+     * code always writes the owner; `getLocalUser()` claims unscoped rows and
+     * the legacy claim command reassigns them. Ownership no longer flows
+     * through the parent board so global labels can belong to a workspace.
+     */
+    ownerId: text("owner_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
+    /**
+     * Label scope. `boardId` set → legacy board-scoped label (visible only on
+     * that space). Otherwise `projectId` set → project label (visible across
+     * every Kanban space in that project). Both null → global label (visible
+     * everywhere). Existing board labels are migrated to project scope.
+     */
+    boardId: text("board_id").references(() => boards.id, { onDelete: "cascade" }),
+    projectId: text("project_id").references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     color: text("color").notNull().default("slate"),
     createdAt: createdAt(),
@@ -301,8 +315,16 @@ export const labels = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
   },
   (table) => [
+    index("labels_owner_idx").on(table.ownerId),
     index("labels_board_idx").on(table.boardId),
+    index("labels_project_idx").on(table.projectId),
     uniqueIndex("labels_board_name_unique").on(table.boardId, table.name),
+    uniqueIndex("labels_project_name_unique")
+      .on(table.projectId, table.name)
+      .where(sql`${table.boardId} is null and ${table.projectId} is not null`),
+    uniqueIndex("labels_global_name_unique")
+      .on(table.name)
+      .where(sql`${table.boardId} is null and ${table.projectId} is null`),
   ],
 );
 
@@ -658,3 +680,4 @@ export type BoardRow = typeof boards.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
 export type TaskDraftRow = typeof taskDrafts.$inferSelect;
 export type TaskDependencyRow = typeof taskDependencies.$inferSelect;
+export type LabelRow = typeof labels.$inferSelect;

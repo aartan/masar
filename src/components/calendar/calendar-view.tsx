@@ -274,8 +274,14 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
   const selectedBoardColumns = selectedTask
     ? initialData.columns.filter((column) => column.boardId === selectedTask.boardId)
     : [];
+  const selectedBoard = selectedTask ? (boardMap.get(selectedTask.boardId) ?? null) : null;
   const selectedBoardLabels = selectedTask
-    ? labels.filter((label) => label.boardId === selectedTask.boardId)
+    ? labels.filter(
+        (label) =>
+          (!label.boardId && !label.projectId) ||
+          (label.projectId !== null && label.projectId === selectedBoard?.projectId) ||
+          label.boardId === selectedTask.boardId,
+      )
     : [];
   const selectedTaskReadOnly = selectedTask
     ? (projects.find((project) => project.id === boardMap.get(selectedTask.boardId)?.projectId)
@@ -464,6 +470,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
         task={selectedTask}
         columns={selectedBoardColumns}
         labels={selectedBoardLabels}
+        boardProjectId={selectedBoard?.projectId ?? null}
         open={Boolean(selectedTask)}
         readOnly={selectedTaskReadOnly}
         onOpenChange={handleSheetOpenChange}

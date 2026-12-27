@@ -48,7 +48,7 @@ import { AuthorAvatar, LabelChip } from "@/components/shared/task-meta";
 import { api, errorMessage } from "@/lib/client-api";
 import { formatDateTime, formatRelative } from "@/lib/dates";
 import type { Priority } from "@/lib/constants";
-import { createLabel, type LabelDraft } from "@/lib/labels";
+import { createLabelForBoard, createProjectLabel, type LabelDraft } from "@/lib/labels";
 import type {
   BoardColumn,
   Comment,
@@ -64,6 +64,7 @@ export function TaskDetailSheet({
   task,
   columns,
   labels,
+  boardProjectId,
   open,
   readOnly = false,
   onOpenChange,
@@ -75,6 +76,8 @@ export function TaskDetailSheet({
   task: Task | null;
   columns: BoardColumn[];
   labels: BoardLabel[];
+  /** Project of the board the task lives on; new labels join this project. */
+  boardProjectId: string | null;
   open: boolean;
   readOnly?: boolean;
   onOpenChange: (open: boolean) => void;
@@ -274,10 +277,13 @@ export function TaskDetailSheet({
   async function createLabelForTask(draft: LabelDraft) {
     const current = detailRef.current;
     if (!current) return;
+    const projectId = boardProjectId;
     beginBusy();
     try {
       await enqueueMutation(async () => {
-        const created = await createLabel(current.boardId, draft);
+        const created = projectId
+          ? await createProjectLabel(projectId, draft)
+          : await createLabelForBoard(current.boardId, draft);
         onLabelCreated(created);
         const latest = detailRef.current;
         if (latest?.id === current.id) {

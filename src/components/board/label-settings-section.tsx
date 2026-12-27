@@ -7,31 +7,38 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { LabelManagerPopover } from "@/components/shared/label-manager-popover";
 import { LabelChip } from "@/components/shared/task-meta";
 import { errorMessage } from "@/lib/client-api";
-import { createLabel, deleteLabel, updateLabel, type LabelDraft } from "@/lib/labels";
-import type { Label as BoardLabel } from "@/lib/types";
+import { deleteLabel, updateLabel, type LabelDraft } from "@/lib/labels";
+import type { Label } from "@/lib/types";
 
+/**
+ * Manage a single scope's labels (project or global). Callers pass their own
+ * create handler so the label lands in the right scope; update/delete go
+ * through the shared label endpoints.
+ */
 export function LabelSettingsSection({
-  boardId,
   labels,
+  onCreate,
   onCreated,
   onUpdated,
   onDeleted,
+  createHint,
 }: {
-  boardId: string;
-  labels: BoardLabel[];
-  onCreated: (label: BoardLabel) => void;
-  onUpdated: (label: BoardLabel) => void;
+  labels: Label[];
+  onCreate: (draft: LabelDraft) => Promise<Label>;
+  onCreated: (label: Label) => void;
+  onUpdated: (label: Label) => void;
   onDeleted: (labelId: string) => void;
+  createHint?: string;
 }) {
-  const [deleteTarget, setDeleteTarget] = React.useState<BoardLabel | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<Label | null>(null);
   const [deleting, setDeleting] = React.useState(false);
 
   async function handleCreate(draft: LabelDraft) {
-    const label = await createLabel(boardId, draft);
+    const label = await onCreate(draft);
     onCreated(label);
   }
 
-  async function handleUpdate(label: BoardLabel, draft: LabelDraft) {
+  async function handleUpdate(label: Label, draft: LabelDraft) {
     const updated = await updateLabel(label.id, draft);
     onUpdated(updated);
   }
@@ -68,6 +75,7 @@ export function LabelSettingsSection({
           modal
         />
       </div>
+      {createHint && <p className="mt-1 text-[11px] text-muted-foreground">{createHint}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {labels.length === 0 ? (
           <span className="text-[11.5px] text-muted-foreground">No labels yet.</span>
@@ -85,8 +93,8 @@ export function LabelSettingsSection({
         description={
           <>
             <span className="font-medium text-foreground">{deleteTarget?.name}</span> will be
-            removed from this board and from every task that uses it. The tasks themselves will not
-            be deleted.
+            removed from every task and space that uses it. The tasks themselves will not be
+            deleted.
           </>
         }
         confirmLabel="Delete label"

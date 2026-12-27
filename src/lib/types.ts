@@ -120,7 +120,12 @@ export interface TaskDraft {
 
 export interface Label {
   id: string;
-  boardId: string;
+  /**
+   * Scope: `boardId` set → legacy board-scoped label (visible only on that
+   * space); otherwise `projectId` set → project label; both null → global.
+   */
+  boardId: string | null;
+  projectId: string | null;
   name: string;
   color: LabelColor;
   createdAt: string;
@@ -236,6 +241,7 @@ export interface ProjectDetail {
   project: ProjectSummary;
   folders: FolderSummary[];
   boards: BoardSummary[];
+  labels: Label[];
   totals: {
     boards: number;
     tasks: number;

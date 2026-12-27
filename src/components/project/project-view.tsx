@@ -488,6 +488,7 @@ export function ProjectView({
       />
       <RenameProjectDialog
         project={project}
+        projectLabels={initialData.labels}
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         onDone={() => onChanged?.()}

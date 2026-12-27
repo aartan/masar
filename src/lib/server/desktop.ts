@@ -1,7 +1,7 @@
 import { and, eq, isNull, or } from "drizzle-orm";
 
 import { getDb } from "@/db";
-import { boards, projects, users } from "@/db/schema";
+import { boards, labels, projects, users } from "@/db/schema";
 import { DEFAULT_PROJECT_NAME } from "@/lib/constants";
 import { LEGACY_WORKSPACE_ID } from "@/lib/server/legacy-workspace";
 import { ensureDefaultProject } from "@/lib/server/projects";
@@ -38,6 +38,12 @@ export async function getLocalUser() {
       .update(boards)
       .set({ ownerId: LOCAL_USER_ID })
       .where(or(isNull(boards.ownerId), eq(boards.ownerId, LEGACY_WORKSPACE_ID)));
+    // Labels derive their owner through the parent space historically; sync
+    // mirrors receive label rows without an owner, so claim them like boards.
+    await db
+      .update(labels)
+      .set({ ownerId: LOCAL_USER_ID })
+      .where(or(isNull(labels.ownerId), eq(labels.ownerId, LEGACY_WORKSPACE_ID)));
 
     // Databases created before projects (or by the rollout-era app) can still
     // contain boards without a project. Keep every board visible by putting it

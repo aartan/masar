@@ -86,8 +86,20 @@ export function makeBackup(
       ],
       labels: [
         {
+          id: "label-2",
+          owner_id: "local-user",
+          board_id: null,
+          project_id: null,
+          name: "Global",
+          color: "sky",
+          created_at: 1_000,
+          updated_at: 2_000,
+        },
+        {
           id: "label-1",
-          board_id: "board-1",
+          owner_id: "local-user",
+          board_id: null,
+          project_id: "project-1",
           name: "Bug",
           color: "red",
           created_at: 1_000,

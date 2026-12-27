@@ -263,6 +263,12 @@ describe("upgrading a legacy single-user database", () => {
     const claimedProjects = await fixture.db.select({ ownerId: projects.ownerId }).from(projects);
     expect(claimedProjects.every((row) => row.ownerId === owner.id)).toBe(true);
 
+    // Labels follow their parents to the account and survive the legacy
+    // user's deletion.
+    const claimedLabels = await fixture.db.select({ ownerId: labels.ownerId }).from(labels);
+    expect(claimedLabels).toHaveLength(2);
+    expect(claimedLabels.every((row) => row.ownerId === owner.id)).toBe(true);
+
     const [legacyUser] = await fixture.db
       .select({ id: users.id })
       .from(users)

@@ -45,6 +45,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Tag,
   Trash2,
   TriangleAlert,
   UserRound,
@@ -62,6 +63,7 @@ import {
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Kbd } from "@/components/shared/empty-state";
 import { InlineRenameInput } from "@/components/shared/inline-rename-input";
+import { WorkspaceLabelsDialog } from "@/components/shared/workspace-labels-dialog";
 import { useTheme, type Theme } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CreateProjectDialog, DeleteProjectDialog } from "@/components/project/project-dialogs";
@@ -221,6 +223,7 @@ export function SidebarContent({
 
   const [createProjectOpen, setCreateProjectOpen] = React.useState(false);
   const [deleteProject, setDeleteProject] = React.useState<ProjectSummary | null>(null);
+  const [workspaceLabelsOpen, setWorkspaceLabelsOpen] = React.useState(false);
   const [collapsedProjects, setCollapsedProjects] = useSidebarCollapsedProjects();
   const [collapsedFolders, setCollapsedFolders] = useSidebarCollapsedFolders();
   const [createFolder, setCreateFolder] = React.useState<{
@@ -941,6 +944,10 @@ export function SidebarContent({
               <Keyboard />
               Keyboard shortcuts
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setWorkspaceLabelsOpen(true)}>
+              <Tag />
+              Workspace labels
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={openAccount}>
               <UserRound />
@@ -974,6 +981,7 @@ export function SidebarContent({
         onOpenChange={setCreateProjectOpen}
         onDone={refresh}
       />
+      <WorkspaceLabelsDialog open={workspaceLabelsOpen} onOpenChange={setWorkspaceLabelsOpen} />
       <DeleteProjectDialog
         project={deleteProject}
         open={deleteProject !== null}

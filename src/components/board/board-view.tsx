@@ -439,36 +439,6 @@ export function BoardView({
     );
   }
 
-  function handleLabelUpdated(updated: Label) {
-    setLabels((current) => current.map((label) => (label.id === updated.id ? updated : label)));
-  }
-
-  function handleLabelDeleted(labelId: string) {
-    taskMutationVersionRef.current += 1;
-    setLabels((current) => current.filter((label) => label.id !== labelId));
-    setTasks((current) =>
-      current.map((task) =>
-        task.labelIds.includes(labelId)
-          ? {
-              ...task,
-              labelIds: task.labelIds.filter((id) => id !== labelId),
-            }
-          : task,
-      ),
-    );
-    if (filters.labelIds.includes(labelId)) {
-      setSelectedTaskIds([]);
-    }
-    setFilters((current) =>
-      current.labelIds.includes(labelId)
-        ? {
-            ...current,
-            labelIds: current.labelIds.filter((id) => id !== labelId),
-          }
-        : current,
-    );
-  }
-
   async function duplicateTask(task: Task) {
     try {
       const { task: copy } = await api<{ task: Task }>(`/api/tasks/${task.id}/duplicate`, {
@@ -1321,14 +1291,10 @@ export function BoardView({
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         board={board}
-        labels={labels}
         onSaved={(saved) => {
           setBoard((current) => ({ ...current, ...saved }));
           void refreshBoards();
         }}
-        onLabelCreated={handleLabelCreated}
-        onLabelUpdated={handleLabelUpdated}
-        onLabelDeleted={handleLabelDeleted}
         onRequestDelete={() => {
           setSettingsOpen(false);
           setDeleteBoardOpen(true);
@@ -1339,6 +1305,7 @@ export function BoardView({
         task={selectedTask}
         columns={columns}
         labels={labels}
+        boardProjectId={board.projectId}
         open={Boolean(selectedTask)}
         readOnly={readOnly}
         onOpenChange={handleSheetOpenChange}

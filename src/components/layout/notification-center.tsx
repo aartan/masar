@@ -95,8 +95,11 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   useOnSyncComplete(load);
 
   // Real-time events from the premium API (via the Electron main process).
+  // Older bridges (and e2e mocks) may not expose the listener yet.
   React.useEffect(() => {
-    return window.masarDesktop?.onNotification(() => load());
+    const bridge = window.masarDesktop;
+    if (!bridge?.onNotification) return;
+    return bridge.onNotification(() => load());
   }, [load]);
 
   async function openNotification(notification: Notification) {

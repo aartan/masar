@@ -30,6 +30,29 @@ export interface Collaborator {
   role: "owner" | "editor" | "viewer";
 }
 
+interface MembersPayload {
+  members: Collaborator[];
+  currentUserId: string | null;
+}
+
+/**
+ * Coalesces concurrent member-list fetches per project: React StrictMode
+ * double-mounting in dev, or two dialog instances, must not issue duplicate
+ * requests. The entry is removed as soon as the request settles, so a failed
+ * attempt never poisons later retries.
+ */
+const membersInFlight = new Map<string, Promise<MembersPayload>>();
+
+function fetchMembers(projectId: string): Promise<MembersPayload> {
+  const existing = membersInFlight.get(projectId);
+  if (existing) return existing;
+  const request = api<MembersPayload>(`/api/projects/${projectId}/members`).finally(() => {
+    membersInFlight.delete(projectId);
+  });
+  membersInFlight.set(projectId, request);
+  return request;
+}
+
 /**
  * Project collaboration management: member list, role changes, invitations,
  * removal, leaving and ownership transfer. Every action goes through the
@@ -82,9 +105,7 @@ function CollaboratorsDialogContent({
 
   const load = React.useCallback(async () => {
     try {
-      const result = await api<{ members: Collaborator[]; currentUserId: string | null }>(
-        `/api/projects/${projectId}/members`,
-      );
+      const result = await fetchMembers(projectId);
       setMembers(result.members);
       setCurrentUserId(result.currentUserId);
     } catch (error) {
@@ -94,9 +115,7 @@ function CollaboratorsDialogContent({
 
   React.useEffect(() => {
     let cancelled = false;
-    api<{ members: Collaborator[]; currentUserId: string | null }>(
-      `/api/projects/${projectId}/members`,
-    )
+    fetchMembers(projectId)
       .then((result) => {
         if (!cancelled) {
           setMembers(result.members);

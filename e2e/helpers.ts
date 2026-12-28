@@ -221,6 +221,7 @@ export async function installDesktopBridge(
       let bootInitialSync =
         localStorage.getItem("__masarInitialSync") === "0" ? false : initialSync;
       const listeners = new Set<(status: unknown) => void>();
+      const notificationListeners = new Set<() => void>();
       const testWindow = window as unknown as {
         masarDesktop?: unknown;
         __masarEmitSync?: (
@@ -301,6 +302,10 @@ export async function installDesktopBridge(
         onSyncStatus: (listener: (status: unknown) => void) => {
           listeners.add(listener);
           return () => listeners.delete(listener);
+        },
+        onNotification: (listener: () => void) => {
+          notificationListeners.add(listener);
+          return () => notificationListeners.delete(listener);
         },
       };
     },

@@ -5,7 +5,12 @@ import { eq } from "drizzle-orm";
 import { projectInvites, projectMemberships, projects, sharedProjects } from "@/db/schema";
 import { getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
-import { acceptInvite, forgetProject, pendingSharedProjects } from "@/lib/server/collaboration";
+import {
+  acceptInvite,
+  cachedProjectRoles,
+  forgetProject,
+  pendingSharedProjects,
+} from "@/lib/server/collaboration";
 import { createProject } from "@/lib/server/projects";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 import type { CollaborationClient, RemoteMember } from "@/lib/server/premium-collaboration";
@@ -142,5 +147,33 @@ describe("pending shared projects", () => {
   it("is empty for a workspace without shared memberships", async () => {
     await createProject({ name: "Local" }, LOCAL_USER_ID, test.db);
     expect(await pendingSharedProjects(test.db)).toEqual([]);
+  });
+
+  it("returns the workspace user's role for every shared project", async () => {
+    const first = await createProject({ name: "First" }, LOCAL_USER_ID, test.db);
+    await test.db.insert(projectMemberships).values([
+      { projectId: first.id, userId: ME, role: "editor", name: "Ada", email: "ada@example.test" },
+      {
+        projectId: first.id,
+        userId: "other-user",
+        role: "owner",
+        name: "Other",
+        email: "other@example.test",
+      },
+      {
+        projectId: "viewer-project",
+        userId: ME,
+        role: "viewer",
+        name: "Ada",
+        email: "ada@example.test",
+      },
+    ]);
+
+    const roles = await cachedProjectRoles(test.db);
+
+    expect(roles).toEqual([
+      { projectId: first.id, role: "editor" },
+      { projectId: "viewer-project", role: "viewer" },
+    ]);
   });
 });

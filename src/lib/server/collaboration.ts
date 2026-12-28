@@ -267,6 +267,25 @@ export interface PendingSharedProject {
   name: string;
 }
 
+export interface SharedProjectRole {
+  projectId: string;
+  role: CollaboratorRole;
+}
+
+/** The workspace user's cached role for every shared project (one query). */
+export async function cachedProjectRoles(database: AppDatabase): Promise<SharedProjectRole[]> {
+  const userId = workspaceUserId();
+  if (!userId) return [];
+  const rows = await database
+    .select({ projectId: projectMemberships.projectId, role: projectMemberships.role })
+    .from(projectMemberships)
+    .where(eq(projectMemberships.userId, userId));
+  return rows.map((row) => ({
+    projectId: row.projectId,
+    role: row.role as CollaboratorRole,
+  }));
+}
+
 /**
  * Shared memberships whose project entities have not replicated into the
  * local workspace yet. The sidebar merges these with local projects so an

@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { api } from "@/lib/client-api";
+import type { CollaboratorRole } from "@/lib/server/premium-collaboration";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 
 export interface PendingSharedProject {
@@ -25,6 +26,8 @@ export interface CollaborationStatus {
   pendingProjects: PendingSharedProject[];
   /** Pending invitations addressed to this workspace user. */
   invites: SharedInvite[];
+  /** The workspace user's cached role per shared project. */
+  roles: Map<string, CollaboratorRole>;
   refresh: () => void;
 }
 
@@ -40,6 +43,7 @@ const EMPTY: Omit<CollaborationStatus, "refresh"> = {
   sharedProjectIds: new Set<string>(),
   pendingProjects: [],
   invites: [],
+  roles: new Map<string, CollaboratorRole>(),
 };
 
 let current: Omit<CollaborationStatus, "refresh"> = EMPTY;
@@ -51,9 +55,11 @@ export function refreshSharedProjects(): Promise<void> {
   refreshPromise = (async () => {
     const [status, shared, invites] = await Promise.all([
       api<{ enabled: boolean }>("/api/collaboration/status").catch(() => null),
-      api<{ projectIds: string[]; pendingProjects: PendingSharedProject[] }>(
-        "/api/shared-projects",
-      ).catch(() => null),
+      api<{
+        projectIds: string[];
+        pendingProjects: PendingSharedProject[];
+        roles: Array<{ projectId: string; role: CollaboratorRole }>;
+      }>("/api/shared-projects").catch(() => null),
       api<{ invites: SharedInvite[] }>("/api/invites").catch(() => null),
     ]);
     const nextSharedIds = new Set(shared?.projectIds ?? []);
@@ -61,6 +67,7 @@ export function refreshSharedProjects(): Promise<void> {
       enabled: status?.enabled ?? false,
       sharedProjectIds: nextSharedIds,
       pendingProjects: shared?.pendingProjects ?? [],
+      roles: new Map((shared?.roles ?? []).map((entry) => [entry.projectId, entry.role])),
       // A transient invite-fetch failure keeps the previous list rather than
       // hiding the banner. Invitations for projects the user is already a
       // member of are consumed: filter them locally so a lagging premium

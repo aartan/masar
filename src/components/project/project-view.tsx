@@ -67,8 +67,9 @@ export function ProjectView({
   onChanged?: () => void;
 }) {
   const navigate = useNavigate();
-  const { enabled: collaborationEnabled, sharedProjectIds } = useSharedProjects();
+  const { enabled: collaborationEnabled, sharedProjectIds, roles } = useSharedProjects();
   const isShared = sharedProjectIds.has(initialData.project.id);
+  const isViewer = roles.get(initialData.project.id) === "viewer";
   const [collaboratorsOpen, setCollaboratorsOpen] = React.useState(false);
   const [createBoard, setCreateBoard] = React.useState<{
     open: boolean;
@@ -183,7 +184,7 @@ export function ProjectView({
                   <ArchiveRestore className="size-4" />
                   Restore
                 </Button>
-              ) : (
+              ) : isViewer ? null : (
                 <div className="flex items-center">
                   <Button
                     size="sm"
@@ -353,7 +354,7 @@ export function ProjectView({
                       Add a Kanban space, a whiteboard or a note, or organise them in folders.
                     </p>
                   </div>
-                  {!project.archived && (
+                  {!project.archived && !isViewer && (
                     <div className="flex items-center gap-2">
                       <Button
                         size="sm"

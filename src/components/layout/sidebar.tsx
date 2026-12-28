@@ -1163,6 +1163,11 @@ function SortableProjectGroup({
     renameControls.startRename("project", project.id);
   }
 
+  // Viewers cannot create content in the project; the create controls are
+  // hidden (the API still enforces the role server-side).
+  const { roles } = useSharedProjects();
+  const viewerRole = roles.get(project.id) === "viewer";
+
   const actions: SidebarMenuAction[] = [
     {
       key: "open",
@@ -1170,18 +1175,22 @@ function SortableProjectGroup({
       icon: ExternalLink,
       onSelect: onOpenProject,
     },
-    {
-      key: "new-space",
-      label: "New space",
-      icon: Plus,
-      onSelect: () => onCreateBoard(null),
-    },
-    {
-      key: "new-folder",
-      label: "New folder",
-      icon: FolderPlus,
-      onSelect: () => onCreateFolder(null),
-    },
+    ...(viewerRole
+      ? []
+      : [
+          {
+            key: "new-space",
+            label: "New space",
+            icon: Plus,
+            onSelect: () => onCreateBoard(null),
+          },
+          {
+            key: "new-folder",
+            label: "New folder",
+            icon: FolderPlus,
+            onSelect: () => onCreateFolder(null),
+          },
+        ]),
     {
       key: "rename",
       label: "Rename",
@@ -1257,28 +1266,30 @@ function SortableProjectGroup({
                 )}
               </button>
             )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/project:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
-                  aria-label={`Add to ${project.name}`}
-                  title="Add a space or folder"
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-[170px]">
-                <DropdownMenuItem onSelect={() => onCreateBoard(null)}>
-                  <Plus />
-                  New space
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onCreateFolder(null)}>
-                  <FolderPlus />
-                  New folder
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {!viewerRole && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/project:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
+                    aria-label={`Add to ${project.name}`}
+                    title="Add a space or folder"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-[170px]">
+                  <DropdownMenuItem onSelect={() => onCreateBoard(null)}>
+                    <Plus />
+                    New space
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => onCreateFolder(null)}>
+                    <FolderPlus />
+                    New folder
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -1447,19 +1458,26 @@ function SortableFolderNode({
     renameControls.startRename("folder", folder.id);
   }
 
+  const { roles } = useSharedProjects();
+  const viewerRole = roles.get(projectId) === "viewer";
+
   const actions: SidebarMenuAction[] = [
-    {
-      key: "new-space",
-      label: "New space",
-      icon: Plus,
-      onSelect: () => onCreateBoard(folder.id),
-    },
-    {
-      key: "new-subfolder",
-      label: "New subfolder",
-      icon: FolderPlus,
-      onSelect: () => onCreateFolder(folder.id, folder.name),
-    },
+    ...(viewerRole
+      ? []
+      : [
+          {
+            key: "new-space",
+            label: "New space",
+            icon: Plus,
+            onSelect: () => onCreateBoard(folder.id),
+          },
+          {
+            key: "new-subfolder",
+            label: "New subfolder",
+            icon: FolderPlus,
+            onSelect: () => onCreateFolder(folder.id, folder.name),
+          },
+        ]),
     {
       key: "rename",
       label: "Rename",
@@ -1540,28 +1558,30 @@ function SortableFolderNode({
                 )}
               </button>
             )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/folder:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
-                  aria-label={`Add to ${folder.name}`}
-                  title="Add a space or folder"
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-[170px]">
-                <DropdownMenuItem onSelect={() => onCreateBoard(folder.id)}>
-                  <Plus />
-                  New space
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onCreateFolder(folder.id, folder.name)}>
-                  <FolderPlus />
-                  New subfolder
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {!viewerRole && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/folder:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
+                    aria-label={`Add to ${folder.name}`}
+                    title="Add a space or folder"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-[170px]">
+                  <DropdownMenuItem onSelect={() => onCreateBoard(folder.id)}>
+                    <Plus />
+                    New space
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => onCreateFolder(folder.id, folder.name)}>
+                    <FolderPlus />
+                    New subfolder
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button

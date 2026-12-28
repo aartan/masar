@@ -9,6 +9,7 @@ import {
   acceptInvite,
   cachedInvites,
   cachedMembers,
+  cachedProjectRoles,
   cachedSharedProjectIds,
   declineInvite,
   forgetMember,
@@ -220,6 +221,7 @@ collaborationRoutes.get("/shared-projects", async (_c) => {
     return jsonOk({
       projectIds: await cachedSharedProjectIds(db),
       pendingProjects: await pendingSharedProjects(db),
+      roles: await cachedProjectRoles(db),
     });
   } catch (error) {
     return handleRouteError(error);

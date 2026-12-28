@@ -5,12 +5,14 @@ import { FolderKanban } from "lucide-react";
 import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
 import { ProjectView } from "@/components/project/project-view";
 import { useWorkspace } from "@/components/layout/workspace-provider";
+import { AccessRevokedDialog } from "@/components/shared/access-revoked-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/client-api";
 import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
+import { useRevokedAccess } from "@/lib/use-revoked-access";
 import type { ProjectDetail } from "@/lib/types";
 
 export function ProjectPage() {
@@ -29,6 +31,8 @@ export function ProjectPage() {
     "Could not load the project.",
   );
   const showSkeleton = useDelayedLoading(loading);
+  const revoked = useRevokedAccess(projectId);
+  const [revokedNoticed, setRevokedNoticed] = React.useState(false);
 
   const reload = React.useCallback(() => {
     retry();
@@ -39,19 +43,19 @@ export function ProjectPage() {
     void refresh();
   });
 
+  let content: React.ReactNode;
   if (loading) {
     if (!showSkeleton) {
-      return <div className="h-full" aria-busy="true" />;
+      content = <div className="h-full" aria-busy="true" />;
+    } else {
+      content = (
+        <PageSkeleton label="Loading project" scroll>
+          <ProjectSkeleton boardCount={projectSummary?.boardCount ?? 3} />
+        </PageSkeleton>
+      );
     }
-    return (
-      <PageSkeleton label="Loading project" scroll>
-        <ProjectSkeleton boardCount={projectSummary?.boardCount ?? 3} />
-      </PageSkeleton>
-    );
-  }
-
-  if (error || !data) {
-    return (
+  } else if (error || !data) {
+    content = (
       <PageSurface className="grid h-full place-items-center px-6">
         <div className="max-w-sm text-center">
           <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
@@ -70,9 +74,20 @@ export function ProjectPage() {
         </div>
       </PageSurface>
     );
+  } else {
+    content = <ProjectView key={`${projectId}:${attempt}`} initialData={data} onChanged={reload} />;
   }
 
-  return <ProjectView key={`${projectId}:${attempt}`} initialData={data} onChanged={reload} />;
+  return (
+    <>
+      <AccessRevokedDialog
+        open={revoked && !revokedNoticed}
+        onAcknowledge={() => setRevokedNoticed(true)}
+        projectName={projectSummary?.name}
+      />
+      {content}
+    </>
+  );
 }
 
 function ProjectSkeleton({ boardCount }: { boardCount: number }) {

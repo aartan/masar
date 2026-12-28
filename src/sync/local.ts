@@ -49,6 +49,8 @@ export interface RemoteSyncChange {
   data: Record<string, unknown>;
   updatedAt: string;
   revision?: number;
+  /** The authoritative workspace for replicated rows; null/absent for own rows. */
+  sourceWorkspaceId?: string | null;
 }
 
 export interface SyncStateView {
@@ -470,21 +472,29 @@ interface ApplyResult {
   applied: number;
   skipped: Array<{ entityType: string; entityId: string; reason: string }>;
   lastRevision: number;
+  /** Project ids whose access was revoked by this batch's tombstones. */
+  revokedProjectIds: string[];
 }
 
 /**
  * A project tombstone arrived while the workspace user was a cached member of
- * a shared project: their access was revoked (removed, left, transferred
- * elsewhere or the project was deleted). Preserve unsynchronised edits in a
+ * a shared project — or while the project's rows were foreign replicas
+ * (revocation even when the membership cache was never populated, e.g. after
+ * a restore): their access was revoked. Preserve unsynchronised edits in a
  * local export, purge the unsyncable outbox rows and drop the membership
- * cache before the local copy is deleted.
+ * cache before the local copy is deleted. Returns true when a revocation was
+ * handled. Own rows (null provenance, no membership) keep the legacy
+ * re-parenting flow for the user's own cross-device deletions.
  */
-async function handleProjectRemoval(tx: Transaction, change: RemoteSyncChange): Promise<void> {
+async function handleProjectRemoval(tx: Transaction, change: RemoteSyncChange): Promise<boolean> {
   const membership = await tx.execute({
     sql: "select 1 from project_memberships where project_id = ? limit 1",
     args: [change.entityId],
   });
-  if (membership.rows.length === 0) return;
+  const wasMember = membership.rows.length > 0;
+  const foreignReplica =
+    typeof change.sourceWorkspaceId === "string" && change.sourceWorkspaceId.length > 0;
+  if (!wasMember && !foreignReplica) return false;
 
   const nameRows = await tx.execute({
     sql: "select name from projects where id = ?",
@@ -511,6 +521,7 @@ async function handleProjectRemoval(tx: Transaction, change: RemoteSyncChange): 
     sql: "delete from project_invites where project_id = ?",
     args: [change.entityId],
   });
+  return true;
 }
 
 export async function applyRemoteChanges(
@@ -530,9 +541,12 @@ export async function applyRemoteChanges(
 
     // Revoked shared projects: preserve pending work in a local export while
     // the rows are still intact, before the tombstone batch deletes anything.
+    const revokedProjectIds: string[] = [];
     for (const change of changes) {
       if (change.entityType === "project" && change.deleted) {
-        await handleProjectRemoval(tx, change);
+        if (await handleProjectRemoval(tx, change)) {
+          revokedProjectIds.push(change.entityId);
+        }
       }
     }
 
@@ -608,7 +622,7 @@ export async function applyRemoteChanges(
       args: [nextRevision, nowMs()],
     });
     await tx.commit();
-    return { applied, skipped, lastRevision: nextRevision };
+    return { applied, skipped, lastRevision: nextRevision, revokedProjectIds };
   } catch (error) {
     await tx.rollback();
     throw error;

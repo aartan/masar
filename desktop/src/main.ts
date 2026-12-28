@@ -226,6 +226,7 @@ function getSyncStatus(): SyncStatus {
       lastConflictCount: 0,
       skippedChanges: 0,
       initialSync: false,
+      revokedProjectIds: [],
     };
   }
   return syncEngine.getStatus();

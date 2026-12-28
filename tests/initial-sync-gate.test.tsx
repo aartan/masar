@@ -31,6 +31,7 @@ function statusFor(patch: Partial<SyncStatus>): SyncStatus {
     lastConflictCount: 0,
     skippedChanges: 0,
     initialSync: false,
+    revokedProjectIds: [],
     ...patch,
   };
 }

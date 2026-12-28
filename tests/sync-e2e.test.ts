@@ -1,15 +1,19 @@
 import { serve } from "@hono/node-server";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 
 import { createLocalApp } from "@/server/app";
-import { boards, tasks } from "@/db/schema";
+import { boards, projectMemberships, tasks } from "@/db/schema";
 import { getClient, getDatabaseBundle, getDb } from "@/db";
 import { SyncEngine } from "../desktop/src/premium/sync-engine";
 import { PremiumApiError, type PremiumApiClient } from "../desktop/src/premium/client";
 import type { SyncStatus } from "@/lib/premium-types";
 import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
+import { createProject } from "@/lib/server/projects";
 import { createTask, updateTask } from "@/lib/server/tasks";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
 import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
@@ -1138,6 +1142,65 @@ describe("cross-device premium sync lifecycle", () => {
 
     expect(statuses.map((status) => status.phase)).toEqual(["syncing", "idle"]);
     expect(statuses.at(-1)).toMatchObject({ pendingChanges: 0, lastError: null });
+  });
+
+  it("reports revoked project ids in the status after revocation tombstones", async () => {
+    const user = testUser("user-revoked");
+    const mirror = await freshDatabase();
+    const statuses: SyncStatus[] = [];
+    const removedDir = mkdtempSync(join(tmpdir(), "masar-removed-e2e-"));
+
+    process.env.MASAR_BACKUP_DIR = removedDir;
+    let projectId = "";
+    try {
+      await withApi(mirror, user.id, async (origin) => {
+        const engine = engineFor(clientFor(user), origin, {
+          onStatus: (status) => statuses.push(status),
+        });
+        await engine.syncNow("startup");
+        const project = await createProject({ name: "Shared" }, "local-user", getDb());
+        projectId = project.id;
+        await getDb().insert(projectMemberships).values({
+          projectId: project.id,
+          userId: user.id,
+          role: "editor",
+          name: "Member",
+          email: "member@example.test",
+        });
+        await engine.syncNow("local-change");
+      });
+
+      // The owner removes the member; the fake remote delivers the tombstone.
+      await remote.push(
+        user.id,
+        [
+          {
+            entityType: "project",
+            entityId: projectId,
+            deleted: true,
+            data: {},
+            updatedAt: new Date().toISOString(),
+            baseRevision: -1,
+          },
+        ],
+        "remote-device",
+      );
+
+      await withApi(mirror, user.id, async (origin) => {
+        await engineFor(clientFor(user), origin, {
+          onStatus: (status) => statuses.push(status),
+        }).syncNow("interval");
+      });
+
+      // The last completed cycle carries the revocation for the renderer gate.
+      expect(statuses.at(-1)!.revokedProjectIds).toEqual([projectId]);
+      // The local copy is gone.
+      const projects = await getClient().execute("select id from projects");
+      expect(projects.rows).toHaveLength(0);
+    } finally {
+      delete process.env.MASAR_BACKUP_DIR;
+      rmSync(removedDir, { recursive: true, force: true });
+    }
   });
 });
 

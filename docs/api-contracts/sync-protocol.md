@@ -88,9 +88,17 @@ server's own clock, and each receives a monotonic revision.
 ### Pull — `GET /v1/sync/changes?since=<rev>&limit=<1..1000>`
 
 Response: `{ workspaceRevision, nextRevision, hasMore, changes: Array<SyncChange
-& { revision: number }> }`. The desktop applies pages in order and advances its
-cursor to `nextRevision`; if `workspaceRevision < cursor` it resets the cursor
-to 0 and re-pulls. Deletions are tombstones and stay visible in pulls.
+& { revision: number; sourceWorkspaceId: string | null }> }`. The desktop
+applies pages in order and advances its cursor to `nextRevision`; if
+`workspaceRevision < cursor` it resets the cursor to 0 and re-pulls. Deletions
+are tombstones and stay visible in pulls.
+
+`sourceWorkspaceId` is the authoritative workspace for replicated rows and
+`null` for a workspace's own rows. It lets a member's client distinguish a
+revocation tombstone (foreign provenance, written by the owner's removal
+fan-out) from a deletion of its own rows, so revoked projects trigger the
+local export-and-gate flow while ordinary single-user deletions keep the
+legacy re-parenting behaviour.
 
 ### Comment entity (collaboration fields)
 

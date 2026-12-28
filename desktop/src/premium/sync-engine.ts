@@ -13,6 +13,7 @@ interface LocalApplyResponse {
   applied: number;
   skipped: Array<{ entityType: string; entityId: string; reason: string }>;
   lastRevision: number;
+  revokedProjectIds?: string[];
 }
 
 interface SyncEngineOptions {
@@ -33,6 +34,7 @@ const INITIAL_STATUS: SyncStatus = {
   lastConflictCount: 0,
   skippedChanges: 0,
   initialSync: false,
+  revokedProjectIds: [],
 };
 
 export class SyncEngine {
@@ -201,6 +203,7 @@ export class SyncEngine {
         skippedChanges: pull.skipped,
         lastError: null,
         initialSync: initialSyncPending,
+        revokedProjectIds: pull.revokedProjectIds,
       });
       this.options.log(
         initialSyncPending
@@ -354,11 +357,17 @@ export class SyncEngine {
     client: PremiumApiClient,
     remoteUserId: string,
     initialRevision: number,
-  ): Promise<{ applied: number; skipped: number; completed: boolean }> {
+  ): Promise<{
+    applied: number;
+    skipped: number;
+    completed: boolean;
+    revokedProjectIds: string[];
+  }> {
     let cursor = initialRevision;
     let applied = 0;
     let skipped = 0;
     let completed = false;
+    const revokedProjectIds = new Set<string>();
 
     for (let page = 0; page < 100; page += 1) {
       let response = await client.pullChanges(cursor);
@@ -383,6 +392,9 @@ export class SyncEngine {
         );
         applied += appliedResult.applied;
         skipped += appliedResult.skipped.length;
+        for (const projectId of appliedResult.revokedProjectIds ?? []) {
+          revokedProjectIds.add(projectId);
+        }
       } else {
         await this.localRequest("POST", "/api/sync/apply", {
           nextRevision: response.nextRevision,
@@ -395,7 +407,7 @@ export class SyncEngine {
       if (completed) break;
     }
 
-    return { applied, skipped, completed };
+    return { applied, skipped, completed, revokedProjectIds: [...revokedProjectIds] };
   }
 
   private async localRequest<T = unknown>(

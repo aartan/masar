@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, CheckCheck, Loader2, MessageSquare, UserRound } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { api, errorMessage } from "@/lib/client-api";
 import { formatRelative } from "@/lib/dates";
+import { planNotificationRoute } from "@/lib/notification-navigation";
 import { useSharedProjects } from "@/lib/use-shared-projects";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import { cn } from "@/lib/utils";
@@ -69,7 +71,7 @@ function notificationIcon(notification: Notification) {
  */
 export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   const navigate = useNavigate();
-  const { enabled } = useSharedProjects();
+  const { enabled, sharedProjectIds } = useSharedProjects();
   const [notifications, setNotifications] = React.useState<Notification[]>([]);
   const [unread, setUnread] = React.useState(0);
   const [open, setOpen] = React.useState(false);
@@ -113,23 +115,78 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     );
     setUnread((value) => Math.max(0, value - 1));
 
-    if (notification.type === "comment" || notification.type === "reply") {
-      // Resolve the target's board locally so click-through lands on it.
-      if (notification.entityType === "task" && notification.entityId) {
-        const result = await api<{ boardId: string }>(`/api/tasks/${notification.entityId}/board`);
-        navigate(`/boards/${result.boardId}?task=${notification.entityId}`);
-        return;
-      }
-      if (notification.entityId) {
-        navigate(`/boards/${notification.entityId}`);
-        return;
+    // Resolve the target in the recipient's own workspace before navigating.
+    // Targets that have not finished synchronising (or were deleted/revoked)
+    // fall back through the ladder instead of landing on "Space not found".
+    const isSpaceComment =
+      (notification.type === "comment" || notification.type === "reply") &&
+      notification.entityId != null;
+    let spaceAvailable = false;
+    let boardId: string | null = null;
+    let taskId: string | null = null;
+
+    if (isSpaceComment) {
+      if (notification.entityType === "task") {
+        try {
+          const result = await api<{ boardId: string }>(
+            `/api/tasks/${notification.entityId}/board`,
+          );
+          boardId = result.boardId;
+          taskId = notification.entityId;
+          spaceAvailable = true;
+        } catch {
+          // The task is not in the local workspace (yet, or anymore).
+        }
+      } else if (notification.entityType === "whiteboard" || notification.entityType === "note") {
+        boardId = notification.entityId;
+        try {
+          await api(`/api/boards/${notification.entityId}`);
+          spaceAvailable = true;
+        } catch {
+          // The space is not in the local workspace (yet, or anymore).
+        }
       }
     }
+
+    let projectAvailable = false;
     if (notification.projectId) {
-      navigate(`/projects/${notification.projectId}`);
+      try {
+        await api(`/api/projects/${notification.projectId}`);
+        projectAvailable = true;
+      } catch {
+        // The project is not in the local workspace (yet, or anymore).
+      }
+    }
+
+    const route = planNotificationRoute({
+      hasSpaceTarget: isSpaceComment,
+      spaceAvailable,
+      boardId,
+      taskId,
+      projectId: notification.projectId,
+      projectAvailable,
+      projectMember: notification.projectId != null && sharedProjectIds.has(notification.projectId),
+    });
+
+    if (route.kind === "space") {
+      navigate(
+        route.taskId ? `/boards/${route.boardId}?task=${route.taskId}` : `/boards/${route.boardId}`,
+      );
       return;
     }
-    navigate("/");
+    if (route.kind === "project") {
+      navigate(`/projects/${route.projectId}`);
+      return;
+    }
+    if (route.reason === "syncing") {
+      toast.info("This project is still synchronising", {
+        description: "The content will be reachable once it finishes downloading.",
+      });
+    } else {
+      toast.info("This content is no longer available", {
+        description: "It may have been deleted or your access may have changed.",
+      });
+    }
   }
 
   async function markAllRead() {

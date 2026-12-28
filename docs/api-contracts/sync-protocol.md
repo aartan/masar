@@ -157,9 +157,23 @@ Exactly one owner per project is a database invariant (partial unique index).
 Deleting an account that owns shared projects is rejected with 409
 `owns_shared_projects`.
 
-### Events (Server-Sent Events)
+### Notification recipients
 
-`GET /v1/events` (session auth) streams lightweight triggers:
+| Event               | Recipient                                                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `comment`           | The content's creator (`created_by`). Unknown creator (legacy or imported content) falls back to the project owner. The commenter is always excluded. |
+| `reply`             | The replied-to comment's author. When that author also created the content, only the reply notification is sent.                                      |
+| `invite`            | The invited account, when it already exists.                                                                                                          |
+| `role_changed`      | The member whose role changed.                                                                                                                        |
+| `removed`           | The removed member.                                                                                                                                   |
+| `owner_transferred` | The previous owner and the new owner.                                                                                                                 |
+
+Notifications are never broadcast to every project member. Dedupe keys derive
+from the event's natural identity (comment id, audit id), so retries and
+replays cannot create duplicates.
+
+### Events (Server-Sent Events)`GET /v1/events` (session auth) streams lightweight triggers:
+
 `{ type: "project_changed" | "membership_changed", projectId }` and
 `{ type: "notification", notificationCount }`. Events never carry data; the
 desktop reacts by running the existing incremental sync and refreshing

@@ -100,6 +100,12 @@ fan-out) from a deletion of its own rows, so revoked projects trigger the
 local export-and-gate flow while ordinary single-user deletions keep the
 legacy re-parenting behaviour.
 
+A pull whose initial replication cannot acquire its workspace locks within 5
+seconds answers `503` with code `replication_in_progress` (SQLSTATE `55P03`)
+instead of blocking. Clients treat this — like `409 request_in_progress` —
+as an expected intermediate state and retry on the next cycle; it is never a
+sync failure.
+
 ### Comment entity (collaboration fields)
 
 Comments target exactly one parent kind and carry a server-assigned author

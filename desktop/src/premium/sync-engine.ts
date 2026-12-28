@@ -146,7 +146,7 @@ export class SyncEngine {
     this.options.onStatus(this.status);
   }
 
-  private async run(reason: string): Promise<SyncStatus> {
+  private async run(reason: string, isRetry = false): Promise<SyncStatus> {
     const client = this.options.getClient();
     if (!client) {
       this.update({ ...INITIAL_STATUS });
@@ -231,6 +231,22 @@ export class SyncEngine {
             initialSync: false,
           });
           return this.status;
+        }
+        // Expected intermediate states: the server is mid-replication or a
+        // previous request with the same idempotency key is still in flight.
+        // These are progress, never failures — surfacing them as "Sync needs
+        // attention" would mislead the user about a healthy sync.
+        if (error.code === "replication_in_progress" || error.code === "request_in_progress") {
+          this.update({ phase: "syncing", lastError: null });
+          this.options.log(`[sync] transient (${error.code}); retrying next cycle`);
+          return this.status;
+        }
+        // A network timeout can simply mean the server is busy (the first
+        // pull after acceptance runs the initial replication). Retry once
+        // immediately before declaring an error.
+        if (error.status === 0 && !isRetry) {
+          this.options.log("[sync] request timed out; retrying once");
+          return this.run(reason, true);
         }
         this.update({ phase: "error", lastError: error.message });
         this.options.log(`[sync] failed: ${error.message}`);

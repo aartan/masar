@@ -1293,6 +1293,101 @@ describe("sync engine failure handling", () => {
     });
   });
 
+  it("treats replication_in_progress as an expected intermediate state", async () => {
+    const user = testUser("user-transient");
+    const mirror = await freshDatabase();
+    const statuses: SyncStatus[] = [];
+    let throwOnce = true;
+    const client = {
+      ...clientFor(user),
+      async pullChanges(since: number, limit?: number) {
+        if (throwOnce) {
+          throwOnce = false;
+          throw new PremiumApiError(
+            "The project is still being replicated. Try again shortly.",
+            503,
+            "replication_in_progress",
+          );
+        }
+        return remote.pull(user.id, since, limit ?? 500);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      await engineFor(client, origin, {
+        onStatus: (status) => statuses.push(status),
+      }).syncNow("interval");
+    });
+
+    // An expected intermediate state never surfaces as "Sync needs
+    // attention": the status stays in the syncing phase with no error.
+    expect(statuses.at(-1)!.phase).toBe("syncing");
+    expect(statuses.at(-1)!.lastError).toBeNull();
+  });
+
+  it("retries once on a network timeout before reporting an error", async () => {
+    const user = testUser("user-retry-timeout");
+    const mirror = await freshDatabase();
+    let attempts = 0;
+    let failFirst = true;
+    const client = {
+      ...clientFor(user),
+      async pullChanges(since: number, limit?: number) {
+        attempts += 1;
+        if (failFirst) {
+          failFirst = false;
+          throw new PremiumApiError("The sync server took too long to respond.", 0);
+        }
+        return remote.pull(user.id, since, limit ?? 500);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const status = await engineFor(client, origin).syncNow("startup");
+      // The transient timeout recovered within the same cycle: no error.
+      expect(status.phase).toBe("idle");
+      expect(status.lastError).toBeNull();
+      expect(attempts).toBe(2);
+    });
+  });
+
+  it("reports a genuine error when timeouts persist across the retry", async () => {
+    const user = testUser("user-timeout-error");
+    const mirror = await freshDatabase();
+    let attempts = 0;
+    const client = {
+      ...clientFor(user),
+      async pullChanges(): Promise<never> {
+        attempts += 1;
+        throw new PremiumApiError("The sync server took too long to respond.", 0);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const status = await engineFor(client, origin).syncNow("startup");
+      expect(status.phase).toBe("error");
+      expect(status.lastError).toMatch(/too long/i);
+      expect(attempts).toBe(2);
+    });
+  });
+
+  it("keeps genuine server errors visible", async () => {
+    const user = testUser("user-server-error");
+    const mirror = await freshDatabase();
+    const client = {
+      ...clientFor(user),
+      async pullChanges(): Promise<never> {
+        throw new PremiumApiError("The sync server exploded.", 500);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const status = await engineFor(client, origin).syncNow("startup");
+      expect(status.phase).toBe("error");
+      expect(status.lastError).toBe("The sync server exploded.");
+    });
+  });
+
   it("follows pull pages until the server reports no more changes", async () => {
     const user = testUser("user-pagination");
     const source = await freshDatabase();

@@ -70,6 +70,7 @@ function normalizeApiUrl(value: string): string {
 
 interface ErrorBody {
   error?: string;
+  code?: string;
 }
 
 export function createCollaborationClient(config: {
@@ -109,6 +110,7 @@ export function createCollaborationClient(config: {
       throw new ApiError(
         body?.error ?? `The collaboration service returned ${response.status}.`,
         response.status,
+        body?.code ? { code: body.code } : undefined,
       );
     }
     return response;
@@ -175,9 +177,23 @@ export function createCollaborationClient(config: {
       return payload.notifications;
     },
     async acceptInvite(inviteId) {
-      await sendJson(`/v1/invites/${encodeURIComponent(inviteId)}/accept`, {
-        method: "POST",
-      });
+      try {
+        await sendJson(`/v1/invites/${encodeURIComponent(inviteId)}/accept`, {
+          method: "POST",
+        });
+      } catch (error) {
+        // A committed acceptance whose response was lost must not read as a
+        // failure: the server answers idempotently with 200, and older
+        // servers reply 410 invite_consumed — both mean the membership exists.
+        if (
+          error instanceof ApiError &&
+          error.status === 410 &&
+          error.extra?.code === "invite_consumed"
+        ) {
+          return;
+        }
+        throw error;
+      }
     },
     async declineInvite(inviteId) {
       await sendJson(`/v1/invites/${encodeURIComponent(inviteId)}/decline`, {

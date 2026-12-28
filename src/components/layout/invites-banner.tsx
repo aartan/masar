@@ -47,7 +47,11 @@ export function InvitesBanner() {
     try {
       await api(`/api/invites/${inviteId}/${action}`, { method: "POST" });
       setInvites((current) => current?.filter((invite) => invite.id !== inviteId) ?? []);
-      if (action === "accept") toast.success("Invitation accepted");
+      if (action === "accept") {
+        toast.success("Invitation accepted — syncing project…", {
+          description: "The shared project will appear once it finishes downloading.",
+        });
+      }
     } catch (error) {
       toast.error(`Could not ${action} the invitation`, {
         description: errorMessage(error),

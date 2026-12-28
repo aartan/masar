@@ -80,6 +80,20 @@ plan.md`) proves each scenario, including concurrent edits, extended offline
   restore, and dual-space bases. The existing causal-resolution suites must
   pass unchanged — no guarantee is weakened.
 
+## Amended
+
+An earlier version of this ADR described shared-project rows carrying the
+owner's mirror user as `owner_id` (an `applyUpsert` change). Implementation
+settled on a different representation: local rows keep the workspace-scoped
+`owner_id` (so every existing read path works unchanged), and the **local
+membership cache** (`project_memberships`) is the source of truth for the
+shared badge, collaborator identities and role gating — the premium API
+remains the authority. The user-visible invariants are identical: the
+original owner's identity is preserved (through the members list), shared
+projects never become independently owned copies (server-side routing and
+revocation tombstones), and viewer gating is enforced locally at the same
+choke points plus authoritatively on the server.
+
 ## Consequences
 
 - The server gains routing/replication machinery (provenance columns,

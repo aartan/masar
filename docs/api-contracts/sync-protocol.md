@@ -67,10 +67,14 @@ interface SyncChange {
 ```
 
 Response: `{ revision, accepted, ignored, rejected, acceptedChanges?[],
-resolvedChanges?[], conflicts: [{ id, entityType, entityId, winningUpdatedAt }] }`.
+resolvedChanges?[], conflicts: [{ id, entityType, entityId, winningUpdatedAt }],
+rejectedChanges?[] }`.
 `resolvedChanges` covers every non-conflicting change (including idempotent
 ignores); the engine records these before acknowledging so an ambiguous retry
 cannot leave local causality stale. Older servers omit `acceptedChanges`.
+`rejectedChanges` lists changes the server refused because the workspace lost
+access to the entity's project (`{ entityType, entityId, code:
+"access_revoked" }`); the desktop must not retry them.
 
 The server resolves changes causally, never by comparing client clocks:
 same-device higher sequence, matching base revision, or brand-new entity
@@ -126,6 +130,42 @@ the comment's `author` string identifies the local account.
 
 The server records the resolution first; the desktop then applies the same
 side locally.
+
+### Collaboration (project sharing)
+
+All collaboration endpoints require a session; acting endpoints additionally
+require the `sync` entitlement. The server enforces membership and roles
+authoritatively — the desktop's UI gating is cosmetic.
+
+| Method | Path                                               | Body                                         | Notes                                                                                                                    |
+| ------ | -------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/v1/projects/:projectId/members`                  | —                                            | any member; returns `{ members: [{ userId, name, email, role, joinedAt }] }`                                             |
+| POST   | `/v1/projects/:projectId/invites`                  | `{ email, role }` (role: `editor`\|`viewer`) | owner only; one pending invite per (project, email); 7-day expiry                                                        |
+| GET    | `/v1/projects/:projectId/invites`                  | —                                            | owner only                                                                                                               |
+| DELETE | `/v1/projects/:projectId/invites/:inviteId`        | —                                            | owner only (cancel)                                                                                                      |
+| POST   | `/v1/projects/:projectId/invites/:inviteId/resend` | —                                            | owner only; resets expiry                                                                                                |
+| PATCH  | `/v1/projects/:projectId/members/:userId`          | `{ role }`                                   | owner only; owner role only via transfer                                                                                 |
+| DELETE | `/v1/projects/:projectId/members/:userId`          | —                                            | owner (remove) or self (leave); owners cannot be removed or leave                                                        |
+| POST   | `/v1/projects/:projectId/transfer`                 | `{ newOwnerUserId }`                         | owner only; recipient must be a member with an active subscription; previous owner becomes editor                        |
+| GET    | `/v1/invites`                                      | —                                            | pending invites addressed to the caller                                                                                  |
+| POST   | `/v1/invites/:inviteId/accept`                     | —                                            | requires entitlement; only the matching account may claim; acceptance replicates the project into the caller's workspace |
+| POST   | `/v1/invites/:inviteId/decline`                    | —                                            | matching account only                                                                                                    |
+| GET    | `/v1/notifications?limit&offset`                   | —                                            | recipient-scoped, deduplicated                                                                                           |
+| GET    | `/v1/capabilities`                                 | —                                            | `{ collaboration: true }` feature gate                                                                                   |
+
+Exactly one owner per project is a database invariant (partial unique index).
+Deleting an account that owns shared projects is rejected with 409
+`owns_shared_projects`.
+
+### Events (Server-Sent Events)
+
+`GET /v1/events` (session auth) streams lightweight triggers:
+`{ type: "project_changed" | "membership_changed", projectId }` and
+`{ type: "notification", notificationCount }`. Events never carry data; the
+desktop reacts by running the existing incremental sync and refreshing
+notifications. Heartbeat `ping` every ~25 s. Missed events recover through
+the existing cursors and polling; there is no replay store. Single-instance
+deployment assumed.
 
 ### Restore
 

@@ -95,6 +95,10 @@ lightweight notification trigger for sync.
   are reused and extended; BlockNote's built-in comment capabilities are
   investigated for notes; whiteboards get a comments sidebar with pinned
   markers. UX is kept consistent across content types where practical.
+  **Investigation outcome (2026-12-28):** BlockNote's built-in comment UI is
+  experimental and coupled to its server collaboration model, so notes use
+  the same shared comments panel as whiteboards instead — one consistent
+  surface, one sync path.
 - **Threaded replies** on all comment types: parent-child relationship in the
   data model, author identity and timestamps on replies, replies preserved
   when a parent is deleted (soft-delete placeholder), invalid reply

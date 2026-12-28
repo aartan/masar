@@ -326,7 +326,12 @@ describe("projects", () => {
     );
     const label = await createLabelForBoard(board.id, { name: "Frozen label" }, owner.id, test.db);
     const subtask = await createSubtask(task.id, "Frozen subtask", owner.id, test.db);
-    const comment = await createComment(task.id, { body: "Frozen comment" }, owner.id, test.db);
+    const comment = await createComment(
+      { taskId: task.id },
+      { body: "Frozen comment" },
+      owner.id,
+      test.db,
+    );
     const whiteboard = await createBoard(
       { name: "Canvas", type: "whiteboard", projectId: project.id },
       owner.id,
@@ -359,7 +364,8 @@ describe("projects", () => {
       updateSubtask: () =>
         updateSubtask(subtask.id, { title: "Renamed subtask" }, owner.id, test.db),
       deleteSubtask: () => deleteSubtask(subtask.id, owner.id, test.db),
-      createComment: () => createComment(task.id, { body: "New comment" }, owner.id, test.db),
+      createComment: () =>
+        createComment({ taskId: task.id }, { body: "New comment" }, owner.id, test.db),
       deleteComment: () => deleteComment(comment.id, owner.id, test.db),
       updateProject: () =>
         updateProject(project.id, { name: "Renamed project" }, owner.id, test.db),
@@ -876,7 +882,7 @@ describe("tasks", () => {
       test.db,
     );
     await createSubtask(task.id, "Write copy", owner.id, test.db);
-    await createComment(task.id, { body: "A comment" }, owner.id, test.db);
+    await createComment({ taskId: task.id }, { body: "A comment" }, owner.id, test.db);
 
     const copy = await duplicateTask(task.id, owner.id, test.db);
     expect(copy.id).not.toBe(task.id);
@@ -896,7 +902,7 @@ describe("tasks", () => {
       test.db,
     );
     await createSubtask(task.id, "Child", owner.id, test.db);
-    await createComment(task.id, { body: "Comment" }, owner.id, test.db);
+    await createComment({ taskId: task.id }, { body: "Comment" }, owner.id, test.db);
 
     await deleteTask(task.id, owner.id, test.db);
 
@@ -1198,7 +1204,7 @@ describe("task board moves", () => {
       test.db,
     );
     await createSubtask(first.id, "Follow-up", owner.id, test.db);
-    await createComment(first.id, { body: "Carry this comment" }, owner.id, test.db);
+    await createComment({ taskId: first.id }, { body: "Carry this comment" }, owner.id, test.db);
 
     const movedTaskIds = await moveTasksToBoard(
       { taskIds: [second.id, first.id], boardId: target.board.id },
@@ -1347,7 +1353,7 @@ describe("bulk task deletion", () => {
       test.db,
     );
     await createSubtask(first.id, "Child", owner.id, test.db);
-    await createComment(first.id, { body: "Comment" }, owner.id, test.db);
+    await createComment({ taskId: first.id }, { body: "Comment" }, owner.id, test.db);
 
     const deleted = await deleteTasks({ taskIds: [first.id, second.id] }, owner.id, test.db);
 
@@ -1442,7 +1448,7 @@ describe("subtasks, comments, and labels", () => {
       owner.id,
       test.db,
     );
-    const comment = await createComment(task.id, { body: "Hello" }, owner.id, test.db);
+    const comment = await createComment({ taskId: task.id }, { body: "Hello" }, owner.id, test.db);
     expect(comment.author).toBe("You");
 
     const detail = await getTaskDetail(task.id, owner.id, test.db);
@@ -1607,7 +1613,7 @@ describe("board deletion and dashboard stats", () => {
       test.db,
     );
     await createSubtask(task.id, "Child", owner.id, test.db);
-    await createComment(task.id, { body: "Comment" }, owner.id, test.db);
+    await createComment({ taskId: task.id }, { body: "Comment" }, owner.id, test.db);
 
     await deleteBoard(board.id, owner.id, test.db);
 
@@ -1777,7 +1783,12 @@ describe("workspace isolation", () => {
       test.db,
     );
     const subtask = await createSubtask(task.id, "Private subtask", owner.id, test.db);
-    const comment = await createComment(task.id, { body: "Private comment" }, owner.id, test.db);
+    const comment = await createComment(
+      { taskId: task.id },
+      { body: "Private comment" },
+      owner.id,
+      test.db,
+    );
 
     await expect(
       createColumn(mine.board.id, { name: "Invader" }, other.id, test.db),
@@ -1849,7 +1860,7 @@ describe("workspace isolation", () => {
     });
 
     await expect(
-      createComment(task.id, { body: "Invader" }, other.id, test.db),
+      createComment({ taskId: task.id }, { body: "Invader" }, other.id, test.db),
     ).rejects.toMatchObject({ status: 404 });
     await expect(deleteComment(comment.id, other.id, test.db)).rejects.toMatchObject({
       status: 404,

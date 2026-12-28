@@ -300,7 +300,7 @@ taskRoutes.post("/tasks/:taskId/comments", async (c) => {
     const input = await parseJsonBody(c.req.raw, commentCreateSchema);
     return jsonOk(
       {
-        comment: await createComment(c.req.param("taskId"), input, user.id),
+        comment: await createComment({ taskId: c.req.param("taskId") }, input, user.id),
       },
       201,
     );

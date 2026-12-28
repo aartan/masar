@@ -38,7 +38,12 @@ describe("comment author identity", () => {
     process.env.MASAR_SYNC_USER_NAME = PREMIUM_USER_NAME;
     const task = await seedTask();
 
-    const comment = await createComment(task.id, { body: "Hello from premium" }, owner.id, test.db);
+    const comment = await createComment(
+      { taskId: task.id },
+      { body: "Hello from premium" },
+      owner.id,
+      test.db,
+    );
 
     expect(comment.authorId).toBe(PREMIUM_USER_ID);
     expect(comment.author).toBe(PREMIUM_USER_NAME);
@@ -47,7 +52,12 @@ describe("comment author identity", () => {
   it("keeps the legacy local behaviour without a sync identity", async () => {
     const task = await seedTask();
 
-    const comment = await createComment(task.id, { body: "Offline hello" }, owner.id, test.db);
+    const comment = await createComment(
+      { taskId: task.id },
+      { body: "Offline hello" },
+      owner.id,
+      test.db,
+    );
 
     expect(comment.authorId).toBeNull();
     expect(comment.author).toBe("You");
@@ -58,8 +68,13 @@ describe("comment author identity", () => {
     process.env.MASAR_SYNC_USER_NAME = PREMIUM_USER_NAME;
     const task = await seedTask();
 
-    const parent = await createComment(task.id, { body: "Parent" }, owner.id, test.db);
-    await createComment(task.id, { body: "Reply", parentId: parent.id }, owner.id, test.db);
+    const parent = await createComment({ taskId: task.id }, { body: "Parent" }, owner.id, test.db);
+    await createComment(
+      { taskId: task.id },
+      { body: "Reply", parentId: parent.id },
+      owner.id,
+      test.db,
+    );
 
     const replies = await listComments(task.id, owner.id, test.db);
     expect(replies).toHaveLength(2);
@@ -77,7 +92,7 @@ describe("comment author identity", () => {
     const firstTask = await seedTask();
     const secondTask = await seedTask();
     const foreignParent = await createComment(
-      secondTask.id,
+      { taskId: secondTask.id },
       { body: "On the other task" },
       owner.id,
       test.db,
@@ -85,7 +100,7 @@ describe("comment author identity", () => {
 
     await expect(
       createComment(
-        firstTask.id,
+        { taskId: firstTask.id },
         { body: "Misplaced reply", parentId: foreignParent.id },
         owner.id,
         test.db,

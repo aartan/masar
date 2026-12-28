@@ -64,7 +64,7 @@ describe("comment permissions", () => {
     process.env.MASAR_SYNC_USER_NAME = "Ada Lovelace";
     const task = await seedTask();
 
-    const comment = await createComment(task.id, { body: "Mine" }, owner.id, test.db);
+    const comment = await createComment({ taskId: task.id }, { body: "Mine" }, owner.id, test.db);
     const [listed] = await listComments(task.id, owner.id, test.db);
 
     expect(comment.canEdit).toBe(true);
@@ -95,7 +95,7 @@ describe("editing comments", () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     process.env.MASAR_SYNC_USER_NAME = "Ada Lovelace";
     const task = await seedTask();
-    const comment = await createComment(task.id, { body: "Draft" }, owner.id, test.db);
+    const comment = await createComment({ taskId: task.id }, { body: "Draft" }, owner.id, test.db);
 
     const updated = await updateComment(comment.id, { body: "Revised" }, owner.id, test.db);
 
@@ -119,7 +119,7 @@ describe("deleting comments", () => {
   it("hard-deletes a leaf comment", async () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     const task = await seedTask();
-    const comment = await createComment(task.id, { body: "Leaf" }, owner.id, test.db);
+    const comment = await createComment({ taskId: task.id }, { body: "Leaf" }, owner.id, test.db);
 
     const result = await deleteComment(comment.id, owner.id, test.db);
 
@@ -131,9 +131,9 @@ describe("deleting comments", () => {
   it("soft-deletes a parent comment and preserves its replies", async () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     const task = await seedTask();
-    const parent = await createComment(task.id, { body: "Parent" }, owner.id, test.db);
+    const parent = await createComment({ taskId: task.id }, { body: "Parent" }, owner.id, test.db);
     const reply = await createComment(
-      task.id,
+      { taskId: task.id },
       { body: "Reply", parentId: parent.id },
       owner.id,
       test.db,

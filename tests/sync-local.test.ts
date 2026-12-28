@@ -1091,7 +1091,7 @@ describe("local sync outbox", () => {
     );
     const subtask = await createSubtask(task.id, "Doomed subtask", LOCAL_USER_ID, test.db);
     const comment = await createComment(
-      task.id,
+      { taskId: task.id },
       { body: "Doomed comment" },
       LOCAL_USER_ID,
       test.db,

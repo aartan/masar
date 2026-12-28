@@ -680,12 +680,20 @@ export async function requireComment(database: AppDatabase, commentId: string, o
   const [row] = await database
     .select({ comment: comments })
     .from(comments)
-    .innerJoin(tasks, eq(comments.taskId, tasks.id))
-    .innerJoin(boards, eq(tasks.boardId, boards.id))
-    .where(and(eq(comments.id, commentId), eq(boards.ownerId, ownerId)))
+    .where(eq(comments.id, commentId))
     .limit(1);
   if (!row) throw new ApiError("Comment not found.", 404);
-  return row.comment;
+  const comment = row.comment;
+  if (comment.taskId) {
+    await requireTask(database, comment.taskId, ownerId);
+  } else if (comment.whiteboardId) {
+    await requireBoard(database, comment.whiteboardId, ownerId);
+  } else if (comment.noteId) {
+    await requireBoard(database, comment.noteId, ownerId);
+  } else {
+    throw new ApiError("Comment not found.", 404);
+  }
+  return comment;
 }
 
 export function isUniqueConstraintError(error: unknown): boolean {

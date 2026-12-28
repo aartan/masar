@@ -13,6 +13,7 @@ import { PageSurface } from "@/components/layout/page-surface";
 import { useWorkspace } from "@/components/layout/workspace-provider";
 import { useTheme } from "@/components/theme-provider";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CommentsPanel } from "@/components/shared/comments-panel";
 import { ImageUploadDock } from "@/components/shared/image-upload-dock";
 import { Button } from "@/components/ui/button";
 import { NoteEditorSession } from "@/components/note/note-editor-session";
@@ -63,6 +64,7 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [noteWidth, setNoteWidth] = useNoteWidth();
   const [outlineOpen, setOutlineOpen] = React.useState(false);
+  const [commentsOpen, setCommentsOpen] = React.useState(false);
   const online = useOnline();
 
   const [editor, setEditor] = React.useState<BlockNoteEditor | null>(null);
@@ -542,53 +544,63 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
           offline={!online}
           outlineOpen={outlineOpen}
           hideOutline={format === "markdown"}
+          commentsOpen={commentsOpen}
           onToggleOutline={() => setOutlineOpen((open) => !open)}
+          onToggleComments={() => setCommentsOpen((open) => !open)}
           onRetry={autosave.retry}
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        {format === "markdown" ? (
-          <NoteMarkdownSurface
-            ref={markdownSurfaceRef}
-            source={markdownSource}
-            readOnly={readOnly}
-            noteWidth={noteWidth}
-            onNoteWidthChange={setNoteWidth}
-            onChange={handleMarkdownChange}
-            onSwitchToRich={switchToRichText}
-            onInsertImage={readOnly ? undefined : (file) => void insertMarkdownImage(file)}
-            autoFocusEmpty={noteIsEmpty}
-          />
-        ) : editor === null ? (
-          <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
-            {showLoading ? (
-              <div
-                className="grid h-full place-items-center text-muted-foreground"
-                role="status"
-                aria-live="polite"
-              >
-                <div className="flex items-center gap-2 text-[12.5px]">
-                  <span className="size-4 animate-pulse rounded-full bg-muted" />
-                  Loading note…
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {format === "markdown" ? (
+            <NoteMarkdownSurface
+              ref={markdownSurfaceRef}
+              source={markdownSource}
+              readOnly={readOnly}
+              noteWidth={noteWidth}
+              onNoteWidthChange={setNoteWidth}
+              onChange={handleMarkdownChange}
+              onSwitchToRich={switchToRichText}
+              onInsertImage={readOnly ? undefined : (file) => void insertMarkdownImage(file)}
+              autoFocusEmpty={noteIsEmpty}
+            />
+          ) : editor === null ? (
+            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+              {showLoading ? (
+                <div
+                  className="grid h-full place-items-center text-muted-foreground"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <div className="flex items-center gap-2 text-[12.5px]">
+                    <span className="size-4 animate-pulse rounded-full bg-muted" />
+                    Loading note…
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div className="h-full" aria-busy="true" />
-            )}
-          </div>
-        ) : (
-          <NoteEditorSession
-            editor={editor}
+              ) : (
+                <div className="h-full" aria-busy="true" />
+              )}
+            </div>
+          ) : (
+            <NoteEditorSession
+              editor={editor}
+              readOnly={readOnly}
+              theme={resolvedTheme === "dark" ? "dark" : "light"}
+              noteWidth={noteWidth}
+              onNoteWidthChange={setNoteWidth}
+              outlineOpen={outlineOpen}
+              onOutlineClose={() => setOutlineOpen(false)}
+              handleEditorChange={autosave.handleEditorChange}
+              onSwitchToMarkdown={requestSwitchToMarkdown}
+            />
+          )}
+          <CommentsPanel
+            boardId={board.id}
+            open={commentsOpen}
             readOnly={readOnly}
-            theme={resolvedTheme === "dark" ? "dark" : "light"}
-            noteWidth={noteWidth}
-            onNoteWidthChange={setNoteWidth}
-            outlineOpen={outlineOpen}
-            onOutlineClose={() => setOutlineOpen(false)}
-            handleEditorChange={autosave.handleEditorChange}
-            onSwitchToMarkdown={requestSwitchToMarkdown}
+            onClose={() => setCommentsOpen(false)}
           />
-        )}
+        </div>
         <ImageUploadDock uploads={uploads} onRetry={handleUploadRetry} />
       </PageSurface>
       <ConfirmDialog

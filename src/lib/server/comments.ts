@@ -8,26 +8,75 @@ import { ApiError } from "@/lib/api";
 import { DELETED_COMMENT_BODY, commentPermissions } from "@/lib/server/comment-permissions";
 import { getSyncUserIdentity } from "@/lib/server/desktop";
 import type { Comment } from "@/lib/types";
-import { assertCommentWritable, assertTaskWritable, requireTask } from "./queries";
+import {
+  assertBoardWritable,
+  assertCommentWritable,
+  assertTaskWritable,
+  requireTask,
+} from "./queries";
 import { serializeComment } from "./tasks";
 
 export { DELETED_COMMENT_BODY } from "./comment-permissions";
 
+/** Exactly one of the three comment targets. */
+export type CommentTarget =
+  | { taskId: string; whiteboardId?: never; noteId?: never }
+  | { taskId?: never; whiteboardId: string; noteId?: never }
+  | { taskId?: never; whiteboardId?: never; noteId: string };
+
+function targetFields(target: CommentTarget): {
+  taskId: string | null;
+  whiteboardId: string | null;
+  noteId: string | null;
+} {
+  if (target.taskId) return { taskId: target.taskId, whiteboardId: null, noteId: null };
+  if (target.whiteboardId) return { taskId: null, whiteboardId: target.whiteboardId, noteId: null };
+  return { taskId: null, whiteboardId: null, noteId: target.noteId! };
+}
+
+/**
+ * Resolve the target's board and verify the space type matches. Comments are
+ * only supported on whiteboards and notes; kanban discussions live on tasks.
+ */
+async function assertTargetWritable(
+  database: AppDatabase,
+  target: CommentTarget,
+  ownerId: string,
+): Promise<void> {
+  if (target.taskId) {
+    await assertTaskWritable(database, target.taskId, ownerId);
+    return;
+  }
+  const board = await assertBoardWritable(database, target.whiteboardId ?? target.noteId!, ownerId);
+  const expectedType = target.whiteboardId ? "whiteboard" : "note";
+  if (board.type !== expectedType) {
+    throw new ApiError(
+      `Comments belong on ${expectedType === "whiteboard" ? "whiteboard" : "note"} spaces.`,
+      400,
+    );
+  }
+}
+
 export async function createComment(
-  taskId: string,
+  target: CommentTarget,
   input: { body: string; author?: string; parentId?: string },
   ownerId: string,
   database: AppDatabase = getDb(),
 ): Promise<Comment> {
-  await assertTaskWritable(database, taskId, ownerId);
+  await assertTargetWritable(database, target, ownerId);
   if (input.parentId) {
     const [parent] = await database
-      .select({ id: comments.id, taskId: comments.taskId })
+      .select()
       .from(comments)
-      .where(eq(comments.id, input.parentId));
+      .where(eq(comments.id, input.parentId))
+      .limit(1);
     if (!parent) throw new ApiError("Parent comment not found.", 400);
-    if (parent.taskId !== taskId) {
-      throw new ApiError("Replies must target the same task as their parent.", 400);
+    const sameTarget =
+      (target.taskId && parent.taskId === target.taskId) ||
+      (target.whiteboardId && parent.whiteboardId === target.whiteboardId) ||
+      (target.noteId && parent.noteId === target.noteId);
+    if (!sameTarget) {
+      throw new ApiError("Replies must target the same content as their parent.", 400);
     }
   }
 
@@ -38,9 +87,10 @@ export async function createComment(
   const now = new Date();
   const authorId = identity?.id ?? null;
   const author = identity?.name ?? input.author?.trim() ?? "You";
+  const fields = targetFields(target);
   await database.insert(comments).values({
     id,
-    taskId,
+    ...fields,
     author,
     authorId,
     parentId: input.parentId ?? null,
@@ -52,7 +102,7 @@ export async function createComment(
   return serializeComment(
     {
       id,
-      taskId,
+      ...fields,
       author,
       authorId,
       parentId: input.parentId ?? null,
@@ -77,6 +127,28 @@ export async function listComments(
     .orderBy(asc(comments.createdAt));
   // Reads are scoped to the caller's own boards, so every listed comment sits
   // in a project the workspace user owns.
+  return rows.map((row) => serializeComment(row, commentPermissions(row, true)));
+}
+
+export async function listBoardComments(
+  boardId: string,
+  type: "whiteboard" | "note",
+  ownerId: string,
+  database: AppDatabase = getDb(),
+): Promise<Comment[]> {
+  const board = await assertBoardWritable(database, boardId, ownerId);
+  if (board.type !== type) {
+    throw new ApiError(
+      `Comments belong on ${type === "whiteboard" ? "whiteboard" : "note"} spaces.`,
+      400,
+    );
+  }
+  const column = type === "whiteboard" ? comments.whiteboardId : comments.noteId;
+  const rows = await database
+    .select()
+    .from(comments)
+    .where(eq(column, boardId))
+    .orderBy(asc(comments.createdAt));
   return rows.map((row) => serializeComment(row, commentPermissions(row, true)));
 }
 

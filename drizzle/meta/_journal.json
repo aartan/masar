@@ -169,6 +169,13 @@
       "when": 1798461471703,
       "tag": "0023_amusing_professor_monster",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798484908026,
+      "tag": "0024_loose_vengeance",
+      "breakpoints": true
     }
   ]
 }

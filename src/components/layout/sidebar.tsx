@@ -36,6 +36,7 @@ import {
   Keyboard,
   LayoutDashboard,
   LayoutGrid,
+  Loader2,
   MoreHorizontal,
   Palette,
   PanelLeftClose,
@@ -103,6 +104,7 @@ import {
   useSidebarCollapsedProjects,
 } from "@/lib/use-sidebar-navigation";
 import { useSyncStatus } from "@/lib/use-sync-status";
+import { useSharedProjects } from "@/lib/use-shared-projects";
 import type { BoardSummary, FolderSummary, ProjectSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -219,6 +221,7 @@ export function SidebarContent({
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const sync = useSyncStatus();
+  const { pendingProjects } = useSharedProjects();
   const initial = (user.name.trim()[0] ?? user.email[0] ?? "M").toUpperCase();
   const dndId = React.useId();
 
@@ -865,6 +868,33 @@ export function SidebarContent({
                 </ul>
               </SortableContext>
             </DndContext>
+          )}
+
+          {!collapsed && pendingProjects.length > 0 && (
+            <ul className="mt-2 space-y-1" aria-label="Synchronising shared projects">
+              {pendingProjects.map((pending) => (
+                <li key={pending.projectId}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate?.();
+                      navigate(`/projects/${pending.projectId}`);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent/60"
+                  >
+                    <span className="grid size-6 shrink-0 place-items-center rounded-md bg-sidebar-accent text-sidebar-foreground">
+                      <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12px] font-medium">{pending.name}</span>
+                      <span className="block truncate text-[10px] text-muted-foreground">
+                        Synchronising…
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
 
           {!collapsed && archived.length > 0 && (

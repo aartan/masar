@@ -7,51 +7,30 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/client-api";
 import { useSharedProjects } from "@/lib/use-shared-projects";
-import { useOnSyncComplete } from "@/lib/use-sync-refresh";
-
-interface Invite {
-  id: string;
-  projectId: string;
-  projectName: string;
-  email: string;
-  role: string;
-  inviterName: string;
-  expiresAt: number | null;
-}
 
 /**
- * Pending project invitations, shown on the overview. Invitations are
- * fetched through the loopback proxy (which forwards to the premium API) and
- * refreshed on every sync cycle.
+ * Pending project invitations, shown on the overview. The list lives in the
+ * shared collaboration store, so accepting from either entry point (here or
+ * the notification menu) removes the invitation everywhere and the sidebar
+ * shows the accepted project immediately.
  */
 export function InvitesBanner() {
-  const { enabled } = useSharedProjects();
-  const [invites, setInvites] = React.useState<Invite[] | null>(null);
+  const { enabled, invites, refresh } = useSharedProjects();
   const [busy, setBusy] = React.useState(false);
-
-  const load = React.useCallback(() => {
-    if (!enabled) return;
-    api<{ invites: Invite[] }>("/api/invites")
-      .then((result) => setInvites(result.invites))
-      .catch(() => setInvites([]));
-  }, [enabled]);
-
-  React.useEffect(() => {
-    load();
-  }, [load]);
-
-  useOnSyncComplete(load);
 
   async function respond(inviteId: string, action: "accept" | "decline") {
     setBusy(true);
     try {
       await api(`/api/invites/${inviteId}/${action}`, { method: "POST" });
-      setInvites((current) => current?.filter((invite) => invite.id !== inviteId) ?? []);
       if (action === "accept") {
         toast.success("Invitation accepted — syncing project…", {
           description: "The shared project will appear once it finishes downloading.",
         });
       }
+      // The accept route populated the membership cache; the store refresh
+      // makes the sidebar show the project (as synchronising) immediately and
+      // drops the consumed invitation from this banner.
+      refresh();
     } catch (error) {
       toast.error(`Could not ${action} the invitation`, {
         description: errorMessage(error),
@@ -61,7 +40,7 @@ export function InvitesBanner() {
     }
   }
 
-  if (!enabled || !invites || invites.length === 0) return null;
+  if (!enabled || invites.length === 0) return null;
 
   return (
     <section className="mx-auto mb-4 w-full max-w-[1220px]" aria-label="Project invitations">

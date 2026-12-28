@@ -1,7 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
-import { projectInvites, projectMemberships } from "@/db/schema";
+import { projectInvites, projectMemberships, projects, sharedProjects } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import {
   collaborationClientFromEnv,
@@ -202,7 +202,10 @@ export async function acceptInvite(
   const client = clientOverride ?? collaborationClientFromEnv();
   if (!client) throw new ApiError("Sign in to accept project invitations.", 401);
   const [invite] = await database
-    .select({ projectId: projectInvites.projectId })
+    .select({
+      projectId: projectInvites.projectId,
+      projectName: projectInvites.projectName,
+    })
     .from(projectInvites)
     .where(eq(projectInvites.id, inviteId))
     .limit(1);
@@ -216,6 +219,16 @@ export async function acceptInvite(
       // Cache population is best-effort: the role endpoint's authoritative
       // fallback resolves it on first use.
     }
+    // Keep the display metadata for the sidebar's pending entry: the invite
+    // row is deleted below and the project's entities may take another sync
+    // cycle to appear locally.
+    await database
+      .insert(sharedProjects)
+      .values({ projectId: invite.projectId, name: invite.projectName })
+      .onConflictDoUpdate({
+        target: sharedProjects.projectId,
+        set: { name: invite.projectName },
+      });
   }
   await database.delete(projectInvites).where(eq(projectInvites.id, inviteId));
 }
@@ -231,6 +244,7 @@ export async function declineInvite(database: AppDatabase, inviteId: string): Pr
 export async function forgetProject(database: AppDatabase, projectId: string): Promise<void> {
   await database.delete(projectMemberships).where(eq(projectMemberships.projectId, projectId));
   await database.delete(projectInvites).where(inArray(projectInvites.projectId, [projectId]));
+  await database.delete(sharedProjects).where(eq(sharedProjects.projectId, projectId));
 }
 
 /**
@@ -246,4 +260,38 @@ export async function forgetMember(
   await database
     .delete(projectMemberships)
     .where(eq(projectMemberships.projectId, projectId) && eq(projectMemberships.userId, userId));
+}
+
+export interface PendingSharedProject {
+  projectId: string;
+  name: string;
+}
+
+/**
+ * Shared memberships whose project entities have not replicated into the
+ * local workspace yet. The sidebar merges these with local projects so an
+ * accepted invitation is visible immediately, marked as synchronising —
+ * without waiting for the first pull and without live premium calls.
+ */
+export async function pendingSharedProjects(
+  database: AppDatabase,
+): Promise<PendingSharedProject[]> {
+  const membershipIds = await cachedSharedProjectIds(database);
+  if (membershipIds.length === 0) return [];
+  const localRows = await database
+    .select({ id: projects.id })
+    .from(projects)
+    .where(inArray(projects.id, membershipIds));
+  const localIds = new Set(localRows.map((row) => row.id));
+  const pendingIds = membershipIds.filter((id) => !localIds.has(id));
+  if (pendingIds.length === 0) return [];
+  const rows = await database
+    .select({ projectId: sharedProjects.projectId, name: sharedProjects.name })
+    .from(sharedProjects)
+    .where(inArray(sharedProjects.projectId, pendingIds));
+  const names = new Map(rows.map((row) => [row.projectId, row.name]));
+  return pendingIds.map((projectId) => ({
+    projectId,
+    name: names.get(projectId) || "Shared project",
+  }));
 }

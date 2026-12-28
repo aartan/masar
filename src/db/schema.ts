@@ -645,6 +645,18 @@ export const projectInvites = sqliteTable("project_invites", {
 });
 
 /**
+ * Display metadata for shared projects whose entities have not replicated
+ * into the local workspace yet. Captured from the invitation at acceptance
+ * (the invite row is deleted afterwards) so the sidebar can show pending
+ * shared projects immediately, marked as synchronising. Never synced.
+ */
+export const sharedProjects = sqliteTable("shared_projects", {
+  projectId: text("project_id").primaryKey(),
+  name: text("name").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+/**
  * Billing tables from the retired hosted app, kept so existing SQLite files
  * are untouched. Nothing reads or writes them.
  */

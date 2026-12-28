@@ -13,6 +13,7 @@ import {
   declineInvite,
   forgetMember,
   forgetProject,
+  pendingSharedProjects,
   refreshInvites,
   refreshProjectMembers,
   resolveProjectRole,
@@ -215,7 +216,11 @@ collaborationRoutes.post("/invites/:inviteId/decline", async (c) => {
 
 collaborationRoutes.get("/shared-projects", async (_c) => {
   try {
-    return jsonOk({ projectIds: await cachedSharedProjectIds(getDb()) });
+    const db = getDb();
+    return jsonOk({
+      projectIds: await cachedSharedProjectIds(db),
+      pendingProjects: await pendingSharedProjects(db),
+    });
   } catch (error) {
     return handleRouteError(error);
   }

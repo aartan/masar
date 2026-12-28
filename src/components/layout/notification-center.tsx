@@ -7,6 +7,13 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuLabel,
@@ -71,11 +78,18 @@ function notificationIcon(notification: Notification) {
  */
 export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   const navigate = useNavigate();
-  const { enabled, sharedProjectIds } = useSharedProjects();
+  const { enabled, sharedProjectIds, invites, refresh } = useSharedProjects();
   const [notifications, setNotifications] = React.useState<Notification[]>([]);
   const [unread, setUnread] = React.useState(0);
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [invitePrompt, setInvitePrompt] = React.useState<{
+    inviteId: string;
+    projectId: string;
+    projectName: string;
+    inviterName: string;
+  } | null>(null);
+  const [promptBusy, setPromptBusy] = React.useState(false);
 
   const load = React.useCallback(() => {
     if (!enabled) return;
@@ -114,6 +128,22 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
       current.map((entry) => (entry.id === notification.id ? { ...entry, read: true } : entry)),
     );
     setUnread((value) => Math.max(0, value - 1));
+
+    // Invitations never navigate: both entry points drive the same accept
+    // workflow. The premium notification carries the project id (not the
+    // invite id), so match it against the shared invitation list.
+    if (notification.type === "invite" && notification.projectId) {
+      const invite = invites.find((entry) => entry.projectId === notification.projectId);
+      if (invite) {
+        setInvitePrompt({
+          inviteId: invite.id,
+          projectId: invite.projectId,
+          projectName: invite.projectName,
+          inviterName: invite.inviterName,
+        });
+        return;
+      }
+    }
 
     // Resolve the target in the recipient's own workspace before navigating.
     // Targets that have not finished synchronising (or were deleted/revoked)
@@ -203,86 +233,149 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     }
   }
 
+  async function respondToInvite(action: "accept" | "decline") {
+    if (!invitePrompt) return;
+    setPromptBusy(true);
+    try {
+      await api(`/api/invites/${invitePrompt.inviteId}/${action}`, { method: "POST" });
+      if (action === "accept") {
+        // Same post-accept refresh as the banner: the sidebar shows the
+        // project as synchronising immediately.
+        refresh();
+        toast.success("Invitation accepted — syncing project…", {
+          description: "The shared project will appear once it finishes downloading.",
+        });
+      }
+      setNotifications((current) =>
+        current.filter(
+          (notification) =>
+            !(notification.type === "invite" && notification.projectId === invitePrompt.projectId),
+        ),
+      );
+      setInvitePrompt(null);
+    } catch (error) {
+      toast.error(`Could not ${action} the invitation`, {
+        description: errorMessage(error),
+      });
+    } finally {
+      setPromptBusy(false);
+    }
+  }
+
   if (!enabled) return null;
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size={collapsed ? "icon" : "sm"}
-          className={cn("relative", collapsed ? "size-9" : "justify-start gap-2 px-2")}
-          aria-label={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}
-          title={collapsed ? `Notifications (${unread} unread)` : undefined}
+    <>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size={collapsed ? "icon" : "sm"}
+            className={cn("relative", collapsed ? "size-9" : "justify-start gap-2 px-2")}
+            aria-label={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}
+            title={collapsed ? `Notifications (${unread} unread)` : undefined}
+          >
+            <Bell className="size-3.5" />
+            {unread > 0 && (
+              <span className="absolute top-1 right-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">
+                {unread > 9 ? "9+" : unread}
+              </span>
+            )}
+            {!collapsed && <span className="text-[12px]">Notifications</span>}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          side={collapsed ? "right" : "top"}
+          align={collapsed ? "end" : "start"}
+          className="w-[320px]"
         >
-          <Bell className="size-3.5" />
-          {unread > 0 && (
-            <span className="absolute top-1 right-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">
-              {unread > 9 ? "9+" : unread}
-            </span>
+          <div className="flex items-center justify-between px-2 py-1.5">
+            <DropdownMenuLabel className="px-0 py-0 text-[12px]">Notifications</DropdownMenuLabel>
+            {notifications.length > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-[11px]"
+                disabled={busy}
+                onClick={() => void markAllRead()}
+              >
+                <CheckCheck className="size-3.5" />
+                Mark all read
+              </Button>
+            )}
+          </div>
+          <DropdownMenuSeparator />
+          <div className="scrollbar-thin max-h-80 overflow-y-auto py-1">
+            {notifications.length === 0 ? (
+              <p className="px-3 py-6 text-center text-[12px] text-muted-foreground">
+                No notifications yet.
+              </p>
+            ) : (
+              notifications.map((notification) => (
+                <button
+                  key={notification.id}
+                  type="button"
+                  onClick={() => void openNotification(notification)}
+                  className={cn(
+                    "flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-accent/60",
+                    !notification.read && "bg-primary/5",
+                  )}
+                >
+                  <span className="mt-0.5">{notificationIcon(notification)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[12px] leading-snug">
+                      {notificationCopy(notification)}
+                    </span>
+                    <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                      {formatRelative(notification.createdAt)}
+                    </span>
+                  </span>
+                  {!notification.read && (
+                    <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+          {busy && (
+            <div className="flex items-center justify-center py-1.5">
+              <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+            </div>
           )}
-          {!collapsed && <span className="text-[12px]">Notifications</span>}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        side={collapsed ? "right" : "top"}
-        align={collapsed ? "end" : "start"}
-        className="w-[320px]"
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Dialog
+        open={invitePrompt !== null}
+        onOpenChange={(next) => {
+          if (!next) setInvitePrompt(null);
+        }}
       >
-        <div className="flex items-center justify-between px-2 py-1.5">
-          <DropdownMenuLabel className="px-0 py-0 text-[12px]">Notifications</DropdownMenuLabel>
-          {notifications.length > 0 && (
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Project invitation</DialogTitle>
+            <DialogDescription>
+              {invitePrompt?.inviterName ?? "Someone"} invited you to join{" "}
+              {invitePrompt?.projectName ?? "a project"}. Accepting downloads the project to this
+              workspace.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
             <Button
               variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-[11px]"
-              disabled={busy}
-              onClick={() => void markAllRead()}
+              disabled={promptBusy}
+              onClick={() => void respondToInvite("decline")}
             >
-              <CheckCheck className="size-3.5" />
-              Mark all read
+              Decline
             </Button>
-          )}
-        </div>
-        <DropdownMenuSeparator />
-        <div className="scrollbar-thin max-h-80 overflow-y-auto py-1">
-          {notifications.length === 0 ? (
-            <p className="px-3 py-6 text-center text-[12px] text-muted-foreground">
-              No notifications yet.
-            </p>
-          ) : (
-            notifications.map((notification) => (
-              <button
-                key={notification.id}
-                type="button"
-                onClick={() => void openNotification(notification)}
-                className={cn(
-                  "flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-accent/60",
-                  !notification.read && "bg-primary/5",
-                )}
-              >
-                <span className="mt-0.5">{notificationIcon(notification)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[12px] leading-snug">
-                    {notificationCopy(notification)}
-                  </span>
-                  <span className="mt-0.5 block text-[10px] text-muted-foreground">
-                    {formatRelative(notification.createdAt)}
-                  </span>
-                </span>
-                {!notification.read && (
-                  <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                )}
-              </button>
-            ))
-          )}
-        </div>
-        {busy && (
-          <div className="flex items-center justify-center py-1.5">
-            <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+            <Button disabled={promptBusy} onClick={() => void respondToInvite("accept")}>
+              {promptBusy && (
+                <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+              )}
+              Accept
+            </Button>
           </div>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

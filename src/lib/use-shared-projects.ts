@@ -3,35 +3,96 @@ import * as React from "react";
 import { api } from "@/lib/client-api";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 
+export interface PendingSharedProject {
+  projectId: string;
+  name: string;
+}
+
+export interface SharedInvite {
+  id: string;
+  projectId: string;
+  projectName: string;
+  email: string;
+  role: string;
+  inviterName: string;
+  expiresAt: number | null;
+}
+
 export interface CollaborationStatus {
   enabled: boolean;
   sharedProjectIds: Set<string>;
+  /** Accepted memberships whose project has not replicated locally yet. */
+  pendingProjects: PendingSharedProject[];
+  /** Pending invitations addressed to this workspace user. */
+  invites: SharedInvite[];
   refresh: () => void;
 }
 
 /**
- * Which projects are shared in this workspace (from the local membership
- * cache), plus whether collaboration is available at all. Refreshed on mount
- * and after every sync cycle so badges track membership changes.
+ * Module-level store so every consumer (sidebar, banner, notification centre,
+ * project page) sees the same membership state: accepting an invitation in
+ * one place updates the sidebar immediately and hides the invitation
+ * everywhere. Refreshed on mount and after every sync cycle; callers refresh
+ * explicitly after acceptance or decline.
  */
-export function useSharedProjects(): CollaborationStatus {
-  const [enabled, setEnabled] = React.useState(false);
-  const [sharedProjectIds, setSharedProjectIds] = React.useState<Set<string>>(new Set());
+const EMPTY: Omit<CollaborationStatus, "refresh"> = {
+  enabled: false,
+  sharedProjectIds: new Set<string>(),
+  pendingProjects: [],
+  invites: [],
+};
 
-  const refresh = React.useCallback(() => {
-    api<{ enabled: boolean }>("/api/collaboration/status")
-      .then((status) => setEnabled(status.enabled))
-      .catch(() => setEnabled(false));
-    api<{ projectIds: string[] }>("/api/shared-projects")
-      .then((result) => setSharedProjectIds(new Set(result.projectIds)))
-      .catch(() => setSharedProjectIds(new Set()));
-  }, []);
+let current: Omit<CollaborationStatus, "refresh"> = EMPTY;
+const listeners = new Set<() => void>();
+let refreshPromise: Promise<void> | null = null;
+
+export function refreshSharedProjects(): Promise<void> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    const [status, shared, invites] = await Promise.all([
+      api<{ enabled: boolean }>("/api/collaboration/status").catch(() => null),
+      api<{ projectIds: string[]; pendingProjects: PendingSharedProject[] }>(
+        "/api/shared-projects",
+      ).catch(() => null),
+      api<{ invites: SharedInvite[] }>("/api/invites").catch(() => null),
+    ]);
+    const nextSharedIds = new Set(shared?.projectIds ?? []);
+    current = {
+      enabled: status?.enabled ?? false,
+      sharedProjectIds: nextSharedIds,
+      pendingProjects: shared?.pendingProjects ?? [],
+      // A transient invite-fetch failure keeps the previous list rather than
+      // hiding the banner. Invitations for projects the user is already a
+      // member of are consumed: filter them locally so a lagging premium
+      // list cannot resurrect an accepted invitation.
+      invites: (invites?.invites ?? current.invites).filter(
+        (invite) => !nextSharedIds.has(invite.projectId),
+      ),
+    };
+    for (const listener of listeners) listener();
+  })()
+    .catch(() => undefined)
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
+}
+
+export function useSharedProjects(): CollaborationStatus {
+  const [snapshot, setSnapshot] = React.useState(current);
 
   React.useEffect(() => {
-    refresh();
-  }, [refresh]);
+    const listener = () => setSnapshot(current);
+    listeners.add(listener);
+    void refreshSharedProjects();
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
 
-  useOnSyncComplete(refresh);
+  useOnSyncComplete(() => {
+    void refreshSharedProjects();
+  });
 
-  return { enabled, sharedProjectIds, refresh };
+  return { ...snapshot, refresh: () => void refreshSharedProjects() };
 }

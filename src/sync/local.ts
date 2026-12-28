@@ -1144,11 +1144,14 @@ function dependencyRank(type: SyncEntityType): number {
       return 8;
     case "subtask":
       return 9;
-    case "comment":
-      return 10;
     case "whiteboard":
-      return 11;
+      return 10;
     case "note":
+      return 11;
+    // Comments target task, whiteboard or note rows: they must rank after
+    // every parent type so a same-page comment never applies before the
+    // space it belongs to.
+    case "comment":
       return 12;
     default:
       return 99;
@@ -1301,9 +1304,10 @@ async function queueCurrentEntity(
   await tx.execute({ sql: statements[entityType], args: [entityId] });
 }
 
-async function exists(tx: Transaction, table: string, id: string): Promise<boolean> {
+async function exists(tx: Transaction, table: string, id: string, column = "id"): Promise<boolean> {
+  // Table and column names are internal constants, never user input.
   const result = await tx.execute({
-    sql: `select 1 as found from ${table} where id = ? limit 1`,
+    sql: `select 1 as found from ${table} where ${column} = ? limit 1`,
     args: [id],
   });
   return result.rows.length > 0;
@@ -1740,10 +1744,12 @@ async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<s
       const whiteboardId = asNullableString(data.whiteboard_id);
       const noteId = asNullableString(data.note_id);
       if (taskId && !(await exists(tx, "tasks", taskId))) return "Parent task no longer exists";
-      if (whiteboardId && !(await exists(tx, "whiteboards", whiteboardId))) {
+      if (whiteboardId && !(await exists(tx, "whiteboards", whiteboardId, "board_id"))) {
         return "Parent whiteboard no longer exists";
       }
-      if (noteId && !(await exists(tx, "notes", noteId))) return "Parent note no longer exists";
+      if (noteId && !(await exists(tx, "notes", noteId, "board_id"))) {
+        return "Parent note no longer exists";
+      }
       await tx.execute({
         sql: `insert into comments (id, task_id, whiteboard_id, note_id, author, author_id, parent_id, body, deleted, created_at, updated_at)
               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

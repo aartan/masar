@@ -73,8 +73,29 @@ export function NoteView({
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [noteWidth, setNoteWidth] = useNoteWidth();
-  const [outlineOpen, setOutlineOpen] = React.useState(false);
-  const [commentsOpen, setCommentsOpen] = React.useState(false);
+  // Comments and outline are mutually exclusive side panels. A single state
+  // keeps them from ever stacking over each other: opening one closes the
+  // other (the comments drawer renders after the editor in DOM order and
+  // would otherwise sit on top of the outline at the same z-index).
+  const [panel, setPanel] = React.useState<"none" | "outline" | "comments">("none");
+  const outlineOpen = panel === "outline";
+  const commentsOpen = panel === "comments";
+  const closeOutline = React.useCallback(
+    () => setPanel((current) => (current === "outline" ? "none" : current)),
+    [],
+  );
+  const toggleOutline = React.useCallback(
+    () => setPanel((current) => (current === "outline" ? "none" : "outline")),
+    [],
+  );
+  const toggleComments = React.useCallback(
+    () => setPanel((current) => (current === "comments" ? "none" : "comments")),
+    [],
+  );
+  const closeComments = React.useCallback(
+    () => setPanel((current) => (current === "comments" ? "none" : current)),
+    [],
+  );
   const online = useOnline();
 
   const [editor, setEditor] = React.useState<BlockNoteEditor | null>(null);
@@ -105,14 +126,17 @@ export function NoteView({
     imageStorageAvailable: imageStorage,
   });
 
-  const applyRemoteMarkdown = React.useCallback((source: string) => {
-    editorRef.current = null;
-    setEditor(null);
-    setOutlineOpen(false);
-    setMarkdownSource(source);
-    setNoteIsEmpty(source === "");
-    setFormat("markdown");
-  }, []);
+  const applyRemoteMarkdown = React.useCallback(
+    (source: string) => {
+      editorRef.current = null;
+      setEditor(null);
+      closeOutline();
+      setMarkdownSource(source);
+      setNoteIsEmpty(source === "");
+      setFormat("markdown");
+    },
+    [closeOutline],
+  );
 
   const applyRemoteRich = React.useCallback((document: string) => {
     richOverrideRef.current = { document, updatedAt: null };
@@ -444,12 +468,12 @@ export function NoteView({
       autosave.switchFormat("markdown", source);
       editorRef.current = null;
       setEditor(null);
-      setOutlineOpen(false);
+      closeOutline();
       setMarkdownSource(source);
       setNoteIsEmpty(source === "");
       setFormat("markdown");
     },
-    [autosave],
+    [autosave, closeOutline],
   );
 
   const requestSwitchToMarkdown = React.useCallback(() => {
@@ -555,8 +579,8 @@ export function NoteView({
           outlineOpen={outlineOpen}
           hideOutline={format === "markdown"}
           commentsOpen={commentsOpen}
-          onToggleOutline={() => setOutlineOpen((open) => !open)}
-          onToggleComments={() => setCommentsOpen((open) => !open)}
+          onToggleOutline={toggleOutline}
+          onToggleComments={toggleComments}
           onRetry={autosave.retry}
           onOpenSettings={() => setSettingsOpen(true)}
         />
@@ -599,7 +623,7 @@ export function NoteView({
               noteWidth={noteWidth}
               onNoteWidthChange={setNoteWidth}
               outlineOpen={outlineOpen}
-              onOutlineClose={() => setOutlineOpen(false)}
+              onOutlineClose={closeOutline}
               handleEditorChange={autosave.handleEditorChange}
               onSwitchToMarkdown={requestSwitchToMarkdown}
             />
@@ -609,7 +633,7 @@ export function NoteView({
             open={commentsOpen}
             readOnly={readOnly}
             canComment={canComment ?? !archived}
-            onClose={() => setCommentsOpen(false)}
+            onClose={closeComments}
           />
         </div>
         <ImageUploadDock uploads={uploads} onRetry={handleUploadRetry} />

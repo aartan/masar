@@ -73,8 +73,9 @@ export async function exportWorkspaceFrom(
      from subtasks order by task_id, position, id`,
   );
   const comments = await client.execute(
-    `select id, task_id, author, body, created_at, updated_at
-     from comments order by task_id, created_at, id`,
+    `select id, task_id, whiteboard_id, note_id, author, author_id, parent_id, body, deleted,
+            created_at, updated_at
+     from comments order by task_id, whiteboard_id, note_id, created_at, id`,
   );
   const whiteboards = await client.execute(
     `select board_id, scene, updated_at from whiteboards order by board_id`,
@@ -182,9 +183,14 @@ export async function exportWorkspaceFrom(
       })),
       comments: comments.rows.map((row) => ({
         id: String(row.id),
-        task_id: String(row.task_id),
+        task_id: asNullableString(row.task_id),
+        whiteboard_id: asNullableString(row.whiteboard_id) ?? undefined,
+        note_id: asNullableString(row.note_id) ?? undefined,
         author: String(row.author),
+        author_id: asNullableString(row.author_id) ?? undefined,
+        parent_id: asNullableString(row.parent_id) ?? undefined,
         body: String(row.body),
+        deleted: asNumber(row.deleted) === 1 || undefined,
         created_at: asNumber(row.created_at),
         updated_at: asNullableNumber(row.updated_at),
       })),

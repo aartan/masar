@@ -61,3 +61,34 @@ skill). Deliberately free of implementation details.
   backup; the server retains a pre-restore **recovery snapshot**.
 - **Import local workspace** — the explicit, one-way action that copies the
   local workspace into a premium mirror. Signing in never uploads by itself.
+
+## Collaboration
+
+- **Shared project** — a project in an online account workspace that other
+  premium accounts have been invited to and accepted into. The owner's
+  workspace holds the authoritative copy; every member's mirror holds a full
+  local replica. Offline workspaces can never hold shared projects.
+- **Collaborator** — a premium account that is a member of a shared project
+  but not its owner.
+- **Project membership** — the server-authoritative record that an account
+  has a role in a shared project. Distinct from an invitation: membership
+  exists only after acceptance.
+- **Role** — a member's permission level in a shared project: **owner**
+  (exactly one; full access and membership management), **editor** (full
+  read/write on content), **viewer** (read-only; may comment). Roles apply to
+  everything inside the project; there are no per-entity permissions.
+- **Invitation** — a pending, expiring, email-keyed offer to join a shared
+  project with a proposed role. Claimable only by the matching authenticated
+  account with an active subscription; acceptance creates membership.
+- **Notification** — a server-generated, recipient-scoped message (comment,
+  reply, invite, role change, removal) shown in the in-app notification
+  centre, delivered via sync/polling and SSE-triggered refresh. Read state is
+  device-local.
+- **Replica** — a member workspace's replicated copy of a shared project's
+  entities, carrying the authoritative workspace and revision as provenance.
+  Never an independent source of truth.
+- **Fan-out** — transactional replication of an accepted change (or
+  tombstones) from the authoritative workspace into every member workspace.
+- **Revocation** — ending a member's access (removal, leave, transfer or
+  project deletion): routing stops, replicas are tombstoned, and the member's
+  unsynchronised edits are exported to a local file for explicit recovery.

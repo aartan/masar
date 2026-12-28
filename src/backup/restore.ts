@@ -416,8 +416,32 @@ async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise
     await insertRow(
       tx,
       "comments",
-      ["id", "task_id", "author", "body", "created_at", "updated_at"],
-      [row.id, row.task_id, row.author, row.body, toMs(row.created_at), row.updated_at],
+      [
+        "id",
+        "task_id",
+        "whiteboard_id",
+        "note_id",
+        "author",
+        "author_id",
+        "parent_id",
+        "body",
+        "deleted",
+        "created_at",
+        "updated_at",
+      ],
+      [
+        row.id,
+        row.task_id,
+        row.whiteboard_id ?? null,
+        row.note_id ?? null,
+        row.author,
+        row.author_id ?? null,
+        row.parent_id ?? null,
+        row.body,
+        row.deleted ? 1 : 0,
+        toMs(row.created_at),
+        row.updated_at,
+      ],
     );
   }
 

@@ -51,16 +51,26 @@ export function serializeSubtask(row: {
 
 export function serializeComment(row: {
   id: string;
-  taskId: string;
+  taskId: string | null;
+  whiteboardId?: string | null;
+  noteId?: string | null;
   author: string;
+  authorId?: string | null;
+  parentId?: string | null;
   body: string;
+  deleted?: boolean;
   createdAt: Date;
 }): Comment {
   return {
     id: row.id,
     taskId: row.taskId,
+    whiteboardId: row.whiteboardId ?? null,
+    noteId: row.noteId ?? null,
     author: row.author,
+    authorId: row.authorId ?? null,
+    parentId: row.parentId ?? null,
     body: row.body,
+    deleted: row.deleted ?? false,
     createdAt: row.createdAt.toISOString(),
   };
 }

@@ -402,6 +402,7 @@ function serverEnvFor(
     ...(syncUser
       ? {
           MASAR_SYNC_SCOPE: syncUser.id,
+          MASAR_SYNC_USER_ID: syncUser.id,
           MASAR_SYNC_USER_NAME: syncUser.name,
           MASAR_SYNC_USER_EMAIL: syncUser.email,
           // The import action reads the local workspace file; never the other

@@ -527,7 +527,13 @@ export async function assertCommentWritable(
   ownerId: string,
 ) {
   const comment = await requireComment(database, commentId, ownerId);
-  await assertTaskWritable(database, comment.taskId, ownerId);
+  if (comment.taskId) {
+    await assertTaskWritable(database, comment.taskId, ownerId);
+  } else if (comment.whiteboardId) {
+    await assertBoardWritable(database, comment.whiteboardId, ownerId);
+  } else if (comment.noteId) {
+    await assertBoardWritable(database, comment.noteId, ownerId);
+  }
   return comment;
 }
 

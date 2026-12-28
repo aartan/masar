@@ -10,6 +10,7 @@ Change procedure: update the server code, tests, and the canonical file first;
 then copy the canonical file here, update this repo's client and tests, and
 land both changes in the same coordination window. A drift between the two
 copies, or between either copy and the code, breaks sync in production.
+the code breaks sync in production.
 
 ## Basics
 
@@ -87,6 +88,34 @@ Response: `{ workspaceRevision, nextRevision, hasMore, changes: Array<SyncChange
 cursor to `nextRevision`; if `workspaceRevision < cursor` it resets the cursor
 to 0 and re-pulls. Deletions are tombstones and stay visible in pulls.
 
+### Comment entity (collaboration fields)
+
+Comments target exactly one parent kind and carry a server-assigned author
+identity:
+
+```ts
+interface CommentData {
+  id: string;
+  task_id: string | null; // exactly one of the three targets
+  whiteboard_id: string | null;
+  note_id: string | null;
+  author: string; // ≤80 chars, server-assigned for new comments
+  author_id: string | null; // account id, server-assigned, never client-trusted
+  parent_id: string | null; // reply target, must share the same target
+  body: string; // 1–2,000 chars
+  deleted: boolean; // soft-deleted parent; replies preserved
+  created_at: number;
+  updated_at: number | null;
+}
+```
+
+The server never trusts client-supplied identity: a **new** comment is
+stamped with the session account (`author_id` = user id, `author` = display
+name, truncated to 80 chars); an **update** keeps the stored author; legacy
+rows without `author_id` stay legacy (no fabricated identities). Clients
+applying comments must render the stored author identity and must not assume
+the comment's `author` string identifies the local account.
+
 ### Conflicts
 
 | Method | Path                                            | Body                                 | Response                              |
@@ -146,14 +175,3 @@ restore envelope (`masar-backup` v1), and image endpoint shapes.
   stable per batch, and only acknowledge after the server response.
 - `base_revision`/`client_sequence` are captured when the outbox row is
   created and are never recomputed at push time.
-- Label entities carry `board_id` (nullable) and `project_id` (nullable) in
-  their `data` payload. `board_id` set means a legacy board-scoped label;
-  otherwise `project_id` set means a project label and both null a global
-  label. The API accepts old board-scoped payloads and new scoped ones, and
-  parent checks follow the same rules (board, then project, then none).
-- Task entities carry an optional `code` field (bare Crockford base32, 6–12
-  chars, e.g. `K7F291`; shown in UI/API as `MAS-K7F291`). The server treats it
-  as an opaque field and enforces no uniqueness; each mirror's local database
-  owns the `tasks.code` unique index and reconciles collisions
-  deterministically (canonical UUID-order rule; corrections ride ordinary task
-  updates).

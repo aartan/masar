@@ -327,7 +327,9 @@ async function bootstrapChanges(tx: Transaction): Promise<void> {
      order by task_id, position`,
     `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
      select 'comment', id, 0,
-       json_object('id', id, 'task_id', task_id, 'author', author, 'body', body,
+       json_object('id', id, 'task_id', task_id, 'whiteboard_id', whiteboard_id, 'note_id', note_id,
+                   'author', author, 'author_id', author_id, 'parent_id', parent_id,
+                   'body', body, 'deleted', deleted,
                    'created_at', created_at, 'updated_at', coalesce(updated_at, created_at)),
        coalesce(updated_at, created_at, unixepoch() * 1000)
      from comments
@@ -1207,7 +1209,9 @@ async function queueCurrentEntity(
       from subtasks where id = ?`,
     comment: `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
       select 'comment', id, 0,
-        json_object('id', id, 'task_id', task_id, 'author', author, 'body', body,
+        json_object('id', id, 'task_id', task_id, 'whiteboard_id', whiteboard_id, 'note_id', note_id,
+                    'author', author, 'author_id', author_id, 'parent_id', parent_id,
+                    'body', body, 'deleted', deleted,
                     'created_at', created_at, 'updated_at', coalesce(updated_at, created_at)),
         coalesce(updated_at, created_at, unixepoch() * 1000)
       from comments where id = ?`,
@@ -1667,19 +1671,31 @@ async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<s
       return null;
     }
     case "comment": {
-      const taskId = asString(data.task_id);
-      if (!(await exists(tx, "tasks", taskId))) return "Parent task no longer exists";
+      const taskId = asNullableString(data.task_id);
+      const whiteboardId = asNullableString(data.whiteboard_id);
+      const noteId = asNullableString(data.note_id);
+      if (taskId && !(await exists(tx, "tasks", taskId))) return "Parent task no longer exists";
+      if (whiteboardId && !(await exists(tx, "whiteboards", whiteboardId))) {
+        return "Parent whiteboard no longer exists";
+      }
+      if (noteId && !(await exists(tx, "notes", noteId))) return "Parent note no longer exists";
       await tx.execute({
-        sql: `insert into comments (id, task_id, author, body, created_at, updated_at)
-              values (?, ?, ?, ?, ?, ?)
+        sql: `insert into comments (id, task_id, whiteboard_id, note_id, author, author_id, parent_id, body, deleted, created_at, updated_at)
+              values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               on conflict(id) do update set
-                task_id = excluded.task_id, author = excluded.author, body = excluded.body,
-                updated_at = excluded.updated_at`,
+                task_id = excluded.task_id, whiteboard_id = excluded.whiteboard_id, note_id = excluded.note_id,
+                author = excluded.author, author_id = excluded.author_id, parent_id = excluded.parent_id,
+                body = excluded.body, deleted = excluded.deleted, updated_at = excluded.updated_at`,
         args: [
           change.entityId,
           taskId,
+          whiteboardId,
+          noteId,
           asString(data.author, "You"),
+          asNullableString(data.author_id),
+          asNullableString(data.parent_id),
           asString(data.body, ""),
+          asBoolean(data.deleted) ? 1 : 0,
           toMs(data.created_at, now),
           toMs(data.updated_at, toMs(data.created_at, now)),
         ],

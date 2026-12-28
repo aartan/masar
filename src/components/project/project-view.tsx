@@ -12,11 +12,13 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { CreateBoardDialog } from "@/components/board/create-board-dialog";
 import { PageSurface } from "@/components/layout/page-surface";
+import { CollaboratorsDialog } from "@/components/project/collaborators-dialog";
 import { RenameProjectDialog } from "@/components/project/project-dialogs";
 import {
   CreateFolderDialog,
@@ -54,6 +56,7 @@ import { formatDateTime, formatDueDate, todayIso } from "@/lib/dates";
 import { buildProjectHierarchy } from "@/lib/folder-tree";
 import type { FolderSummary, ProjectDetail } from "@/lib/types";
 import { useCollapsedFolders } from "@/lib/use-collapsed-folders";
+import { useSharedProjects } from "@/lib/use-shared-projects";
 import { cn } from "@/lib/utils";
 
 export function ProjectView({
@@ -64,6 +67,9 @@ export function ProjectView({
   onChanged?: () => void;
 }) {
   const navigate = useNavigate();
+  const { enabled: collaborationEnabled, sharedProjectIds } = useSharedProjects();
+  const isShared = sharedProjectIds.has(initialData.project.id);
+  const [collaboratorsOpen, setCollaboratorsOpen] = React.useState(false);
   const [createBoard, setCreateBoard] = React.useState<{
     open: boolean;
     folderId: string | null;
@@ -126,6 +132,12 @@ export function ProjectView({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="font-display text-2xl font-semibold">{project.name}</h1>
+                {isShared && (
+                  <Badge variant="muted" aria-label="Shared project">
+                    <Users className="size-3" />
+                    Shared
+                  </Badge>
+                )}
                 {project.archived && (
                   <Badge variant="muted">
                     <Archive className="size-3" />
@@ -138,6 +150,12 @@ export function ProjectView({
               </p>
             </div>
             <div className="flex items-center gap-2">
+              {collaborationEnabled && (
+                <Button variant="outline" size="sm" onClick={() => setCollaboratorsOpen(true)}>
+                  <Users className="size-4" />
+                  Collaborators
+                </Button>
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="icon-sm" aria-label="Project actions">
@@ -493,6 +511,15 @@ export function ProjectView({
         onOpenChange={setSettingsOpen}
         onDone={() => onChanged?.()}
       />
+      {collaborationEnabled && (
+        <CollaboratorsDialog
+          projectId={project.id}
+          projectName={project.name}
+          open={collaboratorsOpen}
+          onOpenChange={setCollaboratorsOpen}
+          onChanged={() => onChanged?.()}
+        />
+      )}
       <ProjectBackLink />
     </PageSurface>
   );

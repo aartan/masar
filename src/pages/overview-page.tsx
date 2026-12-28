@@ -27,6 +27,7 @@ import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import { completionPercent } from "@/lib/task-utils";
 import { cn } from "@/lib/utils";
 import type { DashboardData } from "@/lib/types";
+import { InvitesBanner } from "@/components/layout/invites-banner";
 import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
 import { useWorkspace } from "@/components/layout/workspace-provider";
 import { Badge } from "@/components/ui/badge";
@@ -121,6 +122,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
   return (
     <PageSurface scroll>
       <div className="page-pad mx-auto w-full max-w-[1220px] lg:py-10">
+        <InvitesBanner />
         <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="animate-rise">
             <p className="text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">

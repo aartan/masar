@@ -42,6 +42,24 @@ export function BoardPage() {
   );
   const [refreshToken, setRefreshToken] = React.useState(0);
   const showSkeleton = useDelayedLoading(loading);
+  const [viewerRole, setViewerRole] = React.useState(false);
+
+  // Shared-project viewers see the space read-only but may still comment.
+  React.useEffect(() => {
+    const projectId = data?.board.projectId;
+    if (!projectId) return;
+    let cancelled = false;
+    api<{ role: string | null }>(`/api/projects/${projectId}/role`)
+      .then((result) => {
+        if (!cancelled) setViewerRole(result.role === "viewer");
+      })
+      .catch(() => {
+        if (!cancelled) setViewerRole(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.board.projectId]);
 
   useOnSyncComplete(() => {
     void refresh().then((result) => {
@@ -89,7 +107,11 @@ export function BoardPage() {
       ? requestedTask
       : undefined;
   const readOnly =
-    projects.find((project) => project.id === data.board.projectId)?.archived ?? false;
+    (projects.find((project) => project.id === data.board.projectId)?.archived ?? false) ||
+    viewerRole;
+  const canComment = !(
+    projects.find((project) => project.id === data.board.projectId)?.archived ?? false
+  );
 
   if (data.board.type === "whiteboard") {
     return (
@@ -125,6 +147,7 @@ export function BoardPage() {
       initialData={data}
       initialTaskId={initialTaskId}
       readOnly={readOnly}
+      canComment={canComment}
       refreshToken={refreshToken}
     />
   );

@@ -66,6 +66,7 @@ export function TaskDetailSheet({
   boardProjectId,
   open,
   readOnly = false,
+  canComment,
   onOpenChange,
   onTaskUpdated,
   onTaskDeleted,
@@ -79,6 +80,8 @@ export function TaskDetailSheet({
   boardProjectId: string | null;
   open: boolean;
   readOnly?: boolean;
+  /** True when the current user may post comments despite read-only (viewers). */
+  canComment?: boolean;
   onOpenChange: (open: boolean) => void;
   onTaskUpdated: (task: Task) => void;
   onTaskDeleted: (taskId: string) => void;
@@ -970,6 +973,7 @@ export function TaskDetailSheet({
                       comments={detail.comments}
                       createCommentPath={`/api/tasks/${detail.id}/comments`}
                       readOnly={readOnly}
+                      canComment={canComment}
                       onCommentsChange={(next) => {
                         const latest = detailRef.current;
                         if (!latest || latest.id !== detail.id) return;

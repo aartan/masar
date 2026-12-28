@@ -12,6 +12,7 @@ import {
   forgetProject,
   refreshInvites,
   refreshProjectMembers,
+  workspaceRole,
   workspaceUserId,
 } from "@/lib/server/collaboration";
 import {
@@ -61,11 +62,22 @@ collaborationRoutes.get("/collaboration/status", async (_c) => {
   }
 });
 
+collaborationRoutes.get("/projects/:projectId/role", async (c) => {
+  try {
+    return jsonOk({ role: await workspaceRole(getDb(), c.req.param("projectId")) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
 collaborationRoutes.get("/projects/:projectId/members", async (c) => {
   try {
     const db = getDb();
     const projectId = c.req.param("projectId");
-    return jsonOk({ members: await refreshProjectMembers(db, projectId) });
+    return jsonOk({
+      members: await refreshProjectMembers(db, projectId),
+      currentUserId: workspaceUserId(),
+    });
   } catch (error) {
     return handleRouteError(error);
   }

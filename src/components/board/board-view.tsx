@@ -112,11 +112,13 @@ export function BoardView({
   initialData,
   initialTaskId,
   readOnly = false,
+  canComment,
   refreshToken = 0,
 }: {
   initialData: BoardDetail;
   initialTaskId?: string;
   readOnly?: boolean;
+  canComment?: boolean;
   refreshToken?: number;
 }) {
   const navigate = useNavigate();
@@ -1308,6 +1310,7 @@ export function BoardView({
         boardProjectId={board.projectId}
         open={Boolean(selectedTask)}
         readOnly={readOnly}
+        canComment={canComment}
         onOpenChange={handleSheetOpenChange}
         onTaskUpdated={handleTaskUpdated}
         onTaskDeleted={handleTaskDeletedFromSheet}

@@ -22,14 +22,18 @@ export function CommentThreads({
   comments,
   createCommentPath,
   readOnly = false,
+  canComment,
   onCommentsChange,
 }: {
   comments: Comment[];
   /** POST endpoint that creates a top-level comment or a reply. */
   createCommentPath: string;
   readOnly?: boolean;
+  /** Whether the current user may post comments (viewers can). Defaults to !readOnly. */
+  canComment?: boolean;
   onCommentsChange: (next: Comment[]) => void;
 }) {
+  const mayComment = canComment ?? !readOnly;
   const [commentBody, setCommentBody] = React.useState("");
   const [replyBody, setReplyBody] = React.useState("");
   const [replyTo, setReplyTo] = React.useState<{ id: string; author: string } | null>(null);
@@ -124,7 +128,7 @@ export function CommentThreads({
             <span className="text-[10px] text-muted-foreground">
               {formatRelative(comment.createdAt)}
             </span>
-            {!readOnly && comment.canEdit && !comment.deleted && (
+            {comment.canEdit && !comment.deleted && (
               <button
                 type="button"
                 onClick={() => {
@@ -140,7 +144,7 @@ export function CommentThreads({
                 <Pencil className="size-3" />
               </button>
             )}
-            {!readOnly && comment.canDelete && !comment.deleted && (
+            {comment.canDelete && !comment.deleted && (
               <button
                 type="button"
                 onClick={() => void deleteComment(comment)}
@@ -212,7 +216,7 @@ export function CommentThreads({
               {comment.body}
             </p>
           )}
-          {allowReply && !readOnly && !comment.deleted && (
+          {allowReply && mayComment && !comment.deleted && (
             <button
               type="button"
               onClick={() =>
@@ -225,7 +229,7 @@ export function CommentThreads({
               Reply
             </button>
           )}
-          {allowReply && !readOnly && !comment.deleted && replyTo?.id === comment.id && (
+          {allowReply && mayComment && !comment.deleted && replyTo?.id === comment.id && (
             <form onSubmit={addComment} className="mt-2">
               <Textarea
                 value={replyBody}
@@ -295,7 +299,7 @@ export function CommentThreads({
           );
         })}
       </ul>
-      {!readOnly && (
+      {mayComment && (
         <form onSubmit={addComment} className="mt-3">
           <Textarea
             value={commentBody}

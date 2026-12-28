@@ -95,17 +95,36 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   } | null>(null);
   const [promptBusy, setPromptBusy] = React.useState(false);
 
+  const loadInFlightRef = React.useRef<Promise<void> | null>(null);
+  const loadRerunRef = React.useRef(false);
+
+  // Event-driven refreshes can overlap (SSE broadcast + sync completion
+  // arrive within milliseconds of each other). Coalesce them into one
+  // in-flight request: triggers that arrive during a fetch only set the
+  // rerun flag, and the fetch loop runs one trailing pass so the final
+  // state always reflects the latest event without parallel requests.
   const load = React.useCallback(() => {
     if (!enabled) return;
-    api<{ notifications: Notification[] }>("/api/notifications")
-      .then((result) => {
-        setNotifications(result.notifications);
-        setUnread(result.notifications.filter((notification) => !notification.read).length);
-      })
-      .catch(() => {
-        setNotifications([]);
-        setUnread(0);
-      });
+    if (loadInFlightRef.current) {
+      loadRerunRef.current = true;
+      return;
+    }
+    const run = (async () => {
+      do {
+        loadRerunRef.current = false;
+        try {
+          const result = await api<{ notifications: Notification[] }>("/api/notifications");
+          setNotifications(result.notifications);
+          setUnread(result.notifications.filter((notification) => !notification.read).length);
+        } catch {
+          setNotifications([]);
+          setUnread(0);
+        }
+      } while (loadRerunRef.current);
+    })().finally(() => {
+      loadInFlightRef.current = null;
+    });
+    loadInFlightRef.current = run;
   }, [enabled]);
 
   React.useEffect(() => {

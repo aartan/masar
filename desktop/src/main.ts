@@ -38,6 +38,7 @@ import {
   userDataDirectory,
 } from "./paths";
 import { PremiumApiClient, PremiumApiError } from "./premium/client";
+import { EntitlementCache } from "./premium/entitlement-cache";
 import { probeRemoteData } from "./premium/initial-sync";
 import { removeSyncMirrorFiles, syncMirrorFileName } from "./premium/local-data";
 import {
@@ -129,8 +130,19 @@ function getRestoreJournalStore(): RestoreJournalStore {
   return restoreJournalStore;
 }
 
+/**
+ * One entitlement fetch per minute, shared by the sync engine (per cycle)
+ * and the renderer's premium-status reads. The server still enforces
+ * entitlement on every push, so a cached read never authorizes a stale write.
+ */
+const entitlementCache = new EntitlementCache(() => {
+  if (!premiumClient) throw new Error("No premium session.");
+  return premiumClient.entitlement();
+});
+
 const syncEngine = new SyncEngine({
   getClient: () => (deletingPremiumAccount || restoringWorkspace ? null : premiumClient),
+  getEntitlement: () => entitlementCache.get(),
   getLocalOrigin: () => localApiOrigin || origin,
   isOnline: () => net.isOnline(),
   log,
@@ -152,6 +164,7 @@ function handleSessionExpired(): void {
   const expired = session;
   session = null;
   premiumClient = null;
+  entitlementCache.invalidate();
   clearPremiumSession();
   syncEngine.disconnect();
   log(`[premium] session expired for ${expired.user.email}`);
@@ -186,7 +199,7 @@ async function getPremiumStatus(): Promise<PremiumStatus> {
   const client = premiumClient;
   if (!currentSession || !client) return disconnectedStatus();
   try {
-    const billing = await client.entitlement();
+    const billing = await entitlementCache.get();
     return {
       connected: true,
       user: currentSession.user,
@@ -638,6 +651,7 @@ function expireSession(): void {
   clearPremiumSession();
   session = null;
   premiumClient = null;
+  entitlementCache.invalidate();
   syncEngine.disconnect();
 }
 
@@ -713,6 +727,7 @@ async function adoptSession(auth: {
   savePremiumSession(next);
   session = next;
   premiumClient = new PremiumApiClient(activeApiUrl, auth.token);
+  entitlementCache.invalidate();
   syncEngine.disconnect();
   startRealtimeEvents();
   try {

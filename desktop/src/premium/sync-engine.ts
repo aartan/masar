@@ -4,6 +4,7 @@ import type { SyncStatus } from "../../../src/lib/premium-types";
 import type { LocalSyncChange, SyncStateView } from "../../../src/sync/local";
 import {
   PremiumApiError,
+  type BillingStatusResponse,
   type PremiumApiClient,
   type PushChange,
   type RemoteConflictView,
@@ -18,6 +19,8 @@ interface LocalApplyResponse {
 
 interface SyncEngineOptions {
   getClient(): PremiumApiClient | null;
+  /** Entitlement check, typically a short-TTL cache shared with the UI. */
+  getEntitlement(): Promise<BillingStatusResponse>;
   getLocalOrigin(): string;
   isOnline(): boolean;
   log(line: string): void;
@@ -165,7 +168,7 @@ export class SyncEngine {
 
     try {
       const me = await client.me();
-      const billing = await client.entitlement();
+      const billing = await this.options.getEntitlement();
       const localState = await this.prepare(me.user.id);
 
       if (!billing.entitlement.entitled) {

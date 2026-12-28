@@ -515,6 +515,7 @@ function engineFor(
 ): SyncEngine {
   return new SyncEngine({
     getClient: () => client as PremiumApiClient,
+    getEntitlement: () => (client as PremiumApiClient).entitlement(),
     getLocalOrigin: () => origin,
     isOnline: () => true,
     log: () => undefined,

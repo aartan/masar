@@ -111,12 +111,15 @@ function readStoredView(): ViewMode {
 export function BoardView({
   initialData,
   initialTaskId,
+  initialCommentId,
   readOnly = false,
   canComment,
   refreshToken = 0,
 }: {
   initialData: BoardDetail;
   initialTaskId?: string;
+  /** Notification comment target that rides along with `initialTaskId`. */
+  initialCommentId?: string | null;
   readOnly?: boolean;
   canComment?: boolean;
   refreshToken?: number;
@@ -1311,6 +1314,7 @@ export function BoardView({
         open={Boolean(selectedTask)}
         readOnly={readOnly}
         canComment={canComment}
+        targetCommentId={initialCommentId}
         onOpenChange={handleSheetOpenChange}
         onTaskUpdated={handleTaskUpdated}
         onTaskDeleted={handleTaskDeletedFromSheet}

@@ -52,11 +52,17 @@ export function NoteView({
   board: initialBoard,
   readOnly: readOnlyProp,
   canComment,
+  targetCommentId = null,
 }: {
   board: BoardSummary;
   /** Viewer/unknown-permission gating resolved by the board page. */
   readOnly?: boolean;
   canComment?: boolean;
+  /**
+   * A notification comment target: opens the comments panel on arrival so
+   * the panel can scroll to and highlight the exact comment.
+   */
+  targetCommentId?: string | null;
 }) {
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
@@ -96,6 +102,16 @@ export function NoteView({
     () => setPanel((current) => (current === "comments" ? "none" : current)),
     [],
   );
+
+  // Notification click-through: arriving with a comment target opens the
+  // comments panel so its content can scroll to the comment. Prop-to-state
+  // sync happens during render (the target only changes when the URL does),
+  // so a manual close stays closed until a new target arrives.
+  const [prevTargetCommentId, setPrevTargetCommentId] = React.useState(targetCommentId);
+  if (prevTargetCommentId !== targetCommentId) {
+    setPrevTargetCommentId(targetCommentId);
+    if (targetCommentId) setPanel("comments");
+  }
   const online = useOnline();
 
   const [editor, setEditor] = React.useState<BlockNoteEditor | null>(null);
@@ -634,6 +650,7 @@ export function NoteView({
             readOnly={readOnly}
             canComment={canComment ?? !archived}
             onClose={closeComments}
+            targetCommentId={targetCommentId}
           />
         </div>
         <ImageUploadDock uploads={uploads} onRetry={handleUploadRetry} />

@@ -119,6 +119,9 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   }, [load]);
 
   async function openNotification(notification: Notification) {
+    // Navigation proceeds immediately: leave the menu behind so the
+    // destination is immediately visible and interactive.
+    setOpen(false);
     try {
       await api(`/api/notifications/${notification.id}/read`, { method: "POST" });
     } catch {
@@ -193,15 +196,18 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
       spaceAvailable,
       boardId,
       taskId,
+      commentId: isSpaceComment ? notification.commentId : null,
       projectId: notification.projectId,
       projectAvailable,
       projectMember: notification.projectId != null && sharedProjectIds.has(notification.projectId),
     });
 
     if (route.kind === "space") {
-      navigate(
-        route.taskId ? `/boards/${route.boardId}?task=${route.taskId}` : `/boards/${route.boardId}`,
-      );
+      const params = new URLSearchParams();
+      if (route.taskId) params.set("task", route.taskId);
+      if (route.commentId) params.set("comment", route.commentId);
+      const query = params.size > 0 ? `?${params.toString()}` : "";
+      navigate(`/boards/${route.boardId}${query}`);
       return;
     }
     if (route.kind === "project") {

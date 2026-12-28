@@ -182,6 +182,13 @@ Deleting an account that owns shared projects is rejected with 409
 | `removed`           | The removed member.                                                                                                                                   |
 | `owner_transferred` | The previous owner and the new owner.                                                                                                                 |
 
+Notification payload fields: `comment`/`reply` notifications carry
+`entityType`/`entityId` identifying the **content** the comment belongs to
+(`task`, `whiteboard` or `note`) and `commentId` identifying the exact comment
+row to highlight — the reply itself for replies, including nested replies.
+`projectId`/`projectName` identify the shared project. Clients resolve the
+destination from the target fields and the precise comment from `commentId`.
+
 Notifications are never broadcast to every project member. Dedupe keys derive
 from the event's natural identity (comment id, audit id), so retries and
 replays cannot create duplicates.

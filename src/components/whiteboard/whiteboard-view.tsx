@@ -153,11 +153,17 @@ export function WhiteboardView({
   board: initialBoard,
   readOnly: readOnlyProp,
   canComment,
+  targetCommentId = null,
 }: {
   board: BoardSummary;
   /** Viewer/unknown-permission gating resolved by the board page. */
   readOnly?: boolean;
   canComment?: boolean;
+  /**
+   * A notification comment target: opens the comments panel on arrival so
+   * the panel can scroll to and highlight the exact comment.
+   */
+  targetCommentId?: string | null;
 }) {
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
@@ -185,6 +191,15 @@ export function WhiteboardView({
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [commentsOpen, setCommentsOpen] = React.useState(false);
+  // Notification click-through: arriving with a comment target opens the
+  // comments panel so its content can scroll to the comment. Prop-to-state
+  // sync happens during render (the target only changes when the URL does),
+  // so a manual close stays closed until a new target arrives.
+  const [prevTargetCommentId, setPrevTargetCommentId] = React.useState(targetCommentId);
+  if (prevTargetCommentId !== targetCommentId) {
+    setPrevTargetCommentId(targetCommentId);
+    if (targetCommentId) setCommentsOpen(true);
+  }
   /** Tracks the board id for the save loop. BoardPage mounts this component
    * with `key={boardId}`, so the id never changes while mounted. */
   const boardIdRef = React.useRef(initialBoard.id);
@@ -1009,6 +1024,7 @@ export function WhiteboardView({
           <CommentsPanel
             boardId={board.id}
             open={commentsOpen}
+            targetCommentId={targetCommentId}
             readOnly={readOnly}
             canComment={canComment ?? !archived}
             onClose={() => setCommentsOpen(false)}

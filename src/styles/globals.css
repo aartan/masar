@@ -344,6 +344,21 @@
     animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
 
+  /* Notification click-through: the target comment pulses once so the eye
+     finds it after the automatic scroll. Pure CSS — no timers to clear. */
+  .comment-target-highlight {
+    animation: comment-target-highlight 2.4s ease-out both;
+  }
+
+  @keyframes comment-target-highlight {
+    0% {
+      background-color: color-mix(in oklab, var(--primary) 30%, transparent);
+    }
+    100% {
+      background-color: color-mix(in oklab, var(--muted) 45%, transparent);
+    }
+  }
+
   .animate-fade {
     animation: fade 0.25s ease-out both;
   }

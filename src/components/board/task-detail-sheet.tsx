@@ -49,6 +49,7 @@ import { api, errorMessage } from "@/lib/client-api";
 import { formatDateTime } from "@/lib/dates";
 import type { Priority } from "@/lib/constants";
 import { createLabelForBoard, createProjectLabel, type LabelDraft } from "@/lib/labels";
+import { scrollElementIntoContainer } from "@/lib/scroll-into-container";
 import type {
   BoardColumn,
   Label as BoardLabel,
@@ -72,6 +73,7 @@ export function TaskDetailSheet({
   onTaskDeleted,
   onTaskDuplicated,
   onLabelCreated,
+  targetCommentId = null,
 }: {
   task: Task | null;
   columns: BoardColumn[];
@@ -87,6 +89,12 @@ export function TaskDetailSheet({
   onTaskDeleted: (taskId: string) => void;
   onTaskDuplicated: (task: Task) => void;
   onLabelCreated: (label: BoardLabel) => void;
+  /**
+   * A notification comment target: once the task detail (with its embedded
+   * comments) has loaded, the matching comment or reply is scrolled into
+   * view inside this sheet and briefly highlighted. Only the sheet scrolls.
+   */
+  targetCommentId?: string | null;
 }) {
   const taskId = task?.id ?? null;
   const [detail, setDetail] = React.useState<TaskDetail | null>(null);
@@ -95,6 +103,7 @@ export function TaskDetailSheet({
   const [codeCopied, setCodeCopied] = React.useState(false);
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const bodyRef = React.useRef<HTMLDivElement | null>(null);
   const [subtaskTitle, setSubtaskTitle] = React.useState("");
   const [subtaskEdit, setSubtaskEdit] = React.useState<{
     id: string;
@@ -173,6 +182,25 @@ export function TaskDetailSheet({
     const timeout = window.setTimeout(() => void loadTask(taskId), 0);
     return () => window.clearTimeout(timeout);
   }, [open, taskId, loadTask]);
+
+  // Scroll to the notification's comment target only once the detail (and its
+  // embedded comments) has rendered. The effect runs after the commit that
+  // rendered the rows — no timers, no assumptions about loading order. The
+  // sheet body is the only container scrolled; the board behind it stays put.
+  // A target that no longer exists (deleted comment) simply never matches.
+  // The target lives in the URL (`?comment=`), so closing the sheet (which
+  // clears the URL) or opening it manually drops the target: normal task
+  // navigation never re-scrolls to an old comment.
+  React.useEffect(() => {
+    if (!targetCommentId || !detail || detail.id !== taskId) return;
+    const container = bodyRef.current;
+    if (!container) return;
+    const target = Array.from(container.querySelectorAll<HTMLElement>("[data-comment-id]")).find(
+      (row) => row.getAttribute("data-comment-id") === targetCommentId,
+    );
+    if (!target) return;
+    scrollElementIntoContainer(target, container);
+  }, [targetCommentId, detail, taskId]);
 
   React.useEffect(() => {
     if (!titleRef.current) return;
@@ -621,7 +649,7 @@ export function TaskDetailSheet({
               </div>
             </div>
           ) : detail && detail.id === taskId ? (
-            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+            <div ref={bodyRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
               <div className="px-5 pt-5 pb-8 sm:px-6">
                 <div className="flex items-start gap-2">
                   <textarea
@@ -974,6 +1002,7 @@ export function TaskDetailSheet({
                       createCommentPath={`/api/tasks/${detail.id}/comments`}
                       readOnly={readOnly}
                       canComment={canComment}
+                      targetCommentId={targetCommentId}
                       onCommentsChange={(next) => {
                         const latest = detailRef.current;
                         if (!latest || latest.id !== detail.id) return;

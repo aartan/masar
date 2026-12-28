@@ -24,6 +24,7 @@ export function CommentThreads({
   readOnly = false,
   canComment,
   onCommentsChange,
+  targetCommentId = null,
 }: {
   comments: Comment[];
   /** POST endpoint that creates a top-level comment or a reply. */
@@ -32,6 +33,11 @@ export function CommentThreads({
   /** Whether the current user may post comments (viewers can). Defaults to !readOnly. */
   canComment?: boolean;
   onCommentsChange: (next: Comment[]) => void;
+  /**
+   * The comment (or reply) a notification pointed at. Its row gets a brief
+   * highlight; the owning surface scrolls it into view once rendered.
+   */
+  targetCommentId?: string | null;
 }) {
   const mayComment = canComment ?? !readOnly;
   const [commentBody, setCommentBody] = React.useState("");
@@ -211,6 +217,7 @@ export function CommentThreads({
               className={cn(
                 "mt-1 rounded-lg rounded-tl-sm bg-muted/45 px-2.5 py-2 text-[12px] leading-relaxed whitespace-pre-wrap",
                 comment.deleted ? "text-muted-foreground/70 italic" : "text-foreground/85",
+                targetCommentId === comment.id && "comment-target-highlight",
               )}
             >
               {comment.body}
@@ -282,14 +289,18 @@ export function CommentThreads({
         {threads.parents.map((comment) => {
           const replies = threads.children.get(comment.id) ?? [];
           return (
-            <li key={comment.id} className="group/comment">
+            <li key={comment.id} className="group/comment" data-comment-id={comment.id}>
               <div className="flex gap-2.5">
                 {renderCommentRow(comment, "group-hover/comment", true)}
               </div>
               {replies.length > 0 && (
                 <ul className="mt-3 ml-[18px] space-y-3 border-l border-border/40 pl-3">
                   {replies.map((reply) => (
-                    <li key={reply.id} className="group/reply flex gap-2.5">
+                    <li
+                      key={reply.id}
+                      className="group/reply flex gap-2.5"
+                      data-comment-id={reply.id}
+                    >
                       {renderCommentRow(reply, "group-hover/reply", false)}
                     </li>
                   ))}

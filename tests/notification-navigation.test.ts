@@ -5,18 +5,20 @@ import {
   type NotificationNavigationInput,
 } from "@/lib/notification-navigation";
 
+const baseInput: NotificationNavigationInput = {
+  hasSpaceTarget: true,
+  spaceAvailable: true,
+  boardId: "board-1",
+  taskId: null,
+  commentId: null,
+  projectId: "project-1",
+  projectAvailable: true,
+  projectMember: true,
+};
+
 describe("planNotificationRoute", () => {
   it("navigates to the space with a task deep-link when available", () => {
-    const input: NotificationNavigationInput = {
-      hasSpaceTarget: true,
-      spaceAvailable: true,
-      boardId: "board-1",
-      taskId: "task-1",
-      projectId: "project-1",
-      projectAvailable: true,
-      projectMember: true,
-    };
-    expect(planNotificationRoute(input)).toEqual({
+    expect(planNotificationRoute({ ...baseInput, taskId: "task-1" })).toEqual({
       kind: "space",
       boardId: "board-1",
       taskId: "task-1",
@@ -24,80 +26,98 @@ describe("planNotificationRoute", () => {
   });
 
   it("navigates to the space for whiteboard/note comments", () => {
-    const input: NotificationNavigationInput = {
-      hasSpaceTarget: true,
-      spaceAvailable: true,
+    expect(planNotificationRoute(baseInput)).toEqual({ kind: "space", boardId: "board-1" });
+  });
+
+  it("carries the comment target next to the task deep-link", () => {
+    expect(
+      planNotificationRoute({ ...baseInput, taskId: "task-1", commentId: "comment-1" }),
+    ).toEqual({
+      kind: "space",
       boardId: "board-1",
-      taskId: null,
-      projectId: "project-1",
-      projectAvailable: true,
-      projectMember: true,
-    };
-    expect(planNotificationRoute(input)).toEqual({ kind: "space", boardId: "board-1" });
+      taskId: "task-1",
+      commentId: "comment-1",
+    });
+  });
+
+  it("carries the comment target for a note or whiteboard space", () => {
+    expect(planNotificationRoute({ ...baseInput, commentId: "comment-2" })).toEqual({
+      kind: "space",
+      boardId: "board-1",
+      commentId: "comment-2",
+    });
+  });
+
+  it("drops the comment target when the space cannot be resolved", () => {
+    expect(
+      planNotificationRoute({
+        ...baseInput,
+        spaceAvailable: false,
+        boardId: null,
+        taskId: "task-1",
+        commentId: "comment-3",
+      }),
+    ).toEqual({ kind: "project", projectId: "project-1" });
   });
 
   it("falls back to the project page when the space is not local yet", () => {
-    const input: NotificationNavigationInput = {
-      hasSpaceTarget: true,
-      spaceAvailable: false,
-      boardId: null,
-      taskId: "task-1",
-      projectId: "project-1",
-      projectAvailable: true,
-      projectMember: true,
-    };
-    expect(planNotificationRoute(input)).toEqual({ kind: "project", projectId: "project-1" });
+    expect(
+      planNotificationRoute({
+        ...baseInput,
+        spaceAvailable: false,
+        boardId: null,
+        taskId: "task-1",
+      }),
+    ).toEqual({ kind: "project", projectId: "project-1" });
   });
 
   it("reports still-syncing for a member whose project has not downloaded", () => {
-    const input: NotificationNavigationInput = {
-      hasSpaceTarget: true,
-      spaceAvailable: false,
-      boardId: null,
-      taskId: null,
-      projectId: "project-1",
-      projectAvailable: false,
-      projectMember: true,
-    };
-    expect(planNotificationRoute(input)).toEqual({ kind: "none", reason: "syncing" });
+    expect(
+      planNotificationRoute({
+        ...baseInput,
+        spaceAvailable: false,
+        boardId: null,
+        projectAvailable: false,
+      }),
+    ).toEqual({ kind: "none", reason: "syncing" });
   });
 
   it("reports unavailable for deleted or revoked content", () => {
-    const input: NotificationNavigationInput = {
-      hasSpaceTarget: true,
-      spaceAvailable: false,
-      boardId: null,
-      taskId: null,
-      projectId: "project-1",
-      projectAvailable: false,
-      projectMember: false,
-    };
-    expect(planNotificationRoute(input)).toEqual({ kind: "none", reason: "unavailable" });
+    expect(
+      planNotificationRoute({
+        ...baseInput,
+        spaceAvailable: false,
+        boardId: null,
+        projectAvailable: false,
+        projectMember: false,
+      }),
+    ).toEqual({ kind: "none", reason: "unavailable" });
   });
 
   it("reports unavailable for membership events without a local project", () => {
-    const input: NotificationNavigationInput = {
-      hasSpaceTarget: false,
-      spaceAvailable: false,
-      boardId: null,
-      taskId: null,
-      projectId: "project-1",
-      projectAvailable: false,
-      projectMember: false,
-    };
-    expect(planNotificationRoute(input)).toEqual({ kind: "none", reason: "unavailable" });
+    expect(
+      planNotificationRoute({
+        ...baseInput,
+        hasSpaceTarget: false,
+        spaceAvailable: false,
+        boardId: null,
+        projectAvailable: false,
+        projectMember: false,
+      }),
+    ).toEqual({ kind: "none", reason: "unavailable" });
   });
 
   it("never navigates with a board id the workspace does not hold", () => {
-    const input: NotificationNavigationInput = {
-      hasSpaceTarget: true,
-      spaceAvailable: false,
-      boardId: null,
-      taskId: "task-1",
-      projectId: null,
-      projectAvailable: false,
-      projectMember: false,
-    };
-    expect(planNotificationRoute(input)).toEqual({ kind: "none", reason: "unavailable" });
+    expect(
+      planNotificationRoute({
+        ...baseInput,
+        spaceAvailable: false,
+        boardId: null,
+        taskId: "task-1",
+        projectId: null,
+        projectAvailable: false,
+        projectMember: false,
+      }),
+    ).toEqual({ kind: "none", reason: "unavailable" });
   });
 });

@@ -130,6 +130,8 @@ export function BoardPage() {
       requestedTask && data.tasks.some((task) => task.id === requestedTask)
         ? requestedTask
         : undefined;
+    const requestedComment = searchParams.get("comment") ?? undefined;
+    const initialCommentId = requestedComment || undefined;
     const archived =
       projects.find((project) => project.id === data.board.projectId)?.archived ?? false;
     const readOnly =
@@ -155,6 +157,7 @@ export function BoardPage() {
             board={data.board}
             readOnly={readOnly}
             canComment={canComment}
+            targetCommentId={initialCommentId}
           />
         </React.Suspense>
       );
@@ -167,7 +170,13 @@ export function BoardPage() {
             </PageSkeleton>
           }
         >
-          <NoteView key={boardId} board={data.board} readOnly={readOnly} canComment={canComment} />
+          <NoteView
+            key={boardId}
+            board={data.board}
+            readOnly={readOnly}
+            canComment={canComment}
+            targetCommentId={initialCommentId}
+          />
         </React.Suspense>
       );
     } else {
@@ -176,6 +185,7 @@ export function BoardPage() {
           key={`${boardId}:${initialTaskId ?? ""}`}
           initialData={data}
           initialTaskId={initialTaskId}
+          initialCommentId={initialCommentId}
           readOnly={readOnly}
           canComment={canComment}
           refreshToken={refreshToken}

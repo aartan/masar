@@ -10,6 +10,7 @@ import { api } from "@/lib/client-api";
 import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
+import { boardReadOnly, type CollaboratorRole } from "@/lib/viewer-readonly";
 import type { BoardDetail } from "@/lib/types";
 
 // Excalidraw is heavy; load the whiteboard view only when a whiteboard board
@@ -42,24 +43,39 @@ export function BoardPage() {
   );
   const [refreshToken, setRefreshToken] = React.useState(0);
   const showSkeleton = useDelayedLoading(loading);
-  const [viewerRole, setViewerRole] = React.useState(false);
+  const [viewerRole, setViewerRole] = React.useState<CollaboratorRole | null>(null);
+  const [roleResolved, setRoleResolved] = React.useState(false);
+  const [roleRefreshToken, setRoleRefreshToken] = React.useState(0);
 
   // Shared-project viewers see the space read-only but may still comment.
+  // Unknown permission state (null while unresolved) renders read-only.
   React.useEffect(() => {
     const projectId = data?.board.projectId;
     if (!projectId) return;
     let cancelled = false;
-    api<{ role: string | null }>(`/api/projects/${projectId}/role`)
+    api<{ role: string | null; resolved: boolean }>(`/api/projects/${projectId}/role`)
       .then((result) => {
-        if (!cancelled) setViewerRole(result.role === "viewer");
+        if (!cancelled) {
+          setViewerRole((result.role as CollaboratorRole | null) ?? null);
+          setRoleResolved(result.resolved);
+        }
       })
       .catch(() => {
-        if (!cancelled) setViewerRole(false);
+        if (!cancelled) {
+          setViewerRole(null);
+          setRoleResolved(false);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [data?.board.projectId]);
+  }, [data?.board.projectId, roleRefreshToken]);
+
+  useOnSyncComplete(() => {
+    // Membership may have changed (acceptance, role change, revocation): the
+    // read-only state must never go stale.
+    setRoleRefreshToken((value) => value + 1);
+  });
 
   useOnSyncComplete(() => {
     void refresh().then((result) => {
@@ -106,12 +122,14 @@ export function BoardPage() {
     requestedTask && data.tasks.some((task) => task.id === requestedTask)
       ? requestedTask
       : undefined;
-  const readOnly =
-    (projects.find((project) => project.id === data.board.projectId)?.archived ?? false) ||
-    viewerRole;
-  const canComment = !(
-    projects.find((project) => project.id === data.board.projectId)?.archived ?? false
-  );
+  const archived =
+    projects.find((project) => project.id === data.board.projectId)?.archived ?? false;
+  const readOnly = boardReadOnly({
+    archived,
+    role: viewerRole,
+    resolved: roleResolved,
+  });
+  const canComment = !archived;
 
   if (data.board.type === "whiteboard") {
     return (
@@ -122,7 +140,12 @@ export function BoardPage() {
           </PageSkeleton>
         }
       >
-        <WhiteboardView key={boardId} board={data.board} />
+        <WhiteboardView
+          key={boardId}
+          board={data.board}
+          readOnly={readOnly}
+          canComment={canComment}
+        />
       </React.Suspense>
     );
   }
@@ -136,7 +159,7 @@ export function BoardPage() {
           </PageSkeleton>
         }
       >
-        <NoteView key={boardId} board={data.board} />
+        <NoteView key={boardId} board={data.board} readOnly={readOnly} canComment={canComment} />
       </React.Suspense>
     );
   }

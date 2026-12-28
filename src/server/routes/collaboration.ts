@@ -14,7 +14,7 @@ import {
   forgetProject,
   refreshInvites,
   refreshProjectMembers,
-  workspaceRole,
+  resolveProjectRole,
   workspaceUserId,
 } from "@/lib/server/collaboration";
 import {
@@ -86,7 +86,8 @@ collaborationRoutes.get("/collaboration/status", async (_c) => {
 
 collaborationRoutes.get("/projects/:projectId/role", async (c) => {
   try {
-    return jsonOk({ role: await workspaceRole(getDb(), c.req.param("projectId")) });
+    const result = await resolveProjectRole(getDb(), c.req.param("projectId"));
+    return jsonOk({ role: result.role, resolved: result.resolved });
   } catch (error) {
     return handleRouteError(error);
   }

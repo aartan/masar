@@ -18,24 +18,35 @@ export function CommentsPanel({
   boardId,
   open,
   readOnly = false,
+  canComment,
   onClose,
 }: {
   boardId: string;
   open: boolean;
   readOnly?: boolean;
+  canComment?: boolean;
   onClose: () => void;
 }) {
   if (!open) return null;
-  return <CommentsPanelContent boardId={boardId} readOnly={readOnly} onClose={onClose} />;
+  return (
+    <CommentsPanelContent
+      boardId={boardId}
+      readOnly={readOnly}
+      canComment={canComment}
+      onClose={onClose}
+    />
+  );
 }
 
 function CommentsPanelContent({
   boardId,
   readOnly,
+  canComment,
   onClose,
 }: {
   boardId: string;
   readOnly: boolean;
+  canComment?: boolean;
   onClose: () => void;
 }) {
   const [comments, setComments] = React.useState<Comment[] | null>(null);
@@ -92,6 +103,7 @@ function CommentsPanelContent({
             comments={comments ?? []}
             createCommentPath={`/api/boards/${boardId}/comments`}
             readOnly={readOnly}
+            canComment={canComment}
             onCommentsChange={setComments}
           />
         )}

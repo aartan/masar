@@ -149,7 +149,16 @@ function unsupportedUploadFiles(files: File[]): File[] {
   });
 }
 
-export function WhiteboardView({ board: initialBoard }: { board: BoardSummary }) {
+export function WhiteboardView({
+  board: initialBoard,
+  readOnly: readOnlyProp,
+  canComment,
+}: {
+  board: BoardSummary;
+  /** Viewer/unknown-permission gating resolved by the board page. */
+  readOnly?: boolean;
+  canComment?: boolean;
+}) {
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
   const { projects, refresh, imageStorage } = useWorkspace();
@@ -160,7 +169,8 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     setPrevInitialBoard(initialBoard);
     setBoard(initialBoard);
   }
-  const readOnly = projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const archived = projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const readOnly = readOnlyProp ?? archived;
 
   /** Read through a ref so toggling the setting never reloads the scene. */
   const rememberViewportRef = React.useRef(board.rememberViewport === true);
@@ -1000,6 +1010,7 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
             boardId={board.id}
             open={commentsOpen}
             readOnly={readOnly}
+            canComment={canComment ?? !archived}
             onClose={() => setCommentsOpen(false)}
           />
         </div>

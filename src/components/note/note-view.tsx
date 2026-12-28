@@ -48,7 +48,16 @@ import { useOnline } from "@/lib/use-online";
 import type { ImageUploadItem } from "@/lib/use-image-uploads";
 import type { BoardSummary, NoteFormat } from "@/lib/types";
 
-export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
+export function NoteView({
+  board: initialBoard,
+  readOnly: readOnlyProp,
+  canComment,
+}: {
+  board: BoardSummary;
+  /** Viewer/unknown-permission gating resolved by the board page. */
+  readOnly?: boolean;
+  canComment?: boolean;
+}) {
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
   const { projects, refresh, imageStorage } = useWorkspace();
@@ -58,7 +67,8 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     setPrevInitialBoard(initialBoard);
     setBoard(initialBoard);
   }
-  const readOnly = projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const archived = projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const readOnly = readOnlyProp ?? archived;
 
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
@@ -598,6 +608,7 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
             boardId={board.id}
             open={commentsOpen}
             readOnly={readOnly}
+            canComment={canComment ?? !archived}
             onClose={() => setCommentsOpen(false)}
           />
         </div>

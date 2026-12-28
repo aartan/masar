@@ -5,6 +5,8 @@ import { projectInvites, projectMemberships } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import {
   collaborationClientFromEnv,
+  collaborationEnabled,
+  type CollaborationClient,
   type CollaboratorRole,
   type InviteRole,
 } from "@/lib/server/premium-collaboration";
@@ -42,8 +44,9 @@ export function workspaceUserId(env: NodeJS.ProcessEnv = process.env): string | 
 export async function refreshProjectMembers(
   database: AppDatabase,
   projectId: string,
+  clientOverride?: CollaborationClient,
 ): Promise<CachedMember[]> {
-  const client = collaborationClientFromEnv();
+  const client = clientOverride ?? collaborationClientFromEnv();
   if (!client) throw new ApiError("Sign in to manage project members.", 401);
   const members = await client.listMembers(projectId);
   await database.transaction(async (tx) => {
@@ -104,6 +107,43 @@ export async function workspaceRole(
 }
 
 /**
+ * Resolve the workspace user's role in a project, consulting the premium API
+ * when the local cache is empty (first render after acceptance, before any
+ * refresh). The result is cached, so later resolutions — including offline —
+ * use the local copy. `resolved` is false only when the authoritative lookup
+ * failed (unreachable API, or the project has not been pushed yet); callers
+ * must treat unresolved permissions as read-only.
+ */
+export async function resolveProjectRole(
+  database: AppDatabase,
+  projectId: string,
+  clientOverride?: CollaborationClient,
+): Promise<{ role: CollaboratorRole | null; resolved: boolean }> {
+  const cached = await workspaceRole(database, projectId);
+  if (cached) return { role: cached, resolved: true };
+  const cachedRows = await database
+    .select({ userId: projectMemberships.userId })
+    .from(projectMemberships)
+    .where(eq(projectMemberships.projectId, projectId))
+    .limit(1);
+  if (cachedRows.length > 0) return { role: null, resolved: true };
+
+  const client = clientOverride ?? collaborationClientFromEnv();
+  if (!client || (clientOverride === undefined && !collaborationEnabled())) {
+    // The free local workspace has no shared projects: unshared by
+    // definition, and fully resolved.
+    return { role: null, resolved: true };
+  }
+
+  try {
+    await refreshProjectMembers(database, projectId, client);
+    return { role: await workspaceRole(database, projectId), resolved: true };
+  } catch {
+    return { role: null, resolved: false };
+  }
+}
+
+/**
  * Local enforcement of the viewer role. The premium API is the authority;
  * this gate stops the UI from corrupting local state before a push is
  * rejected. `commentsOnly` passes comments through — viewers may comment.
@@ -154,10 +194,29 @@ export async function cachedInvites(database: AppDatabase): Promise<CachedInvite
   }));
 }
 
-export async function acceptInvite(database: AppDatabase, inviteId: string): Promise<void> {
-  const client = collaborationClientFromEnv();
+export async function acceptInvite(
+  database: AppDatabase,
+  inviteId: string,
+  clientOverride?: CollaborationClient,
+): Promise<void> {
+  const client = clientOverride ?? collaborationClientFromEnv();
   if (!client) throw new ApiError("Sign in to accept project invitations.", 401);
+  const [invite] = await database
+    .select({ projectId: projectInvites.projectId })
+    .from(projectInvites)
+    .where(eq(projectInvites.id, inviteId))
+    .limit(1);
   await client.acceptInvite(inviteId);
+  // Populate the membership cache immediately so permission resolution never
+  // starts from an unknown state on the first render after acceptance.
+  if (invite?.projectId) {
+    try {
+      await refreshProjectMembers(database, invite.projectId, client);
+    } catch {
+      // Cache population is best-effort: the role endpoint's authoritative
+      // fallback resolves it on first use.
+    }
+  }
   await database.delete(projectInvites).where(eq(projectInvites.id, inviteId));
 }
 

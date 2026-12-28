@@ -52,6 +52,7 @@ import {
 } from "./premium/restore";
 import { createFileRestoreJournalStore } from "./premium/restore-journal";
 import { SyncEngine } from "./premium/sync-engine";
+import { subscribeToEvents } from "./premium/events";
 import {
   clearPremiumSession,
   loadPremiumSession,
@@ -572,7 +573,10 @@ async function bootstrap(): Promise<void> {
     const startupRestoreWarning = await resumePendingRestoreOnStartup();
     createWindow();
     syncEngine.start();
-    if (session) void syncEngine.syncNow("startup");
+    if (session) {
+      void syncEngine.syncNow("startup");
+      startRealtimeEvents();
+    }
     showStartupRestoreWarning(startupRestoreWarning);
     return;
   }
@@ -600,7 +604,10 @@ async function bootstrap(): Promise<void> {
   createWindow();
   watchServerExit(server!);
   syncEngine.start();
-  if (session) void syncEngine.syncNow("startup");
+  if (session) {
+    void syncEngine.syncNow("startup");
+    startRealtimeEvents();
+  }
   showStartupRestoreWarning(startupRestoreWarning);
 }
 
@@ -626,10 +633,55 @@ function requireClient(): PremiumApiClient {
 }
 
 function expireSession(): void {
+  stopRealtimeEvents();
   clearPremiumSession();
   session = null;
   premiumClient = null;
   syncEngine.disconnect();
+}
+
+/**
+ * SSE subscription for near-real-time collaboration triggers. The main
+ * process owns the connection (it holds the token); events prompt an
+ * incremental sync and refresh the renderer's notification centre.
+ */
+let realtimeAbort: AbortController | null = null;
+
+function startRealtimeEvents(): void {
+  stopRealtimeEvents();
+  if (!session || !activeApiUrl) return;
+  const controller = new AbortController();
+  realtimeAbort = controller;
+  subscribeToEvents({
+    apiUrl: activeApiUrl,
+    token: session.token,
+    signal: controller.signal,
+    log,
+    onEvent: (event) => {
+      if (event.type === "project_changed" || event.type === "membership_changed") {
+        void syncEngine.syncNow("realtime");
+      }
+      broadcastNotification();
+    },
+    onDisconnect: (reason) => {
+      if (reason === "auth" && realtimeAbort === controller) {
+        void handleSessionExpired();
+      }
+    },
+  });
+}
+
+function stopRealtimeEvents(): void {
+  if (realtimeAbort) {
+    realtimeAbort.abort();
+    realtimeAbort = null;
+  }
+}
+
+function broadcastNotification(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("masar:notification");
+  }
 }
 
 /**
@@ -661,6 +713,7 @@ async function adoptSession(auth: {
   session = next;
   premiumClient = new PremiumApiClient(activeApiUrl, auth.token);
   syncEngine.disconnect();
+  startRealtimeEvents();
   try {
     await switchWorkspace(next.user);
   } catch (error) {

@@ -94,6 +94,11 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
 
   useOnSyncComplete(load);
 
+  // Real-time events from the premium API (via the Electron main process).
+  React.useEffect(() => {
+    return window.masarDesktop?.onNotification(() => load());
+  }, [load]);
+
   async function openNotification(notification: Notification) {
     try {
       await api(`/api/notifications/${notification.id}/read`, { method: "POST" });

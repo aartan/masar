@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CheckCheck, Loader2, MessageSquare, UserRound } from "lucide-react";
+import { Bell, CheckCheck, Loader2, MessageSquare, Trash2, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -20,8 +20,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { api, errorMessage } from "@/lib/client-api";
-import { formatRelative } from "@/lib/dates";
+import { dayGroupLabel, formatRelative } from "@/lib/dates";
 import { planNotificationRoute } from "@/lib/notification-navigation";
 import { useSharedProjects } from "@/lib/use-shared-projects";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
@@ -63,18 +64,19 @@ function notificationIcon(notification: Notification) {
   switch (notification.type) {
     case "comment":
     case "reply":
-      return <MessageSquare className="size-3.5 shrink-0 text-primary" />;
+      return <MessageSquare className="size-4 shrink-0 text-primary" />;
     case "invite":
-      return <Bell className="size-3.5 shrink-0 text-primary" />;
+      return <Bell className="size-4 shrink-0 text-primary" />;
     default:
-      return <UserRound className="size-3.5 shrink-0 text-muted-foreground" />;
+      return <UserRound className="size-4 shrink-0 text-muted-foreground" />;
   }
 }
 
 /**
  * In-app notification centre: a bell in the sidebar with an unread badge.
  * Notifications are fetched through the loopback proxy (premium API) and
- * refreshed on every sync cycle; read state is device-local.
+ * refreshed on every sync cycle; read and dismissed state are device-local
+ * and independent of each other.
  */
 export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   const navigate = useNavigate();
@@ -83,6 +85,8 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   const [unread, setUnread] = React.useState(0);
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [dismissingId, setDismissingId] = React.useState<string | null>(null);
+  const [dismissAllOpen, setDismissAllOpen] = React.useState(false);
   const [invitePrompt, setInvitePrompt] = React.useState<{
     inviteId: string;
     projectId: string;
@@ -228,12 +232,54 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   async function markAllRead() {
     setBusy(true);
     try {
-      await api("/api/notifications/read-all", { method: "POST" });
+      await api("/api/notifications/read-all", {
+        method: "POST",
+        body: JSON.stringify({ ids: notifications.map((notification) => notification.id) }),
+      });
       setNotifications((current) => current.map((entry) => ({ ...entry, read: true })));
       setUnread(0);
     } catch (error) {
       // Local-only failure mode: nothing to surface beyond the console.
       void errorMessage(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function dismissNotification(notification: Notification) {
+    setDismissingId(notification.id);
+    try {
+      await api(`/api/notifications/${notification.id}/dismiss`, { method: "POST" });
+      setNotifications((current) => current.filter((entry) => entry.id !== notification.id));
+      // Dismissal is independent of read state, but a dismissed notification
+      // is no longer visible: the unread badge reflects the visible list.
+      if (!notification.read) setUnread((value) => Math.max(0, value - 1));
+    } catch (error) {
+      toast.error("Could not dismiss the notification", {
+        description: errorMessage(error),
+      });
+    } finally {
+      setDismissingId(null);
+    }
+  }
+
+  async function dismissAllRead() {
+    const readIds = notifications
+      .filter((notification) => notification.read)
+      .map((entry) => entry.id);
+    if (readIds.length === 0) return;
+    setBusy(true);
+    try {
+      await api("/api/notifications/dismiss-read", {
+        method: "POST",
+        body: JSON.stringify({ ids: readIds }),
+      });
+      setNotifications((current) => current.filter((entry) => !entry.read));
+      setDismissAllOpen(false);
+    } catch (error) {
+      toast.error("Could not dismiss the read notifications", {
+        description: errorMessage(error),
+      });
     } finally {
       setBusy(false);
     }
@@ -268,7 +314,20 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     }
   }
 
+  const groups = React.useMemo(() => {
+    const byLabel = new Map<string, Notification[]>();
+    for (const notification of notifications) {
+      const label = dayGroupLabel(notification.createdAt);
+      const entries = byLabel.get(label) ?? [];
+      entries.push(notification);
+      byLabel.set(label, entries);
+    }
+    return [...byLabel.entries()];
+  }, [notifications]);
+
   if (!enabled) return null;
+
+  const readCount = notifications.filter((notification) => notification.read).length;
 
   return (
     <>
@@ -277,69 +336,113 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
           <Button
             variant="ghost"
             size={collapsed ? "icon" : "sm"}
-            className={cn("relative", collapsed ? "size-9" : "justify-start gap-2 px-2")}
+            className={cn(
+              "relative",
+              collapsed ? "size-9" : "h-9 justify-start gap-2 px-2 text-[13px]",
+            )}
             aria-label={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}
             title={collapsed ? `Notifications (${unread} unread)` : undefined}
           >
-            <Bell className="size-3.5" />
-            {unread > 0 && (
-              <span className="absolute top-1 right-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">
-                {unread > 9 ? "9+" : unread}
-              </span>
-            )}
-            {!collapsed && <span className="text-[12px]">Notifications</span>}
+            <Bell className="size-4" />
+            {!collapsed && <span>Notifications</span>}
+            {unread > 0 &&
+              (collapsed ? (
+                <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
+              ) : (
+                <span className="ml-auto rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground">
+                  {unread > 9 ? "9+" : unread}
+                </span>
+              ))}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           side={collapsed ? "right" : "top"}
           align={collapsed ? "end" : "start"}
-          className="w-[320px]"
+          className="w-[340px]"
         >
-          <div className="flex items-center justify-between px-2 py-1.5">
-            <DropdownMenuLabel className="px-0 py-0 text-[12px]">Notifications</DropdownMenuLabel>
-            {notifications.length > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2 text-[11px]"
-                disabled={busy}
-                onClick={() => void markAllRead()}
-              >
-                <CheckCheck className="size-3.5" />
-                Mark all read
-              </Button>
-            )}
+          <div className="flex items-center justify-between gap-2 px-3 py-2">
+            <DropdownMenuLabel className="px-0 py-0 text-[13px]">Notifications</DropdownMenuLabel>
+            <div className="flex items-center gap-1">
+              {unread > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-[11.5px]"
+                  disabled={busy}
+                  onClick={() => void markAllRead()}
+                >
+                  <CheckCheck className="size-3.5" />
+                  Mark all read
+                </Button>
+              )}
+              {readCount > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-[11.5px]"
+                  disabled={busy}
+                  onClick={() => setDismissAllOpen(true)}
+                >
+                  <Trash2 className="size-3.5" />
+                  Dismiss read
+                </Button>
+              )}
+            </div>
           </div>
           <DropdownMenuSeparator />
-          <div className="scrollbar-thin max-h-80 overflow-y-auto py-1">
+          <div className="scrollbar-thin max-h-96 overflow-y-auto pb-1">
             {notifications.length === 0 ? (
-              <p className="px-3 py-6 text-center text-[12px] text-muted-foreground">
+              <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
                 No notifications yet.
               </p>
             ) : (
-              notifications.map((notification) => (
-                <button
-                  key={notification.id}
-                  type="button"
-                  onClick={() => void openNotification(notification)}
-                  className={cn(
-                    "flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-accent/60",
-                    !notification.read && "bg-primary/5",
-                  )}
-                >
-                  <span className="mt-0.5">{notificationIcon(notification)}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[12px] leading-snug">
-                      {notificationCopy(notification)}
-                    </span>
-                    <span className="mt-0.5 block text-[10px] text-muted-foreground">
-                      {formatRelative(notification.createdAt)}
-                    </span>
-                  </span>
-                  {!notification.read && (
-                    <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                  )}
-                </button>
+              groups.map(([label, entries]) => (
+                <div key={label}>
+                  <p className="px-3 pt-2.5 pb-1 text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    {label}
+                  </p>
+                  {entries.map((notification) => (
+                    <div
+                      key={notification.id}
+                      className={cn(
+                        "group/item relative flex items-start transition-colors hover:bg-accent/60",
+                        !notification.read && "bg-primary/5",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void openNotification(notification)}
+                        className="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      >
+                        <span className="mt-0.5">{notificationIcon(notification)}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] leading-snug">
+                            {notificationCopy(notification)}
+                          </span>
+                          <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                            {formatRelative(notification.createdAt)}
+                          </span>
+                        </span>
+                        {!notification.read && (
+                          <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Dismiss notification"
+                        disabled={dismissingId === notification.id}
+                        onClick={() => void dismissNotification(notification)}
+                        className="mt-2.5 mr-2 grid size-6 shrink-0 place-items-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      >
+                        {dismissingId === notification.id ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <X className="size-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
               ))
             )}
           </div>
@@ -350,6 +453,14 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      <ConfirmDialog
+        open={dismissAllOpen}
+        onOpenChange={setDismissAllOpen}
+        title="Dismiss all read notifications?"
+        description="This removes every notification you have already read from the list. It never affects other project members."
+        confirmLabel="Dismiss read"
+        onConfirm={() => void dismissAllRead()}
+      />
       <Dialog
         open={invitePrompt !== null}
         onOpenChange={(next) => {

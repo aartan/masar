@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/db";
@@ -28,22 +28,65 @@ import {
 } from "@/lib/server/premium-collaboration";
 
 const NOTIFICATIONS_READ_KEY = "notifications:read";
+const NOTIFICATIONS_DISMISSED_KEY = "notifications:dismissed";
 
-/** Merge the device-local read state into the remote notification list. */
-async function withReadState(
-  database: ReturnType<typeof getDb>,
+type DatabaseLike = ReturnType<typeof getDb>;
+
+async function localNotificationState(
+  database: DatabaseLike,
+): Promise<{ read: Set<string>; dismissed: Set<string> }> {
+  const rows = await database
+    .select({ key: workspaceMeta.key, value: workspaceMeta.value })
+    .from(workspaceMeta)
+    .where(inArray(workspaceMeta.key, [NOTIFICATIONS_READ_KEY, NOTIFICATIONS_DISMISSED_KEY]));
+  const valueOf = (key: string) => {
+    const row = rows.find((entry) => entry.key === key);
+    try {
+      return new Set<string>(row ? (JSON.parse(row.value) as string[]) : []);
+    } catch {
+      return new Set<string>();
+    }
+  };
+  return { read: valueOf(NOTIFICATIONS_READ_KEY), dismissed: valueOf(NOTIFICATIONS_DISMISSED_KEY) };
+}
+
+async function persistNotificationIds(
+  database: DatabaseLike,
+  key: string,
+  ids: string[],
+): Promise<void> {
+  await database
+    .insert(workspaceMeta)
+    .values({ key, value: JSON.stringify(ids) })
+    .onConflictDoUpdate({
+      target: workspaceMeta.key,
+      set: { value: JSON.stringify(ids) },
+    });
+}
+
+/**
+ * Merge the device-local read and dismissed state into the remote list:
+ * dismissed notifications are hidden, the rest carry their read flag. Ids
+ * that left the remote window (notifications never re-enter the list) are
+ * pruned so the local arrays cannot grow without bound.
+ */
+async function withLocalState(
+  database: DatabaseLike,
   notifications: RemoteNotification[],
 ): Promise<Array<RemoteNotification & { read: boolean }>> {
-  const [row] = await database
-    .select({ value: workspaceMeta.value })
-    .from(workspaceMeta)
-    .where(eq(workspaceMeta.key, NOTIFICATIONS_READ_KEY))
-    .limit(1);
-  const readIds = new Set<string>(row ? (JSON.parse(row.value) as string[]) : []);
-  return notifications.map((notification) => ({
-    ...notification,
-    read: readIds.has(notification.id),
-  }));
+  const { read, dismissed } = await localNotificationState(database);
+  const currentIds = new Set(notifications.map((notification) => notification.id));
+  const prunedRead = [...read].filter((id) => currentIds.has(id));
+  const prunedDismissed = [...dismissed].filter((id) => currentIds.has(id));
+  if (prunedRead.length !== read.size) {
+    await persistNotificationIds(database, NOTIFICATIONS_READ_KEY, prunedRead);
+  }
+  if (prunedDismissed.length !== dismissed.size) {
+    await persistNotificationIds(database, NOTIFICATIONS_DISMISSED_KEY, prunedDismissed);
+  }
+  return notifications
+    .filter((notification) => !dismissed.has(notification.id))
+    .map((notification) => ({ ...notification, read: read.has(notification.id) }));
 }
 
 const inviteCreateSchema = z.object({
@@ -228,30 +271,60 @@ collaborationRoutes.get("/shared-projects", async (_c) => {
   }
 });
 
-/** Notifications come from the premium API; read state is device-local. */
+/** Notifications come from the premium API; read/dismissed state is device-local. */
 collaborationRoutes.get("/notifications", async (_c) => {
   try {
     const client = premiumClient();
     const notifications = await client.listNotifications();
-    return jsonOk({ notifications: await withReadState(getDb(), notifications) });
+    return jsonOk({ notifications: await withLocalState(getDb(), notifications) });
   } catch (error) {
     return handleRouteError(error);
   }
 });
 
+const notificationIdsSchema = z.object({
+  ids: z.array(z.string().trim().min(1).max(120)).max(500).optional(),
+});
+
 collaborationRoutes.post("/notifications/read-all", async (_c) => {
   try {
-    const client = premiumClient();
-    const notifications = await client.listNotifications();
     const db = getDb();
-    const readIds = new Set(notifications.map((notification) => notification.id));
-    await db
-      .insert(workspaceMeta)
-      .values({ key: NOTIFICATIONS_READ_KEY, value: JSON.stringify([...readIds]) })
-      .onConflictDoUpdate({
-        target: workspaceMeta.key,
-        set: { value: JSON.stringify([...readIds]) },
-      });
+    // The body is optional for backwards compatibility: without ids the
+    // route falls back to fetching the remote list.
+    const text = await _c.req.raw.text();
+    let input: z.infer<typeof notificationIdsSchema> = {};
+    if (text.trim()) {
+      try {
+        input = notificationIdsSchema.parse(JSON.parse(text));
+      } catch {
+        throw new ApiError("Request body must be valid JSON.", 400);
+      }
+    }
+    let ids: string[];
+    if (input.ids) {
+      // The renderer already holds the list: no premium round-trip needed.
+      ids = input.ids;
+    } else {
+      const client = premiumClient();
+      const notifications = await client.listNotifications();
+      ids = notifications.map((notification) => notification.id);
+    }
+    await persistNotificationIds(db, NOTIFICATIONS_READ_KEY, ids);
+    return jsonOk({ ok: true });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+collaborationRoutes.post("/notifications/dismiss-read", async (c) => {
+  try {
+    const db = getDb();
+    const input = await parseJsonBody(c.req.raw, notificationIdsSchema);
+    // Dismissal is a separate dimension: the read set is never modified, so
+    // a dismissed notification keeps its read status.
+    const { dismissed } = await localNotificationState(db);
+    for (const id of input.ids ?? []) dismissed.add(id);
+    await persistNotificationIds(db, NOTIFICATIONS_DISMISSED_KEY, [...dismissed]);
     return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);
@@ -262,20 +335,24 @@ collaborationRoutes.post("/notifications/:notificationId/read", async (c) => {
   try {
     const db = getDb();
     const notificationId = c.req.param("notificationId");
-    const [row] = await db
-      .select({ value: workspaceMeta.value })
-      .from(workspaceMeta)
-      .where(eq(workspaceMeta.key, NOTIFICATIONS_READ_KEY))
-      .limit(1);
-    const readIds = new Set(row ? (JSON.parse(row.value) as string[]) : []);
-    readIds.add(notificationId);
-    await db
-      .insert(workspaceMeta)
-      .values({ key: NOTIFICATIONS_READ_KEY, value: JSON.stringify([...readIds]) })
-      .onConflictDoUpdate({
-        target: workspaceMeta.key,
-        set: { value: JSON.stringify([...readIds]) },
-      });
+    const { read } = await localNotificationState(db);
+    read.add(notificationId);
+    await persistNotificationIds(db, NOTIFICATIONS_READ_KEY, [...read]);
+    return jsonOk({ ok: true });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+collaborationRoutes.post("/notifications/:notificationId/dismiss", async (c) => {
+  try {
+    const db = getDb();
+    const notificationId = c.req.param("notificationId");
+    // Dismissal never marks the notification as read: the two states stay
+    // independent so dismissing unread mail is not the same as reading it.
+    const { dismissed } = await localNotificationState(db);
+    dismissed.add(notificationId);
+    await persistNotificationIds(db, NOTIFICATIONS_DISMISSED_KEY, [...dismissed]);
     return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);

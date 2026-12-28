@@ -29,6 +29,18 @@ export interface RemoteInvite {
   createdAt: string;
 }
 
+export interface RemoteNotification {
+  id: string;
+  type: string;
+  actorName: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  commentId: string | null;
+  createdAt: string;
+}
+
 export interface CollaborationClient {
   capabilities(): Promise<{ collaboration: boolean }>;
   listMembers(projectId: string): Promise<RemoteMember[]>;
@@ -39,6 +51,7 @@ export interface CollaborationClient {
   removeMember(projectId: string, userId: string): Promise<void>;
   transfer(projectId: string, newOwnerUserId: string): Promise<void>;
   listInvites(): Promise<RemoteInvite[]>;
+  listNotifications(): Promise<RemoteNotification[]>;
   acceptInvite(inviteId: string): Promise<void>;
   declineInvite(inviteId: string): Promise<void>;
 }
@@ -155,6 +168,11 @@ export function createCollaborationClient(config: {
       const response = await sendJson("/v1/invites");
       const payload = (await response.json()) as { invites: RemoteInvite[] };
       return payload.invites;
+    },
+    async listNotifications() {
+      const response = await sendJson("/v1/notifications?limit=100");
+      const payload = (await response.json()) as { notifications: RemoteNotification[] };
+      return payload.notifications;
     },
     async acceptInvite(inviteId) {
       await sendJson(`/v1/invites/${encodeURIComponent(inviteId)}/accept`, {

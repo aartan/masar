@@ -60,6 +60,7 @@ import {
   SidebarDropdownMenuContent,
   type SidebarMenuAction,
 } from "@/components/layout/sidebar-menu";
+import { NotificationCenter } from "@/components/layout/notification-center";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Kbd } from "@/components/shared/empty-state";
 import { InlineRenameInput } from "@/components/shared/inline-rename-input";
@@ -886,6 +887,7 @@ export function SidebarContent({
           collapsed ? "px-2" : "px-3",
         )}
       >
+        <NotificationCenter collapsed={collapsed} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button

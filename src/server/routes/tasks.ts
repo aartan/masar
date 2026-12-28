@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 
+import { getDb } from "@/db";
 import { handleRouteError, jsonOk, parseJsonBody } from "@/lib/api";
 import { requireApiUser } from "@/lib/server/auth";
+import { requireTask } from "@/lib/server/queries";
 import { getCalendarData } from "@/lib/server/calendar";
 import { createComment, deleteComment, listComments, updateComment } from "@/lib/server/comments";
 import { searchTasks } from "@/lib/server/search";
@@ -289,6 +291,17 @@ taskRoutes.get("/tasks/:taskId/comments", async (c) => {
     return jsonOk({
       comments: await listComments(c.req.param("taskId"), user.id),
     });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+/** Resolves the board a task lives on, for notification click-through. */
+taskRoutes.get("/tasks/:taskId/board", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const task = await requireTask(getDb(), c.req.param("taskId"), user.id);
+    return jsonOk({ boardId: task.boardId });
   } catch (error) {
     return handleRouteError(error);
   }

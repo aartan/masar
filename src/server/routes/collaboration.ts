@@ -1,7 +1,9 @@
 import { Hono } from "hono";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/db";
+import { workspaceMeta } from "@/db/schema";
 import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/api";
 import {
   acceptInvite,
@@ -19,7 +21,27 @@ import {
   collaborationClientFromEnv,
   collaborationEnabled,
   type InviteRole,
+  type RemoteNotification,
 } from "@/lib/server/premium-collaboration";
+
+const NOTIFICATIONS_READ_KEY = "notifications:read";
+
+/** Merge the device-local read state into the remote notification list. */
+async function withReadState(
+  database: ReturnType<typeof getDb>,
+  notifications: RemoteNotification[],
+): Promise<Array<RemoteNotification & { read: boolean }>> {
+  const [row] = await database
+    .select({ value: workspaceMeta.value })
+    .from(workspaceMeta)
+    .where(eq(workspaceMeta.key, NOTIFICATIONS_READ_KEY))
+    .limit(1);
+  const readIds = new Set<string>(row ? (JSON.parse(row.value) as string[]) : []);
+  return notifications.map((notification) => ({
+    ...notification,
+    read: readIds.has(notification.id),
+  }));
+}
 
 const inviteCreateSchema = z.object({
   email: z.string().trim().max(254).email("Enter a valid email address"),
@@ -189,6 +211,60 @@ collaborationRoutes.post("/invites/:inviteId/decline", async (c) => {
 collaborationRoutes.get("/shared-projects", async (_c) => {
   try {
     return jsonOk({ projectIds: await cachedSharedProjectIds(getDb()) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+/** Notifications come from the premium API; read state is device-local. */
+collaborationRoutes.get("/notifications", async (_c) => {
+  try {
+    const client = premiumClient();
+    const notifications = await client.listNotifications();
+    return jsonOk({ notifications: await withReadState(getDb(), notifications) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+collaborationRoutes.post("/notifications/read-all", async (_c) => {
+  try {
+    const client = premiumClient();
+    const notifications = await client.listNotifications();
+    const db = getDb();
+    const readIds = new Set(notifications.map((notification) => notification.id));
+    await db
+      .insert(workspaceMeta)
+      .values({ key: NOTIFICATIONS_READ_KEY, value: JSON.stringify([...readIds]) })
+      .onConflictDoUpdate({
+        target: workspaceMeta.key,
+        set: { value: JSON.stringify([...readIds]) },
+      });
+    return jsonOk({ ok: true });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+collaborationRoutes.post("/notifications/:notificationId/read", async (c) => {
+  try {
+    const db = getDb();
+    const notificationId = c.req.param("notificationId");
+    const [row] = await db
+      .select({ value: workspaceMeta.value })
+      .from(workspaceMeta)
+      .where(eq(workspaceMeta.key, NOTIFICATIONS_READ_KEY))
+      .limit(1);
+    const readIds = new Set(row ? (JSON.parse(row.value) as string[]) : []);
+    readIds.add(notificationId);
+    await db
+      .insert(workspaceMeta)
+      .values({ key: NOTIFICATIONS_READ_KEY, value: JSON.stringify([...readIds]) })
+      .onConflictDoUpdate({
+        target: workspaceMeta.key,
+        set: { value: JSON.stringify([...readIds]) },
+      });
+    return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);
   }

@@ -1388,6 +1388,75 @@ describe("sync engine failure handling", () => {
     });
   });
 
+  it("converges a replicated project across pull pages without parent skips or re-homing", async () => {
+    const user = testUser("user-large-converge");
+    const mirror = await freshDatabase();
+    const suffix = `${Date.now()}`;
+    const projectId = `project-large-${suffix}`;
+    const boardId = `board-large-${suffix}`;
+    const columnId = `column-large-${suffix}`;
+
+    // Seed the remote parent-first, exactly as the server's replication now
+    // assigns revisions (project → board → column → tasks).
+    remote.simulateRemoteEdit(user.id, "project", projectId, {
+      id: projectId,
+      name: "Large",
+      position: 0,
+      created_at: 1_700_000_000_000,
+      updated_at: 1_700_000_000_000,
+    });
+    remote.simulateRemoteEdit(user.id, "board", boardId, {
+      id: boardId,
+      name: "Board",
+      position: 0,
+      project_id: projectId,
+      type: "kanban",
+      created_at: 1_700_000_000_000,
+      updated_at: 1_700_000_000_000,
+    });
+    remote.simulateRemoteEdit(user.id, "column", columnId, {
+      id: columnId,
+      board_id: boardId,
+      name: "To do",
+      position: 0,
+      is_done: 0,
+      created_at: 1_700_000_000_000,
+      updated_at: 1_700_000_000_000,
+    });
+    for (let index = 0; index < 600; index += 1) {
+      const taskId = `task-large-${suffix}-${index}`;
+      remote.simulateRemoteEdit(user.id, "task", taskId, {
+        id: taskId,
+        board_id: boardId,
+        column_id: columnId,
+        title: `Task ${index}`,
+        priority: "none",
+        position: index,
+        completed_at: null,
+        created_at: 1_700_000_000_000,
+        updated_at: 1_700_000_000_000,
+      });
+    }
+
+    let status: SyncStatus;
+    await withApi(mirror, user.id, async (origin) => {
+      status = await engineFor(clientFor(user), origin).syncNow("startup");
+    });
+
+    // One cycle converged the whole project: idle, no permanent skips.
+    expect(status!.phase).toBe("idle");
+    expect(status!.skippedChanges).toBe(0);
+    // The board kept its project instead of being re-homed to the default.
+    const boardRows = await getClient().execute({
+      sql: "select project_id from boards where id = ?",
+      args: [boardId],
+    });
+    expect(boardRows.rows).toHaveLength(1);
+    expect(boardRows.rows[0]?.project_id).toBe(projectId);
+    const taskCount = await getClient().execute("select count(*) as n from tasks");
+    expect(Number(taskCount.rows[0]?.n)).toBe(600);
+  });
+
   it("follows pull pages until the server reports no more changes", async () => {
     const user = testUser("user-pagination");
     const source = await freshDatabase();

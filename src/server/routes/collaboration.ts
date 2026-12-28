@@ -11,6 +11,7 @@ import {
   cachedMembers,
   cachedSharedProjectIds,
   declineInvite,
+  forgetMember,
   forgetProject,
   refreshInvites,
   refreshProjectMembers,
@@ -163,7 +164,10 @@ collaborationRoutes.delete("/projects/:projectId/members/:userId", async (c) => 
       await forgetProject(db, projectId);
       return jsonOk({ ok: true, left: true });
     }
-    return jsonOk({ members: await refreshProjectMembers(db, projectId) });
+    // The server committed the removal; update the cache in place instead of
+    // refetching the member list (a second slow premium round-trip).
+    await forgetMember(db, projectId, removedUserId);
+    return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);
   }

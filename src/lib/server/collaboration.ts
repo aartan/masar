@@ -232,3 +232,18 @@ export async function forgetProject(database: AppDatabase, projectId: string): P
   await database.delete(projectMemberships).where(eq(projectMemberships.projectId, projectId));
   await database.delete(projectInvites).where(inArray(projectInvites.projectId, [projectId]));
 }
+
+/**
+ * Drop one member's cached row after a successful server-side removal. The
+ * premium round-trip already committed; refetching the whole member list
+ * would add a second slow request for no information.
+ */
+export async function forgetMember(
+  database: AppDatabase,
+  projectId: string,
+  userId: string,
+): Promise<void> {
+  await database
+    .delete(projectMemberships)
+    .where(eq(projectMemberships.projectId, projectId) && eq(projectMemberships.userId, userId));
+}

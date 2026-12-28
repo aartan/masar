@@ -102,16 +102,10 @@ function CollaboratorsDialogContent({
   const [busy, setBusy] = React.useState(false);
   const [email, setEmail] = React.useState("");
   const [inviteRole, setInviteRole] = React.useState<InviteRole>("editor");
-
-  const load = React.useCallback(async () => {
-    try {
-      const result = await fetchMembers(projectId);
-      setMembers(result.members);
-      setCurrentUserId(result.currentUserId);
-    } catch (error) {
-      setLoadError(errorMessage(error));
-    }
-  }, [projectId]);
+  // Per-action pending states: the affected control shows a spinner and
+  // disables while everything else stays responsive.
+  const [removingUserId, setRemovingUserId] = React.useState<string | null>(null);
+  const [leaving, setLeaving] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -167,20 +161,22 @@ function CollaboratorsDialogContent({
   }
 
   async function remove(userId: string) {
-    setBusy(true);
+    setRemovingUserId(userId);
     try {
       await api(`/api/projects/${projectId}/members/${userId}`, { method: "DELETE" });
-      await load();
+      // The server committed; drop the row locally instead of refetching the
+      // whole member list (the premium round-trip made removal feel frozen).
+      setMembers((current) => current?.filter((member) => member.userId !== userId) ?? null);
       onChanged?.();
     } catch (error) {
       toast.error("Could not remove member", { description: errorMessage(error) });
     } finally {
-      setBusy(false);
+      setRemovingUserId(null);
     }
   }
 
   async function leave() {
-    setBusy(true);
+    setLeaving(true);
     try {
       await api(`/api/projects/${projectId}/members/${me!.userId}`, { method: "DELETE" });
       onOpenChange(false);
@@ -189,7 +185,7 @@ function CollaboratorsDialogContent({
     } catch (error) {
       toast.error("Could not leave the project", { description: errorMessage(error) });
     } finally {
-      setBusy(false);
+      setLeaving(false);
     }
   }
 
@@ -251,7 +247,7 @@ function CollaboratorsDialogContent({
                     <Select
                       value={member.role}
                       onValueChange={(role) => void changeRole(member.userId, role as InviteRole)}
-                      disabled={busy}
+                      disabled={busy || removingUserId === member.userId}
                     >
                       <SelectTrigger
                         className="h-7 w-[92px] text-[11.5px]"
@@ -274,10 +270,14 @@ function CollaboratorsDialogContent({
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Remove ${member.name}`}
-                      disabled={busy}
+                      disabled={removingUserId === member.userId}
                       onClick={() => void remove(member.userId)}
                     >
-                      <UserMinus className="size-3.5" />
+                      {removingUserId === member.userId ? (
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <UserMinus className="size-3.5" />
+                      )}
                     </Button>
                   )}
                 </li>
@@ -364,7 +364,10 @@ function CollaboratorsDialogContent({
 
             {me && me.role !== "owner" && (
               <div className="mt-3 border-t border-border/60 pt-3">
-                <Button variant="outline" size="sm" disabled={busy} onClick={() => void leave()}>
+                <Button variant="outline" size="sm" disabled={leaving} onClick={() => void leave()}>
+                  {leaving && (
+                    <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                  )}
                   Leave project
                 </Button>
               </div>

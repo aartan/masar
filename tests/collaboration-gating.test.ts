@@ -12,7 +12,12 @@ import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard } from "@/lib/server/boards";
 import { createColumn } from "@/lib/server/columns";
 import { createComment, listComments } from "@/lib/server/comments";
-import { cachedMembers, forgetProject, workspaceRole } from "@/lib/server/collaboration";
+import {
+  cachedMembers,
+  forgetMember,
+  forgetProject,
+  workspaceRole,
+} from "@/lib/server/collaboration";
 import { createProject } from "@/lib/server/projects";
 import { createTask, updateTask } from "@/lib/server/tasks";
 import { applyRemoteChanges } from "@/sync/local";
@@ -151,6 +156,25 @@ describe("shared-project role gating", () => {
 
     await forgetProject(test.db, project.id);
     expect(await workspaceRole(test.db, project.id)).toBeNull();
+  });
+
+  it("drops a single member's cached row after a removal", async () => {
+    process.env.MASAR_SYNC_USER_ID = ME;
+    const { project } = await seedTask();
+    await seedMembership(project.id, "editor");
+    await test.db.insert(projectMemberships).values({
+      projectId: project.id,
+      userId: "other-user",
+      role: "viewer",
+      name: "Other User",
+      email: "other@example.test",
+    });
+
+    await forgetMember(test.db, project.id, "other-user");
+
+    // My row survives; only the removed member vanished — no premium refetch.
+    expect(await workspaceRole(test.db, project.id)).toBe("editor");
+    expect(await cachedMembers(test.db, project.id)).toHaveLength(1);
   });
 });
 

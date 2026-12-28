@@ -32,6 +32,7 @@ const INITIAL_STATUS: SyncStatus = {
   lastError: null,
   lastConflictCount: 0,
   skippedChanges: 0,
+  initialSync: false,
 };
 
 export class SyncEngine {
@@ -71,6 +72,32 @@ export class SyncEngine {
 
   getStatus(): SyncStatus {
     return this.status;
+  }
+
+  /**
+   * Mark that the first sync of a freshly signed-in account is pending, so the
+   * renderer can gate the UI until the workspace has been downloaded. Called by
+   * the sign-in flow after `adoptSession` (whose `disconnect()` resets status).
+   */
+  setInitialSync(pending: boolean): void {
+    this.update({ initialSync: pending });
+  }
+
+  /**
+   * Let the user leave the initial-sync gate without stopping the in-flight
+   * cycle. Clearing the flag in main-process state means the gate cannot
+   * reappear, including after a window reload; the cycle still completes and
+   * the renderer refreshes on the usual `syncing → idle` transition. When the
+   * engine is sitting in the between-cycle lull (phase held at `syncing` while
+   * the download is incomplete), settle it so the sidebar does not keep
+   * spinning after the gate is gone.
+   */
+  dismissInitialSync(): void {
+    const patch: Partial<SyncStatus> = { initialSync: false };
+    if (!this.inFlight && this.status.phase === "syncing") {
+      patch.phase = "idle";
+    }
+    this.update(patch);
   }
 
   notifyDataChanged(): void {
@@ -144,6 +171,7 @@ export class SyncEngine {
           phase: "subscription_required",
           pendingChanges: localState.pendingChanges,
           lastError: null,
+          initialSync: false,
         });
         return this.status;
       }
@@ -159,16 +187,25 @@ export class SyncEngine {
           : { conflicts: 0, pushed: 0 };
       const state = await this.localRequest<{ state: SyncStateView }>("GET", "/api/sync/state");
 
+      // The initial sync of a freshly signed-in account must not report idle
+      // until the download actually reached the server's tip. A cycle can be
+      // cut off by the page cap or restarted by a cursor reset, leaving data
+      // still pending for the next cycle; the gate stays up across them.
+      const initialSyncPending = this.status.initialSync && !pull.completed;
+
       this.update({
-        phase: "idle",
+        phase: initialSyncPending ? "syncing" : "idle",
         pendingChanges: state.state.pendingChanges,
         lastSyncedAt: state.state.lastSyncedAt ?? new Date().toISOString(),
         lastConflictCount: state.state.conflictCount,
         skippedChanges: pull.skipped,
         lastError: null,
+        initialSync: initialSyncPending,
       });
       this.options.log(
-        `[sync] completed: pushed=${firstPush.pushed + secondPush.pushed} pulled=${pull.applied} conflicts=${state.state.conflictCount} skipped=${pull.skipped}`,
+        initialSyncPending
+          ? `[sync] initial download incomplete (${pull.applied} applied so far); continuing next cycle`
+          : `[sync] completed: pushed=${firstPush.pushed + secondPush.pushed} pulled=${pull.applied} conflicts=${state.state.conflictCount} skipped=${pull.skipped}`,
       );
       return this.status;
     } catch (error) {
@@ -188,6 +225,7 @@ export class SyncEngine {
             phase: "subscription_required",
             pendingChanges: pending,
             lastError: null,
+            initialSync: false,
           });
           return this.status;
         }
@@ -302,10 +340,11 @@ export class SyncEngine {
     client: PremiumApiClient,
     remoteUserId: string,
     initialRevision: number,
-  ): Promise<{ applied: number; skipped: number }> {
+  ): Promise<{ applied: number; skipped: number; completed: boolean }> {
     let cursor = initialRevision;
     let applied = 0;
     let skipped = 0;
+    let completed = false;
 
     for (let page = 0; page < 100; page += 1) {
       let response = await client.pullChanges(cursor);
@@ -338,10 +377,11 @@ export class SyncEngine {
       }
 
       cursor = response.nextRevision;
-      if (!response.hasMore) break;
+      completed = !response.hasMore;
+      if (completed) break;
     }
 
-    return { applied, skipped };
+    return { applied, skipped, completed };
   }
 
   private async localRequest<T = unknown>(

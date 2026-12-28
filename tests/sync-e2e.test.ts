@@ -1352,3 +1352,176 @@ describe("sync pause during a workspace restore", () => {
     }
   });
 });
+
+describe("initial sync gating state", () => {
+  it("defaults to false on a fresh engine", () => {
+    const engine = engineFor(clientFor(testUser("user-initial-default")), "http://127.0.0.1:1");
+
+    expect(engine.getStatus().initialSync).toBe(false);
+  });
+
+  it("setInitialSync broadcasts the flag through onStatus", () => {
+    const statuses: SyncStatus[] = [];
+    const engine = engineFor(clientFor(testUser("user-initial-set")), "http://127.0.0.1:1", {
+      onStatus: (status) => statuses.push(status),
+    });
+
+    engine.setInitialSync(true);
+
+    expect(engine.getStatus().initialSync).toBe(true);
+    expect(statuses.at(-1)?.initialSync).toBe(true);
+  });
+
+  it("clears the flag when a cycle completes idle", async () => {
+    const user = testUser("user-initial-idle");
+    const mirror = await freshDatabase();
+
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(clientFor(user), origin);
+      engine.setInitialSync(true);
+      await engine.syncNow("login");
+
+      expect(engine.getStatus().phase).toBe("idle");
+      expect(engine.getStatus().initialSync).toBe(false);
+    });
+  });
+
+  it("clears the flag when a cycle ends subscription_required", async () => {
+    const user = testUser("user-initial-subscription");
+    const mirror = await freshDatabase();
+    const base = clientFor(user);
+    const client = {
+      ...base,
+      async entitlement() {
+        const billing = await base.entitlement();
+        return { ...billing, entitlement: { ...billing.entitlement, entitled: false } };
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      engine.setInitialSync(true);
+      await engine.syncNow("login");
+
+      expect(engine.getStatus().phase).toBe("subscription_required");
+      expect(engine.getStatus().initialSync).toBe(false);
+    });
+  });
+
+  it("keeps the flag when a cycle fails", async () => {
+    const user = testUser("user-initial-error");
+    const mirror = await freshDatabase();
+    const base = clientFor(user);
+    const client = {
+      ...base,
+      async me() {
+        throw new PremiumApiError("Boom", 500);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      engine.setInitialSync(true);
+      await engine.syncNow("login");
+
+      expect(engine.getStatus().phase).toBe("error");
+      expect(engine.getStatus().initialSync).toBe(true);
+    });
+  });
+
+  it("dismissInitialSync clears the flag immediately", () => {
+    const statuses: SyncStatus[] = [];
+    const engine = engineFor(clientFor(testUser("user-initial-dismiss")), "http://127.0.0.1:1", {
+      onStatus: (status) => statuses.push(status),
+    });
+
+    engine.setInitialSync(true);
+    engine.dismissInitialSync();
+
+    expect(engine.getStatus().initialSync).toBe(false);
+    expect(statuses.at(-1)?.initialSync).toBe(false);
+  });
+
+  it("disconnect resets the flag", () => {
+    const engine = engineFor(clientFor(testUser("user-initial-disconnect")), "http://127.0.0.1:1");
+
+    engine.setInitialSync(true);
+    engine.disconnect();
+
+    expect(engine.getStatus().phase).toBe("disconnected");
+    expect(engine.getStatus().initialSync).toBe(false);
+  });
+
+  it("keeps the initial-sync state when a cycle is cut off before the download completes", async () => {
+    const user = testUser("user-initial-cutoff");
+    const mirror = await freshDatabase();
+    const base = clientFor(user);
+    // The server keeps reporting more data (`hasMore`) so the engine hits its
+    // per-cycle page cap: the cycle must NOT report a completing idle.
+    const client = {
+      ...base,
+      async pullChanges() {
+        return { workspaceRevision: 5, nextRevision: 0, hasMore: true, changes: [] };
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      engine.setInitialSync(true);
+      const status = await engine.syncNow("login");
+
+      expect(status.phase).toBe("syncing");
+      expect(status.initialSync).toBe(true);
+    });
+  });
+
+  it("clears the initial-sync state once a later cycle completes the download", async () => {
+    const user = testUser("user-initial-resume");
+    const mirror = await freshDatabase();
+    const base = clientFor(user);
+    let cutOff = true;
+    const client = {
+      ...base,
+      async pullChanges() {
+        if (cutOff) return { workspaceRevision: 5, nextRevision: 0, hasMore: true, changes: [] };
+        return { workspaceRevision: 5, nextRevision: 5, hasMore: false, changes: [] };
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      engine.setInitialSync(true);
+      await engine.syncNow("login");
+      expect(engine.getStatus()).toMatchObject({ phase: "syncing", initialSync: true });
+
+      cutOff = false;
+      const status = await engine.syncNow("queued");
+
+      expect(status.phase).toBe("idle");
+      expect(status.initialSync).toBe(false);
+    });
+  });
+
+  it("settles the status when the user dismisses during the between-cycle lull", async () => {
+    const user = testUser("user-initial-dismiss-lull");
+    const mirror = await freshDatabase();
+    const base = clientFor(user);
+    const client = {
+      ...base,
+      async pullChanges() {
+        return { workspaceRevision: 5, nextRevision: 0, hasMore: true, changes: [] };
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      engine.setInitialSync(true);
+      await engine.syncNow("login");
+      expect(engine.getStatus()).toMatchObject({ phase: "syncing", initialSync: true });
+
+      engine.dismissInitialSync();
+
+      expect(engine.getStatus()).toMatchObject({ phase: "idle", initialSync: false });
+    });
+  });
+});

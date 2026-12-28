@@ -110,6 +110,12 @@ export interface MasarDesktopBridge {
   refreshBilling(): Promise<PremiumStatus>;
   syncNow(): Promise<SyncStatus>;
   getSyncStatus(): Promise<SyncStatus>;
+  /**
+   * Leave the full-screen initial-sync gate without stopping the in-flight
+   * cycle. Clears the flag in the main process so the gate cannot reappear
+   * (including after a window reload); sync continues in the background.
+   */
+  dismissInitialSync(): Promise<void>;
   resolveSyncConflict(conflictId: string, choice: "cloud" | "local"): Promise<void>;
   /** Explicit one-way copy of the local workspace into the premium account. */
   importLocalWorkspace(): Promise<{ boards: number; tasks: number; dependencies: number }>;

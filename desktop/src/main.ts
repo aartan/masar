@@ -38,7 +38,8 @@ import {
   userDataDirectory,
 } from "./paths";
 import { PremiumApiClient, PremiumApiError } from "./premium/client";
-import { removeSyncMirrorFiles } from "./premium/local-data";
+import { probeRemoteData } from "./premium/initial-sync";
+import { removeSyncMirrorFiles, syncMirrorFileName } from "./premium/local-data";
 import {
   LocalRestoreAfterCloudError,
   resumeOnlineRestore,
@@ -223,6 +224,7 @@ function getSyncStatus(): SyncStatus {
       lastError: null,
       lastConflictCount: 0,
       skippedChanges: 0,
+      initialSync: false,
     };
   }
   return syncEngine.getStatus();
@@ -627,6 +629,17 @@ function expireSession(): void {
   session = null;
   premiumClient = null;
   syncEngine.disconnect();
+}
+
+/**
+ * Decide whether signing in should gate the app on an initial sync: only when
+ * the account's mirror is fresh on this device (no local data to show) and the
+ * API has — or plausibly has — data to download.
+ */
+async function planInitialSyncFor(userId: string, token: string): Promise<boolean> {
+  const mirrorFile = path.join(syncDirectory(), syncMirrorFileName(userId));
+  if (existsSync(mirrorFile)) return false;
+  return probeRemoteData(new PremiumApiClient(activeApiUrl, token));
 }
 
 /**
@@ -1342,7 +1355,9 @@ function registerIpc(): void {
     const credentials = parseCredentials(input);
     const client = new PremiumApiClient(activeApiUrl, null);
     const auth = await client.login(credentials.email, credentials.password);
+    const initialSync = await planInitialSyncFor(auth.user.id, auth.token);
     await adoptSession(auth);
+    syncEngine.setInitialSync(initialSync);
     void syncEngine.syncNow("login");
     return getPremiumStatus();
   });
@@ -1355,7 +1370,9 @@ function registerIpc(): void {
       registration.email,
       registration.password,
     );
+    const initialSync = await planInitialSyncFor(auth.user.id, auth.token);
     await adoptSession(auth);
+    syncEngine.setInitialSync(initialSync);
     void syncEngine.syncNow("register");
     return getPremiumStatus();
   });
@@ -1438,6 +1455,10 @@ function registerIpc(): void {
   ipcMain.handle("masar:sync-now", async () => {
     if (!session) return getSyncStatus();
     return syncEngine.syncNow("manual");
+  });
+
+  ipcMain.handle("masar:dismiss-initial-sync", () => {
+    syncEngine.dismissInitialSync();
   });
 
   ipcMain.handle("masar:resolve-sync-conflict", async (_event, input: unknown) => {

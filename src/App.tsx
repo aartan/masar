@@ -2,6 +2,7 @@ import * as React from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { AppShell } from "@/components/layout/app-shell";
+import { InitialSyncGate } from "@/components/layout/initial-sync-gate";
 import { OfflineBanner } from "@/components/layout/offline-banner";
 import { WorkspaceProvider } from "@/components/layout/workspace-provider";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -70,6 +71,9 @@ export function App() {
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </AppShell>
+              {/* Overlay: keeps the shell mounted underneath so refresh
+                  subscriptions stay live while the first sync runs. */}
+              <InitialSyncGate />
             </WorkspaceProvider>
           </BrowserRouter>
         </AppErrorBoundary>

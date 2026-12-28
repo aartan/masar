@@ -71,6 +71,14 @@ export interface SyncStatus {
   lastError: string | null;
   lastConflictCount: number;
   skippedChanges: number;
+  /**
+   * True while the first sync of a freshly signed-in account has not yet
+   * completed. Set by the sign-in flow when the account has (or may have)
+   * remote data to download; cleared when a cycle completes, when the initial
+   * sync is dismissed, or when the session is disconnected. Drives the
+   * full-screen initial-sync gate in the renderer.
+   */
+  initialSync: boolean;
 }
 
 export interface PremiumCredentials {

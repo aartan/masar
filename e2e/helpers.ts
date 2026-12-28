@@ -194,26 +194,48 @@ export async function installDesktopBridge(
   page: Page,
   options: {
     premiumStatus?: unknown;
-    syncPhase?: "idle" | "disconnected";
+    syncPhase?: "idle" | "disconnected" | "syncing" | "error";
+    /** Boot status for the first sync of a freshly signed-in account. */
+    initialSync?: boolean;
+    lastError?: string | null;
   } = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ premiumStatus, disconnected, syncPhase }) => {
-      const syncStatus = (phase: string) => ({
+    ({ premiumStatus, disconnected, syncPhase, initialSync, lastError }) => {
+      const syncStatus = (
+        phase: string,
+        initialSyncFlag = false,
+        lastErrorValue: string | null = null,
+      ) => ({
         phase,
         lastSyncedAt: null,
         pendingChanges: 0,
-        lastError: null,
+        lastError: lastErrorValue,
         lastConflictCount: 0,
         skippedChanges: 0,
+        initialSync: initialSyncFlag,
       });
+      // The main process keeps the flag in memory across renderer reloads;
+      // localStorage is the closest browser stand-in so a dismissal survives
+      // `page.reload()` in specs.
+      let bootInitialSync =
+        localStorage.getItem("__masarInitialSync") === "0" ? false : initialSync;
       const listeners = new Set<(status: unknown) => void>();
       const testWindow = window as unknown as {
         masarDesktop?: unknown;
-        __masarEmitSync?: (phase: string) => void;
+        __masarEmitSync?: (
+          phase: string,
+          initialSyncFlag?: boolean,
+          lastErrorValue?: string | null,
+        ) => void;
       };
-      testWindow.__masarEmitSync = (phase: string) => {
-        for (const listener of listeners) listener(syncStatus(phase));
+      testWindow.__masarEmitSync = (
+        phase: string,
+        initialSyncFlag = false,
+        lastErrorValue: string | null = null,
+      ) => {
+        for (const listener of listeners)
+          listener(syncStatus(phase, initialSyncFlag, lastErrorValue));
       };
       testWindow.masarDesktop = {
         initialTheme: "system",
@@ -243,8 +265,16 @@ export async function installDesktopBridge(
         startCheckout: async () => ({ url: "https://example.test" }),
         openPortal: async () => ({ url: "https://example.test" }),
         refreshBilling: async () => premiumStatus,
-        syncNow: async () => syncStatus(syncPhase),
-        getSyncStatus: async () => syncStatus(syncPhase),
+        syncNow: async () => syncStatus(syncPhase, bootInitialSync, lastError),
+        getSyncStatus: async () => syncStatus(syncPhase, bootInitialSync, lastError),
+        // Mirrors the main process: the flag is cleared in memory (localStorage
+        // stands in for main-process state across reloads) and broadcast, so
+        // the gate disappears and never re-appears.
+        dismissInitialSync: async () => {
+          bootInitialSync = false;
+          localStorage.setItem("__masarInitialSync", "0");
+          for (const listener of listeners) listener(syncStatus("idle", false, null));
+        },
         resolveSyncConflict: async () => undefined,
         importLocalWorkspace: async () => ({ boards: 0, tasks: 0 }),
         exportBackup: async () => ({ canceled: true }),
@@ -278,16 +308,32 @@ export async function installDesktopBridge(
       premiumStatus: options.premiumStatus ?? DISCONNECTED_PREMIUM_STATUS,
       disconnected: DISCONNECTED_PREMIUM_STATUS,
       syncPhase: options.syncPhase ?? "idle",
+      initialSync: options.initialSync ?? false,
+      lastError: options.lastError ?? null,
     },
   );
 }
 
-export async function emitSyncStatus(page: Page, phase: "syncing" | "idle"): Promise<void> {
-  await page.evaluate((value) => {
-    const emit = (window as unknown as { __masarEmitSync?: (phase: string) => void })
-      .__masarEmitSync;
-    emit?.(value);
-  }, phase);
+export async function emitSyncStatus(
+  page: Page,
+  phase: "syncing" | "idle" | "error",
+  options: { initialSync?: boolean; lastError?: string | null } = {},
+): Promise<void> {
+  await page.evaluate(
+    ({ phase: value, initialSync, lastError }) => {
+      const emit = (
+        window as unknown as {
+          __masarEmitSync?: (
+            phase: string,
+            initialSync?: boolean,
+            lastError?: string | null,
+          ) => void;
+        }
+      ).__masarEmitSync;
+      emit?.(value, initialSync, lastError);
+    },
+    { phase, ...options },
+  );
 }
 
 export function collectPageErrors(page: Page): string[] {

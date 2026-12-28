@@ -38,8 +38,10 @@ test.describe("initial sync on sign-in", () => {
     const viewport = page.viewportSize();
     const box = await gate.boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.width).toBe(viewport!.width);
-    expect(box!.height).toBe(viewport!.height);
+    // Subpixel rounding on fractional device-pixel ratios can nudge the
+    // measured box by a fraction of a CSS pixel.
+    expect(Math.abs(box!.width - viewport!.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box!.height - viewport!.height)).toBeLessThanOrEqual(1);
 
     await emitSyncStatus(page, "idle", { initialSync: false });
 

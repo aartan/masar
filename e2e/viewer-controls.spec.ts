@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { createProject, installDesktopBridge, uniqueName } from "./helpers";
+import { createProject, deleteProject, installDesktopBridge, uniqueName } from "./helpers";
 
 /**
  * Viewers must not see controls that imply they can create content: the
@@ -50,5 +50,9 @@ test.describe("viewer permission controls", () => {
     await expect(page.getByText(viewerProject.name).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "New space" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "New folder" })).toHaveCount(0);
+
+    // The shared e2e database persists across specs: leave no rows behind.
+    await deleteProject(request, editorProject.id);
+    await deleteProject(request, viewerProject.id);
   });
 });

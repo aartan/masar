@@ -53,18 +53,21 @@ let refreshPromise: Promise<void> | null = null;
 export function refreshSharedProjects(): Promise<void> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
-    const [status, shared, invites] = await Promise.all([
-      api<{ enabled: boolean }>("/api/collaboration/status").catch(() => null),
+    const status = await api<{ enabled: boolean }>("/api/collaboration/status").catch(() => null);
+    const enabled = status?.enabled ?? false;
+    const [shared, invites] = await Promise.all([
       api<{
         projectIds: string[];
         pendingProjects: PendingSharedProject[];
         roles: Array<{ projectId: string; role: CollaboratorRole }>;
       }>("/api/shared-projects").catch(() => null),
-      api<{ invites: SharedInvite[] }>("/api/invites").catch(() => null),
+      // The invite proxy requires a premium session; never call it in a
+      // workspace without collaboration enabled.
+      enabled ? api<{ invites: SharedInvite[] }>("/api/invites").catch(() => null) : null,
     ]);
     const nextSharedIds = new Set(shared?.projectIds ?? []);
     current = {
-      enabled: status?.enabled ?? false,
+      enabled,
       sharedProjectIds: nextSharedIds,
       pendingProjects: shared?.pendingProjects ?? [],
       roles: new Map((shared?.roles ?? []).map((entry) => [entry.projectId, entry.role])),

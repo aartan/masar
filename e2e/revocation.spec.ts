@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   createBoard,
   createProject,
+  deleteProject,
   emitSyncStatus,
   getBoardDetail,
   installDesktopBridge,
@@ -47,5 +48,8 @@ test.describe("revoked access while a board is open", () => {
     await dialog.getByRole("button", { name: "Back to overview" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page).toHaveURL("/");
+
+    // The shared e2e database persists across specs: leave no rows behind.
+    await deleteProject(request, project.id);
   });
 });

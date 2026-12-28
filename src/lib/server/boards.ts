@@ -11,7 +11,7 @@ import type { BoardDetail, BoardSummary } from "@/lib/types";
 import type { BoardCreateInput, BoardUpdateInput, MoveBoardInput } from "@/lib/validation";
 import {
   assertBoardWritable,
-  assertProjectWritable,
+  assertProjectEditableByMember,
   fetchAvailableLabels,
   fetchBoardSummaries,
   fetchBoardSummary,
@@ -93,7 +93,7 @@ export async function moveBoard(
   database: AppDatabase = getDb(),
 ): Promise<BoardSummary[]> {
   const targetProject = await requireProject(database, input.projectId, ownerId);
-  assertProjectWritable(targetProject);
+  await assertProjectEditableByMember(database, targetProject);
   const folderId = input.folderId ?? null;
   if (folderId) {
     await requireFolderInProject(database, folderId, targetProject.id, ownerId);
@@ -117,7 +117,7 @@ export async function moveBoard(
   );
   for (const sourceId of sourceProjectIds) {
     const source = await requireProject(database, sourceId, ownerId);
-    assertProjectWritable(source);
+    await assertProjectEditableByMember(database, source);
   }
 
   const now = new Date();
@@ -173,7 +173,7 @@ export async function createBoard(
   const folderId = input.folderId ?? null;
   if (input.projectId) {
     const project = await requireProject(database, input.projectId, ownerId);
-    assertProjectWritable(project);
+    await assertProjectEditableByMember(database, project);
     projectId = project.id;
     if (folderId) {
       await requireFolderInProject(database, folderId, projectId, ownerId);
@@ -181,11 +181,14 @@ export async function createBoard(
   } else if (folderId) {
     const folder = await requireFolder(database, folderId, ownerId);
     const project = await requireProject(database, folder.projectId, ownerId);
-    assertProjectWritable(project);
+    await assertProjectEditableByMember(database, project);
     projectId = project.id;
   } else {
     projectId = await ensureDefaultProject(ownerId, DEFAULT_PROJECT_NAME, database);
-    assertProjectWritable(await requireProject(database, projectId, ownerId));
+    await assertProjectEditableByMember(
+      database,
+      await requireProject(database, projectId, ownerId),
+    );
   }
 
   const type: BoardType = input.type ?? "kanban";
@@ -261,7 +264,7 @@ export async function updateBoard(
 
   if (input.projectId !== undefined && input.projectId !== existing.projectId) {
     const target = await requireProject(database, input.projectId, ownerId);
-    assertProjectWritable(target);
+    await assertProjectEditableByMember(database, target);
     targetProjectId = target.id;
     // A project move must never leave the space pointing at a folder from the
     // old project. Only keep a folder when it was explicitly supplied above.
@@ -270,7 +273,7 @@ export async function updateBoard(
 
   if (targetProjectId) {
     const target = await requireProject(database, targetProjectId, ownerId);
-    assertProjectWritable(target);
+    await assertProjectEditableByMember(database, target);
     if (targetFolderId) {
       await requireFolderInProject(database, targetFolderId, targetProjectId, ownerId);
     }

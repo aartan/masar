@@ -17,7 +17,7 @@ import { premiumImageClient, type SceneImageStorage } from "./images";
 import { deleteBoardsCache } from "./image-cache";
 import { listProjectLabels } from "./labels";
 import {
-  assertProjectWritable,
+  assertProjectEditableByMember,
   fetchBoardSummaries,
   fetchFolderSummaries,
   fetchProjectSummaries,
@@ -88,7 +88,7 @@ export async function updateProject(
   database: AppDatabase = getDb(),
 ): Promise<ProjectSummary> {
   const project = await requireProject(database, projectId, ownerId);
-  assertProjectWritable(project);
+  await assertProjectEditableByMember(database, project);
   await database
     .update(projects)
     .set({

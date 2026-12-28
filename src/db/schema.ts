@@ -616,6 +616,35 @@ export const workspaceMeta = sqliteTable("workspace_meta", {
 });
 
 /**
+ * Local cache of a shared project's members (roles and display identities),
+ * refreshed from the premium API. Server-authoritative; this copy exists so
+ * gating and badges work offline. Never synced.
+ */
+export const projectMemberships = sqliteTable(
+  "project_memberships",
+  {
+    projectId: text("project_id").notNull(),
+    userId: text("user_id").notNull(),
+    role: text("role").notNull(),
+    name: text("name").notNull().default(""),
+    email: text("email").notNull().default(""),
+    joinedAt: integer("joined_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.userId] })],
+);
+
+/** Pending invitations addressed to the current workspace user. Never synced. */
+export const projectInvites = sqliteTable("project_invites", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull(),
+  projectName: text("project_name").notNull().default(""),
+  email: text("email").notNull().default(""),
+  role: text("role").notNull(),
+  inviterName: text("inviter_name").notNull().default(""),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+});
+
+/**
  * Billing tables from the retired hosted app, kept so existing SQLite files
  * are untouched. Nothing reads or writes them.
  */

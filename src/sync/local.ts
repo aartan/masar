@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import type { Transaction } from "@libsql/client";
+
+import { exportRemovedProject } from "@/backup/removed-project-export";
 import { getClient } from "@/db";
 import {
   canonicalTaskCodes,
@@ -470,6 +472,47 @@ interface ApplyResult {
   lastRevision: number;
 }
 
+/**
+ * A project tombstone arrived while the workspace user was a cached member of
+ * a shared project: their access was revoked (removed, left, transferred
+ * elsewhere or the project was deleted). Preserve unsynchronised edits in a
+ * local export, purge the unsyncable outbox rows and drop the membership
+ * cache before the local copy is deleted.
+ */
+async function handleProjectRemoval(tx: Transaction, change: RemoteSyncChange): Promise<void> {
+  const membership = await tx.execute({
+    sql: "select 1 from project_memberships where project_id = ? limit 1",
+    args: [change.entityId],
+  });
+  if (membership.rows.length === 0) return;
+
+  const nameRows = await tx.execute({
+    sql: "select name from projects where id = ?",
+    args: [change.entityId],
+  });
+  const name =
+    typeof nameRows.rows[0]?.name === "string" ? nameRows.rows[0].name : "Shared project";
+
+  const exported = await exportRemovedProject(tx, change.entityId, name);
+  await tx.execute({
+    sql: `insert into workspace_meta (key, value, created_at)
+          values (?, ?, unixepoch() * 1000)
+          on conflict(key) do update set value = excluded.value`,
+    args: [
+      `removed_project_export:${change.entityId}`,
+      JSON.stringify({ ...exported, exportedAt: new Date().toISOString() }),
+    ],
+  });
+  await tx.execute({
+    sql: "delete from project_memberships where project_id = ?",
+    args: [change.entityId],
+  });
+  await tx.execute({
+    sql: "delete from project_invites where project_id = ?",
+    args: [change.entityId],
+  });
+}
+
 export async function applyRemoteChanges(
   nextRevision: number,
   changes: RemoteSyncChange[],
@@ -484,6 +527,14 @@ export async function applyRemoteChanges(
 
   try {
     await tx.execute("update sync_state set applying = 1 where id = 1");
+
+    // Revoked shared projects: preserve pending work in a local export while
+    // the rows are still intact, before the tombstone batch deletes anything.
+    for (const change of changes) {
+      if (change.entityType === "project" && change.deleted) {
+        await handleProjectRemoval(tx, change);
+      }
+    }
 
     const deletions = changes
       .filter((change) => change.deleted)

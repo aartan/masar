@@ -16,7 +16,7 @@ import {
 import { premiumImageClient, type SceneImageStorage } from "./images";
 import { deleteBoardsCache } from "./image-cache";
 import {
-  assertProjectWritable,
+  assertProjectEditableByMember,
   fetchFolderSummaries,
   nextFolderPosition,
   requireFolder,
@@ -33,7 +33,7 @@ export async function listFolders(
 async function folderWithWritableProject(database: AppDatabase, folderId: string, ownerId: string) {
   const folder = await requireFolder(database, folderId, ownerId);
   const project = await requireProject(database, folder.projectId, ownerId);
-  assertProjectWritable(project);
+  await assertProjectEditableByMember(database, project);
   return { folder, project };
 }
 
@@ -90,7 +90,7 @@ export async function createFolder(
   database: AppDatabase = getDb(),
 ): Promise<FolderSummary> {
   const project = await requireProject(database, input.projectId, ownerId);
-  assertProjectWritable(project);
+  await assertProjectEditableByMember(database, project);
 
   const parentId = input.parentId ?? null;
   if (parentId) {

@@ -44,10 +44,17 @@ async function assertTargetWritable(
   ownerId: string,
 ): Promise<void> {
   if (target.taskId) {
-    await assertTaskWritable(database, target.taskId, ownerId);
+    await assertTaskWritable(database, target.taskId, ownerId, { commentsOnly: true });
     return;
   }
-  const board = await assertBoardWritable(database, target.whiteboardId ?? target.noteId!, ownerId);
+  const board = await assertBoardWritable(
+    database,
+    target.whiteboardId ?? target.noteId!,
+    ownerId,
+    {
+      commentsOnly: true,
+    },
+  );
   const expectedType = target.whiteboardId ? "whiteboard" : "note";
   if (board.type !== expectedType) {
     throw new ApiError(
@@ -136,7 +143,7 @@ export async function listBoardComments(
   ownerId: string,
   database: AppDatabase = getDb(),
 ): Promise<Comment[]> {
-  const board = await assertBoardWritable(database, boardId, ownerId);
+  const board = await assertBoardWritable(database, boardId, ownerId, { commentsOnly: true });
   if (board.type !== type) {
     throw new ApiError(
       `Comments belong on ${type === "whiteboard" ? "whiteboard" : "note"} spaces.`,

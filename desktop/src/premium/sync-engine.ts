@@ -303,6 +303,20 @@ export class SyncEngine {
 
       pushed += response.accepted;
       conflicts += response.conflicts.length;
+      if (response.rejectedChanges && response.rejectedChanges.length > 0) {
+        // The server refused these because the workspace lost access to the
+        // project (revoked membership or role). The ack below drops the
+        // outbox rows; the local entity data survives and the project-removal
+        // export preserves it if tombstones follow. Never retry them.
+        this.options.log(
+          `[sync] ${response.rejectedChanges.length} change(s) rejected: access revoked`,
+        );
+        for (const rejected of response.rejectedChanges) {
+          this.options.log(
+            `[sync] rejected ${rejected.entityType} ${rejected.entityId} (${rejected.code})`,
+          );
+        }
+      }
 
       if (response.conflicts.length > 0) {
         // Fetch and record conflict snapshots in bounded chunks. A board

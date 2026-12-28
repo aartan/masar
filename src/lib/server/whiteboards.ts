@@ -26,7 +26,7 @@ import {
   type RemoteImage,
   type SceneImageStorage,
 } from "./images";
-import { assertProjectWritable } from "./queries";
+import { assertProjectEditableByMember } from "./queries";
 
 /**
  * Also bounds the transient embedded scene written before externalisation,
@@ -71,7 +71,7 @@ async function assertBoardProjectWritable(
     .from(projects)
     .where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)))
     .limit(1);
-  if (project) assertProjectWritable(project);
+  if (project) await assertProjectEditableByMember(database, project);
 }
 
 interface ExternalizedScene {

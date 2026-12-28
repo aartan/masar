@@ -88,6 +88,16 @@ export interface PushResponse {
     entityId: string;
     winningUpdatedAt: string;
   }>;
+  /**
+   * Changes the server refused because the workspace lost access to the
+   * project (revoked membership or role). Newer servers always send the
+   * field; older servers omit it.
+   */
+  rejectedChanges?: Array<{
+    entityType: string;
+    entityId: string;
+    code: "access_revoked";
+  }>;
 }
 
 export interface PullResponse {

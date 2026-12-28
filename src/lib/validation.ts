@@ -279,6 +279,14 @@ export const commentCreateSchema = z.object({
   parentId: idSchema.optional(),
 });
 
+export const commentUpdateSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, "Comment cannot be empty")
+    .max(2000, "Comment must be 2,000 characters or fewer"),
+});
+
 export const labelCreateSchema = z.object({
   name: nameSchema(40, "Label name"),
   color: z.enum(LABEL_COLORS).optional(),

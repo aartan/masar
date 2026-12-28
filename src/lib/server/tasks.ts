@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
+import { commentPermissions } from "@/lib/server/comment-permissions";
 import type { Comment, Subtask, Task, TaskDetail } from "@/lib/types";
 import type {
   ReorderTasksInput,
@@ -49,18 +50,22 @@ export function serializeSubtask(row: {
   };
 }
 
-export function serializeComment(row: {
-  id: string;
-  taskId: string | null;
-  whiteboardId?: string | null;
-  noteId?: string | null;
-  author: string;
-  authorId?: string | null;
-  parentId?: string | null;
-  body: string;
-  deleted?: boolean;
-  createdAt: Date;
-}): Comment {
+export function serializeComment(
+  row: {
+    id: string;
+    taskId: string | null;
+    whiteboardId?: string | null;
+    noteId?: string | null;
+    author: string;
+    authorId?: string | null;
+    parentId?: string | null;
+    body: string;
+    deleted?: boolean;
+    createdAt: Date;
+    updatedAt?: Date | null;
+  },
+  permissions: { canEdit: boolean; canDelete: boolean },
+): Comment {
   return {
     id: row.id,
     taskId: row.taskId,
@@ -72,6 +77,8 @@ export function serializeComment(row: {
     body: row.body,
     deleted: row.deleted ?? false,
     createdAt: row.createdAt.toISOString(),
+    canEdit: permissions.canEdit,
+    canDelete: permissions.canDelete,
   };
 }
 
@@ -102,7 +109,7 @@ export async function getTaskDetail(
   return {
     ...task,
     subtasks: subtaskRows.map(serializeSubtask),
-    comments: commentRows.map(serializeComment),
+    comments: commentRows.map((row) => serializeComment(row, commentPermissions(row, true))),
     images,
     dependencies,
     dependents,

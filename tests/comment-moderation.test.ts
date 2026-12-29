@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { eq } from "drizzle-orm";
 
-import { comments } from "@/db/schema";
+import { comments, projectMemberships } from "@/db/schema";
 import { createBoard } from "@/lib/server/boards";
 import { createColumn } from "@/lib/server/columns";
 import {
@@ -174,5 +174,118 @@ describe("deleting comments", () => {
     await expect(deleteComment("foreign", "someone-else", test.db)).rejects.toMatchObject({
       status: 404,
     });
+  });
+});
+
+/**
+ * Shared-project scenarios: the workspace user is a member of a project the
+ * premium API shares with them. Their cached membership role decides comment
+ * moderation — authors may always act on their own comments, but only the
+ * project owner may delete another author's comment.
+ */
+async function seedSharedTask(role: "owner" | "editor" | "viewer") {
+  process.env.MASAR_SYNC_USER_ID = ME;
+  process.env.MASAR_SYNC_USER_NAME = "Ada Lovelace";
+  const project = await createProject({ name: `Shared ${role}` }, owner.id, test.db);
+  const board = await createBoard({ name: "Board", projectId: project.id }, owner.id, test.db);
+  const column = await createColumn(board.id, { name: "To do" }, owner.id, test.db);
+  const task = await createTask(
+    board.id,
+    { columnId: column.id, title: "Shared" },
+    owner.id,
+    test.db,
+  );
+  await test.db.insert(projectMemberships).values({
+    projectId: project.id,
+    userId: ME,
+    role,
+    name: "Ada Lovelace",
+    email: "ada@example.com",
+    joinedAt: new Date(),
+  });
+  return task;
+}
+
+describe("comment moderation in shared projects", () => {
+  afterEach(async () => {
+    await test.client.execute("delete from project_memberships");
+  });
+
+  it("a member can act on their own comments but not delete another author's", async () => {
+    const task = await seedSharedTask("editor");
+    const own = await createComment({ taskId: task.id }, { body: "Mine" }, owner.id, test.db);
+    await insertComment(task.id, { id: "foreign", authorId: OTHER, author: "Someone Else" });
+
+    const [listedOwn, listedForeign] = (await listComments(task.id, owner.id, test.db)).sort(
+      (a, _b) => (a.id === own.id ? -1 : 1),
+    );
+    expect(listedOwn).toMatchObject({ canEdit: true, canDelete: true });
+    expect(listedForeign).toMatchObject({ canEdit: false, canDelete: false });
+
+    await expect(deleteComment("foreign", owner.id, test.db)).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("a viewer can comment and moderate their own comments only", async () => {
+    const task = await seedSharedTask("viewer");
+    const own = await createComment({ taskId: task.id }, { body: "Mine" }, owner.id, test.db);
+    await insertComment(task.id, { id: "foreign", authorId: OTHER, author: "Someone Else" });
+
+    const listed = await listComments(task.id, owner.id, test.db);
+    const listedOwn = listed.find((row) => row.id === own.id);
+    const listedForeign = listed.find((row) => row.id === "foreign");
+    expect(listedOwn).toMatchObject({ canEdit: true, canDelete: true });
+    expect(listedForeign).toMatchObject({ canEdit: false, canDelete: false });
+
+    await expect(
+      updateComment("foreign", { body: "Hijacked" }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("a project owner member may delete any comment", async () => {
+    const task = await seedSharedTask("owner");
+    await insertComment(task.id, { id: "foreign", authorId: OTHER, author: "Someone Else" });
+
+    const [listed] = await listComments(task.id, owner.id, test.db);
+    expect(listed).toMatchObject({ canEdit: false, canDelete: true });
+
+    await deleteComment("foreign", owner.id, test.db);
+    const [row] = await test.db.select().from(comments).where(eq(comments.id, "foreign"));
+    expect(row).toBeUndefined();
+  });
+});
+
+describe("edited flag", () => {
+  it("turns on after an edit and stays off for untouched comments", async () => {
+    process.env.MASAR_SYNC_USER_ID = ME;
+    process.env.MASAR_SYNC_USER_NAME = "Ada Lovelace";
+    const task = await seedTask();
+    const comment = await createComment({ taskId: task.id }, { body: "Draft" }, owner.id, test.db);
+    expect(comment.edited).toBe(false);
+
+    const updated = await updateComment(comment.id, { body: "Revised" }, owner.id, test.db);
+    expect(updated.edited).toBe(true);
+
+    const [listed] = await listComments(task.id, owner.id, test.db);
+    expect(listed).toMatchObject({ body: "Revised", edited: true });
+  });
+
+  it("never flags a soft-deleted parent as edited", async () => {
+    process.env.MASAR_SYNC_USER_ID = ME;
+    process.env.MASAR_SYNC_USER_NAME = "Ada Lovelace";
+    const task = await seedTask();
+    const parent = await createComment({ taskId: task.id }, { body: "Parent" }, owner.id, test.db);
+    await createComment(
+      { taskId: task.id },
+      { body: "Reply", parentId: parent.id },
+      owner.id,
+      test.db,
+    );
+
+    const result = await deleteComment(parent.id, owner.id, test.db);
+
+    expect(result.softDeleted).toBe(true);
+    expect(result.comment).toMatchObject({ deleted: true, edited: false });
   });
 });

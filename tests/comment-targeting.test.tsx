@@ -27,6 +27,7 @@ function comment(overrides: Partial<Comment> = {}): Comment {
     body: "Hello",
     deleted: false,
     createdAt: "2026-06-01T12:00:00.000Z",
+    edited: false,
     canEdit: true,
     canDelete: true,
     ...overrides,

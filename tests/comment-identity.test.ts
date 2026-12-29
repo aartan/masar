@@ -107,4 +107,35 @@ describe("comment author identity", () => {
       ),
     ).rejects.toMatchObject({ status: 400 });
   });
+
+  it("stores replies to replies (unbounded thread depth)", async () => {
+    process.env.MASAR_SYNC_USER_ID = PREMIUM_USER_ID;
+    process.env.MASAR_SYNC_USER_NAME = PREMIUM_USER_NAME;
+    const task = await seedTask();
+
+    const root = await createComment({ taskId: task.id }, { body: "Root" }, owner.id, test.db);
+    const first = await createComment(
+      { taskId: task.id },
+      { body: "First level", parentId: root.id },
+      owner.id,
+      test.db,
+    );
+    const second = await createComment(
+      { taskId: task.id },
+      { body: "Second level", parentId: first.id },
+      owner.id,
+      test.db,
+    );
+    const third = await createComment(
+      { taskId: task.id },
+      { body: "Third level", parentId: second.id },
+      owner.id,
+      test.db,
+    );
+
+    const listed = await listComments(task.id, owner.id, test.db);
+    expect(listed).toHaveLength(4);
+    expect(listed.find((row) => row.id === second.id)).toMatchObject({ parentId: first.id });
+    expect(listed.find((row) => row.id === third.id)).toMatchObject({ parentId: second.id });
+  });
 });

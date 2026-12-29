@@ -5,7 +5,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import { commentPermissions } from "@/lib/server/comment-permissions";
+import { commentPermissions, isCommentProjectOwner } from "@/lib/server/comment-permissions";
 import type { Comment, Subtask, Task, TaskDetail } from "@/lib/types";
 import type {
   ReorderTasksInput,
@@ -77,6 +77,9 @@ export function serializeComment(
     body: row.body,
     deleted: row.deleted ?? false,
     createdAt: row.createdAt.toISOString(),
+    edited:
+      (row.updatedAt ?? row.createdAt).getTime() > row.createdAt.getTime() &&
+      !(row.deleted ?? false),
     canEdit: permissions.canEdit,
     canDelete: permissions.canDelete,
   };
@@ -90,26 +93,30 @@ export async function getTaskDetail(
   const task = (await fetchTasks(database, { ownerId, taskId }))[0];
   if (!task) throw new ApiError("Task not found.", 404);
 
-  const [subtaskRows, commentRows, images, dependencies, dependents] = await Promise.all([
-    database
-      .select()
-      .from(subtasks)
-      .where(eq(subtasks.taskId, taskId))
-      .orderBy(asc(subtasks.position), asc(subtasks.createdAt)),
-    database
-      .select()
-      .from(comments)
-      .where(eq(comments.taskId, taskId))
-      .orderBy(asc(comments.createdAt)),
-    fetchTaskImages(taskId, database),
-    fetchDependencyInfo(database, taskId, "outgoing"),
-    fetchDependencyInfo(database, taskId, "incoming"),
-  ]);
+  const [subtaskRows, commentRows, images, dependencies, dependents, commentOwner] =
+    await Promise.all([
+      database
+        .select()
+        .from(subtasks)
+        .where(eq(subtasks.taskId, taskId))
+        .orderBy(asc(subtasks.position), asc(subtasks.createdAt)),
+      database
+        .select()
+        .from(comments)
+        .where(eq(comments.taskId, taskId))
+        .orderBy(asc(comments.createdAt)),
+      fetchTaskImages(taskId, database),
+      fetchDependencyInfo(database, taskId, "outgoing"),
+      fetchDependencyInfo(database, taskId, "incoming"),
+      isCommentProjectOwner(database, { taskId, whiteboardId: null, noteId: null }),
+    ]);
 
   return {
     ...task,
     subtasks: subtaskRows.map(serializeSubtask),
-    comments: commentRows.map((row) => serializeComment(row, commentPermissions(row, true))),
+    comments: commentRows.map((row) =>
+      serializeComment(row, commentPermissions(row, commentOwner)),
+    ),
     images,
     dependencies,
     dependents,

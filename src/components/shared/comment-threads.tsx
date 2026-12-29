@@ -1,16 +1,51 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AuthorAvatar } from "@/components/shared/task-meta";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client-api";
 import { formatRelative } from "@/lib/dates";
 import type { Comment } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+interface ThreadNode {
+  comment: Comment;
+  children: ThreadNode[];
+}
+
+/**
+ * Build the comment tree. Replies nest under their parent at any depth;
+ * replies whose parent is missing from the loaded window (deleted elsewhere
+ * mid-session) render as roots instead of vanishing.
+ */
+function buildTree(comments: Comment[]): ThreadNode[] {
+  const byId = new Map<string, ThreadNode>();
+  for (const comment of comments) byId.set(comment.id, { comment, children: [] });
+  const roots: ThreadNode[] = [];
+  for (const comment of comments) {
+    const node = byId.get(comment.id)!;
+    const parent = comment.parentId ? byId.get(comment.parentId) : undefined;
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+  return roots;
+}
+
+/**
+ * Indentation for a reply list whose parent sits at `parentDepth`. Threads
+ * nest freely in the data model; the visual indent flattens after three
+ * levels of nesting so deep conversations stay readable.
+ */
+function replyListClass(parentDepth: number): string {
+  if (parentDepth === 0) return "mt-3 ml-[18px] space-y-3 border-l border-border/40 pl-3";
+  if (parentDepth < 3) return "mt-2 ml-2.5 space-y-2 border-l border-border/30 pl-2.5";
+  return "mt-2 space-y-2 pl-1";
+}
 
 /**
  * Threaded comment list with reply, edit and delete controls, shared by task
@@ -46,6 +81,7 @@ export function CommentThreads({
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editBody, setEditBody] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] = React.useState<Comment | null>(null);
 
   async function addComment(event: React.FormEvent) {
     event.preventDefault();
@@ -90,7 +126,9 @@ export function CommentThreads({
     }
   }
 
-  async function deleteComment(comment: Comment) {
+  async function confirmDelete() {
+    const comment = deleteTarget;
+    if (!comment) return;
     setBusy(true);
     try {
       const result = await api<{ ok: boolean; softDeleted: boolean; comment?: Comment }>(
@@ -102,6 +140,7 @@ export function CommentThreads({
           ? comments.map((item) => (item.id === comment.id ? result.comment! : item))
           : comments.filter((item) => item.id !== comment.id),
       );
+      setDeleteTarget(null);
     } catch (error) {
       toast.error("Could not delete comment", { description: errorMessage(error) });
     } finally {
@@ -109,31 +148,26 @@ export function CommentThreads({
     }
   }
 
-  const threads = React.useMemo(() => {
-    const parents: Comment[] = [];
-    const children = new Map<string, Comment[]>();
-    for (const comment of comments) {
-      if (comment.parentId) {
-        const replies = children.get(comment.parentId) ?? [];
-        replies.push(comment);
-        children.set(comment.parentId, replies);
-      } else {
-        parents.push(comment);
-      }
-    }
-    return { parents, children };
-  }, [comments]);
+  const tree = React.useMemo(() => buildTree(comments), [comments]);
 
-  function renderCommentRow(comment: Comment, hoverGroup: string, allowReply: boolean) {
+  function cancelReply() {
+    setReplyTo(null);
+    setReplyBody("");
+  }
+
+  function renderCommentRow(comment: Comment) {
     return (
       <>
         <AuthorAvatar name={comment.author} className="mt-0.5" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11.5px] font-medium">{comment.author}</span>
             <span className="text-[10px] text-muted-foreground">
               {formatRelative(comment.createdAt)}
             </span>
+            {comment.edited && !comment.deleted && (
+              <span className="text-[10px] text-muted-foreground italic">Edited</span>
+            )}
             {comment.canEdit && !comment.deleted && (
               <button
                 type="button"
@@ -143,7 +177,7 @@ export function CommentThreads({
                 }}
                 className={cn(
                   "text-muted-foreground/0 transition-colors hover:text-foreground",
-                  `${hoverGroup}:text-muted-foreground`,
+                  "group-hover/comment:text-muted-foreground",
                 )}
                 aria-label="Edit comment"
               >
@@ -153,10 +187,10 @@ export function CommentThreads({
             {comment.canDelete && !comment.deleted && (
               <button
                 type="button"
-                onClick={() => void deleteComment(comment)}
+                onClick={() => setDeleteTarget(comment)}
                 className={cn(
                   "text-muted-foreground/0 transition-colors hover:text-destructive",
-                  `${hoverGroup}:text-muted-foreground`,
+                  "group-hover/comment:text-muted-foreground",
                   !comment.canEdit && "ml-auto",
                 )}
                 aria-label="Delete comment"
@@ -185,6 +219,9 @@ export function CommentThreads({
                   if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                     event.preventDefault();
                     event.currentTarget.form?.requestSubmit();
+                  } else if (event.key === "Escape") {
+                    setEditingId(null);
+                    setEditBody("");
                   }
                 }}
               />
@@ -223,7 +260,7 @@ export function CommentThreads({
               {comment.body}
             </p>
           )}
-          {allowReply && mayComment && !comment.deleted && (
+          {mayComment && !comment.deleted && (
             <button
               type="button"
               onClick={() =>
@@ -236,8 +273,22 @@ export function CommentThreads({
               Reply
             </button>
           )}
-          {allowReply && mayComment && !comment.deleted && replyTo?.id === comment.id && (
+          {mayComment && !comment.deleted && replyTo?.id === comment.id && (
             <form onSubmit={addComment} className="mt-2">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-[10.5px] text-muted-foreground">
+                  Replying to{" "}
+                  <span className="font-medium text-foreground/80">{replyTo.author}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={cancelReply}
+                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  aria-label="Cancel reply"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
               <Textarea
                 value={replyBody}
                 onChange={(event) => setReplyBody(event.target.value)}
@@ -250,6 +301,8 @@ export function CommentThreads({
                   if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                     event.preventDefault();
                     event.currentTarget.form?.requestSubmit();
+                  } else if (event.key === "Escape") {
+                    cancelReply();
                   }
                 }}
               />
@@ -259,10 +312,7 @@ export function CommentThreads({
                   size="sm"
                   variant="ghost"
                   className="h-7 text-[11.5px]"
-                  onClick={() => {
-                    setReplyTo(null);
-                    setReplyBody("");
-                  }}
+                  onClick={cancelReply}
                 >
                   Cancel
                 </Button>
@@ -283,33 +333,22 @@ export function CommentThreads({
     );
   }
 
+  function renderNode(node: ThreadNode, depth: number): React.ReactNode {
+    return (
+      <li key={node.comment.id} data-comment-id={node.comment.id}>
+        <div className="group/comment flex gap-2.5">{renderCommentRow(node.comment)}</div>
+        {node.children.length > 0 && (
+          <ul className={replyListClass(depth)}>
+            {node.children.map((child) => renderNode(child, depth + 1))}
+          </ul>
+        )}
+      </li>
+    );
+  }
+
   return (
     <>
-      <ul className="space-y-4">
-        {threads.parents.map((comment) => {
-          const replies = threads.children.get(comment.id) ?? [];
-          return (
-            <li key={comment.id} className="group/comment" data-comment-id={comment.id}>
-              <div className="flex gap-2.5">
-                {renderCommentRow(comment, "group-hover/comment", true)}
-              </div>
-              {replies.length > 0 && (
-                <ul className="mt-3 ml-[18px] space-y-3 border-l border-border/40 pl-3">
-                  {replies.map((reply) => (
-                    <li
-                      key={reply.id}
-                      className="group/reply flex gap-2.5"
-                      data-comment-id={reply.id}
-                    >
-                      {renderCommentRow(reply, "group-hover/reply", false)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <ul className="space-y-4">{tree.map((node) => renderNode(node, 0))}</ul>
       {mayComment && (
         <form onSubmit={addComment} className="mt-3">
           <Textarea
@@ -342,6 +381,16 @@ export function CommentThreads({
           </div>
         </form>
       )}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete this comment?"
+        description="This cannot be undone. Replies to this comment will stay visible."
+        confirmLabel="Delete comment"
+        onConfirm={() => confirmDelete()}
+      />
     </>
   );
 }

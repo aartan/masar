@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { api } from "@/lib/client-api";
+import { useMembershipEvents } from "@/lib/use-membership-refresh";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { BoardSummary, FolderSummary, ProjectSummary } from "@/lib/types";
 
@@ -203,6 +204,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useOnSyncComplete(() => {
     void refresh();
   });
+
+  // Membership/permission freshness: realtime membership events and throttled
+  // sync-completion refreshes keep the role cache aligned with the premium API.
+  useMembershipEvents();
 
   const value = React.useMemo(
     () => ({

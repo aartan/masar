@@ -84,6 +84,7 @@ import { cn } from "@/lib/utils";
 import { useBoardHorizontalScroll } from "@/lib/use-board-horizontal-scroll";
 import { useBoardSortPreference } from "@/lib/use-board-sort-preference";
 import { useCommentTarget } from "@/lib/use-comment-target";
+import { readOnlyLabel, type ReadOnlyReason } from "@/lib/viewer-readonly";
 
 type DragData = {
   type?: "task" | "column" | "column-drop";
@@ -114,6 +115,7 @@ export function BoardView({
   initialTaskId,
   initialCommentId,
   readOnly = false,
+  readOnlyReason = null,
   canComment,
   refreshToken = 0,
 }: {
@@ -122,6 +124,8 @@ export function BoardView({
   /** Notification comment target that rides along with `initialTaskId`. */
   initialCommentId?: string | null;
   readOnly?: boolean;
+  /** Why the board is read-only (archived vs viewer vs revoked); drives copy. */
+  readOnlyReason?: ReadOnlyReason;
   canComment?: boolean;
   refreshToken?: number;
 }) {
@@ -982,7 +986,7 @@ export function BoardView({
                 </h1>
                 {readOnly && (
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                    Read-only (archived)
+                    {readOnlyLabel(readOnlyReason ?? "archived")}
                   </span>
                 )}
               </div>
@@ -1333,6 +1337,7 @@ export function BoardView({
         boardProjectId={board.projectId}
         open={Boolean(selectedTask)}
         readOnly={readOnly}
+        readOnlyReason={readOnlyReason ?? "archived"}
         canComment={canComment}
         targetCommentId={targetCommentId}
         onOpenChange={handleSheetOpenChange}

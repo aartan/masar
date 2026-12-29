@@ -36,6 +36,7 @@ const INITIAL_STATUS: SyncStatus = {
   lastError: null,
   lastConflictCount: 0,
   skippedChanges: 0,
+  rejectedChanges: 0,
   initialSync: false,
   revokedProjectIds: [],
 };
@@ -194,7 +195,7 @@ export class SyncEngine {
     }
 
     this.options.log(`[sync] starting (${reason})`);
-    this.update({ phase: "syncing", lastError: null, skippedChanges: 0 });
+    this.update({ phase: "syncing", lastError: null, skippedChanges: 0, rejectedChanges: 0 });
 
     try {
       const me = await client.me();
@@ -219,7 +220,7 @@ export class SyncEngine {
       const secondPush =
         pull.skipped > 0
           ? await this.pushAll(client, localState.deviceId)
-          : { conflicts: 0, pushed: 0 };
+          : { conflicts: 0, pushed: 0, rejected: 0 };
       const state = await this.localRequest<{ state: SyncStateView }>("GET", "/api/sync/state");
 
       // The initial sync of a freshly signed-in account must not report idle
@@ -234,6 +235,7 @@ export class SyncEngine {
         lastSyncedAt: state.state.lastSyncedAt ?? new Date().toISOString(),
         lastConflictCount: state.state.conflictCount,
         skippedChanges: pull.skipped,
+        rejectedChanges: firstPush.rejected + secondPush.rejected,
         lastError: null,
         initialSync: initialSyncPending,
         revokedProjectIds: pull.revokedProjectIds,
@@ -318,9 +320,10 @@ export class SyncEngine {
   private async pushAll(
     client: PremiumApiClient,
     deviceId: string,
-  ): Promise<{ pushed: number; conflicts: number }> {
+  ): Promise<{ pushed: number; conflicts: number; rejected: number }> {
     let pushed = 0;
     let conflicts = 0;
+    let rejected = 0;
     let lastId = 0;
 
     for (let batch = 0; batch < 50; batch += 1) {
@@ -374,12 +377,13 @@ export class SyncEngine {
         // project (revoked membership or role). The ack below drops the
         // outbox rows; the local entity data survives and the project-removal
         // export preserves it if tombstones follow. Never retry them.
+        rejected += response.rejectedChanges.length;
         this.options.log(
           `[sync] ${response.rejectedChanges.length} change(s) rejected: access revoked`,
         );
-        for (const rejected of response.rejectedChanges) {
+        for (const rejectedChange of response.rejectedChanges) {
           this.options.log(
-            `[sync] rejected ${rejected.entityType} ${rejected.entityId} (${rejected.code})`,
+            `[sync] rejected ${rejectedChange.entityType} ${rejectedChange.entityId} (${rejectedChange.code})`,
           );
         }
       }
@@ -413,7 +417,7 @@ export class SyncEngine {
       lastId = last.id;
     }
 
-    return { pushed, conflicts };
+    return { pushed, conflicts, rejected };
   }
 
   private async pullAll(

@@ -47,16 +47,20 @@ import { useNoteWidth } from "@/lib/use-note-width";
 import { useOnline } from "@/lib/use-online";
 import type { ImageUploadItem } from "@/lib/use-image-uploads";
 import type { BoardSummary, NoteFormat } from "@/lib/types";
+import type { ReadOnlyReason } from "@/lib/viewer-readonly";
 
 export function NoteView({
   board: initialBoard,
   readOnly: readOnlyProp,
+  readOnlyReason: readOnlyReasonProp = null,
   canComment,
   targetCommentId = null,
 }: {
   board: BoardSummary;
   /** Viewer/unknown-permission gating resolved by the board page. */
   readOnly?: boolean;
+  /** Why the note is read-only (archived vs viewer vs revoked); drives copy. */
+  readOnlyReason?: ReadOnlyReason;
   canComment?: boolean;
   /**
    * A notification comment target: opens the comments panel on arrival so
@@ -75,6 +79,9 @@ export function NoteView({
   }
   const archived = projects.find((project) => project.id === board.projectId)?.archived ?? false;
   const readOnly = readOnlyProp ?? archived;
+  // The board page always passes the reason; standalone callers fall back to
+  // the previous archived wording.
+  const readOnlyReason: Exclude<ReadOnlyReason, null> = readOnlyReasonProp ?? "archived";
 
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
@@ -593,6 +600,7 @@ export function NoteView({
         <NoteHeader
           board={board}
           readOnly={readOnly}
+          readOnlyReason={readOnlyReason}
           status={autosave.status}
           lastSavedAt={autosave.lastSavedAt}
           offline={!online}

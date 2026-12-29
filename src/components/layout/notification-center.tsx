@@ -25,6 +25,7 @@ import { api, errorMessage } from "@/lib/client-api";
 import { dayGroupLabel, formatRelative } from "@/lib/dates";
 import { planNotificationRoute } from "@/lib/notification-navigation";
 import { resolveWithRetry } from "@/lib/resolve-with-retry";
+import { refreshMembershipForNotification } from "@/lib/use-membership-refresh";
 import { useSharedProjects } from "@/lib/use-shared-projects";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,12 @@ interface Notification {
   entityType: string | null;
   entityId: string | null;
   commentId: string | null;
+  /** Board containing the comment's target (null when unknown/deleted). */
+  boardName: string | null;
+  /** Single-lined comment body preview (null when unknown/deleted). */
+  commentPreview: string | null;
+  /** Invitation id for invite rows (synthesised or resolved locally). */
+  inviteId?: string | null;
   createdAt: string;
   read: boolean;
   /** Synthesised from the local invitation cache (not a remote row). */
@@ -46,12 +53,21 @@ interface Notification {
 
 function notificationCopy(notification: Notification): string {
   switch (notification.type) {
-    case "comment":
-      return `${notification.actorName ?? "Someone"} commented on your ${notification.entityType === "task" ? "task" : "space"} in ${notification.projectName ?? "a shared project"}`;
-    case "reply":
-      return `${notification.actorName ?? "Someone"} replied to your comment in ${notification.projectName ?? "a shared project"}`;
+    case "comment": {
+      const target = notification.entityType === "task" ? "task" : "space";
+      const board = notification.boardName ? ` in “${notification.boardName}”` : "";
+      const project = notification.projectName ?? "a shared project";
+      const preview = notification.commentPreview ? `: “${notification.commentPreview}”` : "";
+      return `${notification.actorName ?? "Someone"} commented on your ${target}${board} in ${project}${preview}`;
+    }
+    case "reply": {
+      const board = notification.boardName ? ` in “${notification.boardName}”` : "";
+      const project = notification.projectName ?? "a shared project";
+      const preview = notification.commentPreview ? `: “${notification.commentPreview}”` : "";
+      return `${notification.actorName ?? "Someone"} replied to your comment${board} in ${project}${preview}`;
+    }
     case "invite":
-      return `${notification.actorName ?? "Someone"} invited you to ${notification.projectName ?? "a project"}`;
+      return `${notification.actorName ?? "Someone"} invited you to collaborate on the ${notification.projectName ?? "a project"} project`;
     case "role_changed":
       return `Your role in ${notification.projectName ?? "a shared project"} changed`;
     case "removed":
@@ -85,6 +101,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   const navigate = useNavigate();
   const { enabled, sharedProjectIds, invites, refresh } = useSharedProjects();
   const [notifications, setNotifications] = React.useState<Notification[]>([]);
+  const [dismissedInviteIds, setDismissedInviteIds] = React.useState<Set<string>>(new Set());
   const [unread, setUnread] = React.useState(0);
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -116,9 +133,26 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
       do {
         loadRerunRef.current = false;
         try {
-          const result = await api<{ notifications: Notification[] }>("/api/notifications");
+          const result = await api<{
+            notifications: Notification[];
+            dismissedInviteIds?: string[];
+          }>("/api/notifications");
           setNotifications(result.notifications);
+          setDismissedInviteIds(new Set(result.dismissedInviteIds ?? []));
           setUnread(result.notifications.filter((notification) => !notification.read).length);
+          // Membership-affecting notifications are the durable record of a
+          // permission change (SSE has no replay): refresh the affected
+          // project's membership cache once per notification.
+          for (const notification of result.notifications) {
+            if (
+              (notification.type === "role_changed" ||
+                notification.type === "removed" ||
+                notification.type === "owner_transferred") &&
+              notification.projectId
+            ) {
+              refreshMembershipForNotification(notification.id, notification.projectId);
+            }
+          }
         } catch {
           setNotifications([]);
           setUnread(0);
@@ -154,6 +188,21 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     // Navigation proceeds immediately: leave the menu behind so the
     // destination is immediately visible and interactive.
     setOpen(false);
+    if (notification.synthetic) {
+      // Synthesized invitation rows never live in the remote read set or the
+      // remote unread count: they resolve by accepting, declining or
+      // dismissing. Still open the invitation prompt below.
+      const invite = invites.find((entry) => entry.projectId === notification.projectId);
+      if (invite) {
+        setInvitePrompt({
+          inviteId: invite.id,
+          projectId: invite.projectId,
+          projectName: invite.projectName,
+          inviterName: invite.inviterName,
+        });
+      }
+      return;
+    }
     try {
       await api(`/api/notifications/${notification.id}/read`, { method: "POST" });
     } catch {
@@ -281,11 +330,30 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   async function dismissNotification(notification: Notification) {
     setDismissingId(notification.id);
     try {
-      await api(`/api/notifications/${notification.id}/dismiss`, { method: "POST" });
+      // Dismissing an invitation notification must never accept or decline the
+      // invitation: the invite stays pending and only the notification row is
+      // suppressed. The invite id is dismissed alongside the notification id so
+      // the suppression survives both representations (remote row + local
+      // synthesis) and every refetch.
+      const invite =
+        notification.type === "invite"
+          ? (notification.inviteId ??
+            invites.find((entry) => entry.projectId === notification.projectId)?.id)
+          : undefined;
+      await api(`/api/notifications/${notification.id}/dismiss`, {
+        method: "POST",
+        body: JSON.stringify(invite ? { inviteId: invite } : {}),
+      });
+      if (invite) {
+        setDismissedInviteIds((current) => new Set(current).add(invite));
+      }
       setNotifications((current) => current.filter((entry) => entry.id !== notification.id));
       // Dismissal is independent of read state, but a dismissed notification
       // is no longer visible: the unread badge reflects the visible list.
-      if (!notification.read) setUnread((value) => Math.max(0, value - 1));
+      // Synthesized rows never counted toward the remote `unread` value.
+      if (!notification.read && !notification.synthetic) {
+        setUnread((value) => Math.max(0, value - 1));
+      }
     } catch (error) {
       toast.error("Could not dismiss the notification", {
         description: errorMessage(error),
@@ -350,16 +418,19 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
 
   // Pending invitations are notifications too: the premium list is capped
   // (50 rows), so an invitation without a matching remote row still appears
-  // in the centre. Invitation rows are never dismissible — they resolve by
-  // accepting or declining.
+  // in the centre. Dismissed invitations stay hidden — dismissing the
+  // notification never accepts or declines the invite, and new invitations
+  // (new invite ids) still appear.
   const synthesizedInvites = React.useMemo(() => {
     const covered = new Set(
       notifications
         .filter((notification) => notification.type === "invite" && notification.projectId)
         .map((notification) => notification.projectId),
     );
-    return invites.filter((invite) => !covered.has(invite.projectId));
-  }, [notifications, invites]);
+    return invites.filter(
+      (invite) => !covered.has(invite.projectId) && !dismissedInviteIds.has(invite.id),
+    );
+  }, [notifications, invites, dismissedInviteIds]);
 
   const visibleNotifications = React.useMemo<Notification[]>(
     () => [
@@ -372,6 +443,9 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
         entityType: null,
         entityId: null,
         commentId: null,
+        boardName: null,
+        commentPreview: null,
+        inviteId: invite.id,
         createdAt: new Date().toISOString(),
         read: false,
         synthetic: true,
@@ -510,21 +584,19 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
                           <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
                         )}
                       </button>
-                      {notification.type !== "invite" && (
-                        <button
-                          type="button"
-                          aria-label="Dismiss notification"
-                          disabled={dismissingId === notification.id}
-                          onClick={() => void dismissNotification(notification)}
-                          className="mt-2.5 mr-2 grid size-6 shrink-0 place-items-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        >
-                          {dismissingId === notification.id ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <X className="size-3.5" />
-                          )}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        aria-label="Dismiss notification"
+                        disabled={dismissingId === notification.id}
+                        onClick={() => void dismissNotification(notification)}
+                        className="mt-2.5 mr-2 grid size-6 shrink-0 place-items-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      >
+                        {dismissingId === notification.id ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <X className="size-3.5" />
+                        )}
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -556,9 +628,9 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
           <DialogHeader>
             <DialogTitle>Project invitation</DialogTitle>
             <DialogDescription>
-              {invitePrompt?.inviterName ?? "Someone"} invited you to join{" "}
-              {invitePrompt?.projectName ?? "a project"}. Accepting downloads the project to this
-              workspace.
+              {invitePrompt?.inviterName ?? "Someone"} invited you to collaborate on the{" "}
+              {invitePrompt?.projectName ?? "a project"} project. Accepting downloads the project to
+              this workspace.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">

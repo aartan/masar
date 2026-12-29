@@ -9,6 +9,7 @@ import {
   deleteProject,
   dragWithMouse,
   getBoardDetail,
+  installDesktopBridge,
   uniqueName,
 } from "./helpers";
 
@@ -353,4 +354,24 @@ test("opens archived projects read-only until restored", async ({ page }) => {
   } finally {
     await deleteProject(page.request, project.id);
   }
+});
+
+test("keeps sync status out of the profile area while the sync menu stays available", async ({
+  page,
+}) => {
+  await installDesktopBridge(page, { syncPhase: "idle" });
+  await page.goto("/");
+
+  const settingsMenu = page.getByRole("button", { name: "Settings menu", exact: true });
+  await expect(settingsMenu).toBeVisible();
+
+  // No persistent sync phase text sits under the profile name.
+  await expect(settingsMenu.getByText("Cloud sync enabled")).toHaveCount(0);
+  await expect(settingsMenu.getByText("Syncing…")).toHaveCount(0);
+  await expect(settingsMenu.getByText("Sign in to enable sync")).toHaveCount(0);
+
+  // The actionable affordances live in the dropdown: last synced time and a
+  // manual sync action.
+  await settingsMenu.click();
+  await expect(page.getByRole("menuitem", { name: "Sync now" })).toBeVisible();
 });

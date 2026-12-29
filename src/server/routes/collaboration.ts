@@ -18,6 +18,7 @@ import {
   refreshInvites,
   refreshProjectMembers,
   resolveProjectRole,
+  workspaceRole,
   workspaceUserId,
 } from "@/lib/server/collaboration";
 import {
@@ -68,25 +69,40 @@ async function persistNotificationIds(
  * Merge the device-local read and dismissed state into the remote list:
  * dismissed notifications are hidden, the rest carry their read flag. Ids
  * that left the remote window (notifications never re-enter the list) are
- * pruned so the local arrays cannot grow without bound.
+ * pruned so the local arrays cannot grow without bound — except invitation
+ * dismissal ids (`invite:` prefix), which are keyed by the invitation's own
+ * identity and must survive window churn, restarts and sync cycles. The
+ * invitation ids are returned so the renderer can suppress the synthesized
+ * invitation rows as well.
  */
 async function withLocalState(
   database: DatabaseLike,
   notifications: RemoteNotification[],
-): Promise<Array<RemoteNotification & { read: boolean }>> {
+): Promise<{
+  notifications: Array<RemoteNotification & { read: boolean }>;
+  dismissedInviteIds: string[];
+}> {
   const { read, dismissed } = await localNotificationState(database);
   const currentIds = new Set(notifications.map((notification) => notification.id));
   const prunedRead = [...read].filter((id) => currentIds.has(id));
-  const prunedDismissed = [...dismissed].filter((id) => currentIds.has(id));
+  const prunedDismissed = [...dismissed].filter(
+    (id) => id.startsWith("invite:") || currentIds.has(id),
+  );
   if (prunedRead.length !== read.size) {
     await persistNotificationIds(database, NOTIFICATIONS_READ_KEY, prunedRead);
   }
   if (prunedDismissed.length !== dismissed.size) {
     await persistNotificationIds(database, NOTIFICATIONS_DISMISSED_KEY, prunedDismissed);
   }
-  return notifications
-    .filter((notification) => !dismissed.has(notification.id))
-    .map((notification) => ({ ...notification, read: read.has(notification.id) }));
+  const dismissedIds = new Set(prunedDismissed);
+  return {
+    notifications: notifications
+      .filter((notification) => !dismissedIds.has(notification.id))
+      .map((notification) => ({ ...notification, read: read.has(notification.id) })),
+    dismissedInviteIds: prunedDismissed
+      .filter((id) => id.startsWith("invite:"))
+      .map((id) => id.slice("invite:".length)),
+  };
 }
 
 const inviteCreateSchema = z.object({
@@ -134,6 +150,38 @@ collaborationRoutes.get("/projects/:projectId/role", async (c) => {
   try {
     const result = await resolveProjectRole(getDb(), c.req.param("projectId"));
     return jsonOk({ role: result.role, resolved: result.resolved });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+/**
+ * Authoritative membership refresh for one project. The premium API is the
+ * source of truth: this repopulates the local membership cache from
+ * `GET /v1/projects/:id/members` and returns the workspace user's fresh role.
+ * A 404 from the premium API means the membership is gone (removed, left, or
+ * the project no longer exists): the cache is dropped and the role resolves
+ * as unresolved so the UI stays read-only — a removed member must never have
+ * editing re-enabled. Network failures surface as an unresolved role and
+ * never touch the cache.
+ */
+collaborationRoutes.post("/projects/:projectId/members/refresh", async (c) => {
+  try {
+    const db = getDb();
+    const projectId = c.req.param("projectId");
+    if (!collaborationEnabled()) return jsonOk({ role: null, resolved: true });
+    const client = collaborationClientFromEnv();
+    if (!client) throw new ApiError("Sign in to manage project members.", 401);
+    try {
+      await refreshProjectMembers(db, projectId, client);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        await forgetProject(db, projectId);
+        return jsonOk({ role: null, resolved: false });
+      }
+      throw error;
+    }
+    return jsonOk({ role: await workspaceRole(db, projectId), resolved: true });
   } catch (error) {
     return handleRouteError(error);
   }
@@ -275,8 +323,27 @@ collaborationRoutes.get("/shared-projects", async (_c) => {
 collaborationRoutes.get("/notifications", async (_c) => {
   try {
     const client = premiumClient();
+    const db = getDb();
     const notifications = await client.listNotifications();
-    return jsonOk({ notifications: await withLocalState(getDb(), notifications) });
+    const { notifications: merged, dismissedInviteIds } = await withLocalState(db, notifications);
+    // Belt and braces: a dismissed invitation must not resurface as a remote
+    // invite row either (the renderer dismisses both ids, this covers the
+    // mismatch window and older dismissals).
+    const dismissedInviteIdSet = new Set(dismissedInviteIds);
+    if (dismissedInviteIdSet.size > 0) {
+      const invites = await cachedInvites(db);
+      const inviteIdByProject = new Map(invites.map((invite) => [invite.projectId, invite.id]));
+      const visible = merged.filter(
+        (notification) =>
+          !(
+            notification.type === "invite" &&
+            notification.projectId &&
+            dismissedInviteIdSet.has(inviteIdByProject.get(notification.projectId) ?? "")
+          ),
+      );
+      return jsonOk({ notifications: visible, dismissedInviteIds });
+    }
+    return jsonOk({ notifications: merged, dismissedInviteIds });
   } catch (error) {
     return handleRouteError(error);
   }
@@ -348,10 +415,31 @@ collaborationRoutes.post("/notifications/:notificationId/dismiss", async (c) => 
   try {
     const db = getDb();
     const notificationId = c.req.param("notificationId");
+    // Optional body: dismissing an invitation notification also dismisses the
+    // invitation identity (`invite:<id>`) so the synthesized row stays
+    // suppressed without accepting or declining the invitation.
+    let inviteId: string | null = null;
+    const text = await c.req.raw.text();
+    if (text.trim()) {
+      try {
+        const parsed = JSON.parse(text) as { inviteId?: unknown };
+        if (typeof parsed.inviteId === "string" && parsed.inviteId.trim()) {
+          const trimmed = parsed.inviteId.trim();
+          if (trimmed.length > 120) {
+            throw new ApiError("Invitation id is too long.", 400);
+          }
+          inviteId = trimmed;
+        }
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        throw new ApiError("Request body must be valid JSON.", 400);
+      }
+    }
     // Dismissal never marks the notification as read: the two states stay
     // independent so dismissing unread mail is not the same as reading it.
     const { dismissed } = await localNotificationState(db);
     dismissed.add(notificationId);
+    if (inviteId) dismissed.add(`invite:${inviteId}`);
     await persistNotificationIds(db, NOTIFICATIONS_DISMISSED_KEY, [...dismissed]);
     return jsonOk({ ok: true });
   } catch (error) {

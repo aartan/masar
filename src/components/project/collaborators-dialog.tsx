@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Crown, Loader2, MailPlus, UserMinus } from "lucide-react";
+import { Crown, Loader2, MailPlus, UserX } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -106,6 +107,11 @@ function CollaboratorsDialogContent({
   // disables while everything else stays responsive.
   const [removingUserId, setRemovingUserId] = React.useState<string | null>(null);
   const [leaving, setLeaving] = React.useState(false);
+  // Removal is irreversible for the removed member: confirm before acting.
+  const [removeTarget, setRemoveTarget] = React.useState<{
+    userId: string;
+    name: string;
+  } | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -162,6 +168,7 @@ function CollaboratorsDialogContent({
 
   async function remove(userId: string) {
     setRemovingUserId(userId);
+    setRemoveTarget(null);
     try {
       await api(`/api/projects/${projectId}/members/${userId}`, { method: "DELETE" });
       // The server committed; drop the row locally instead of refetching the
@@ -210,48 +217,110 @@ function CollaboratorsDialogContent({
   const owner = members?.find((member) => member.role === "owner") ?? null;
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Collaborators</DialogTitle>
-          <DialogDescription>
-            Invite people to {projectName} and manage their access.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Collaborators</DialogTitle>
+            <DialogDescription>
+              Invite people to {projectName} and manage their access.
+            </DialogDescription>
+          </DialogHeader>
 
-        {loadError ? (
-          <p className="py-6 text-center text-[12.5px] text-muted-foreground">{loadError}</p>
-        ) : members === null ? (
-          <div className="flex items-center justify-center gap-2 py-8 text-[12.5px] text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            Loading members…
-          </div>
-        ) : (
-          <>
-            <ul className="scrollbar-thin max-h-64 space-y-1 overflow-y-auto pr-1">
-              {members.map((member) => (
-                <li key={member.userId} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">
-                    {member.name.slice(0, 1).toUpperCase() || "?"}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 truncate text-[12.5px] font-medium">
-                      {member.name}
-                      {member.role === "owner" && (
-                        <Crown className="size-3 shrink-0 text-amber-500" aria-label="Owner" />
-                      )}
-                    </p>
-                    <p className="truncate text-[11px] text-muted-foreground">{member.email}</p>
-                  </div>
-                  {owner?.userId === me?.userId && member.role !== "owner" ? (
+          {loadError ? (
+            <p className="py-6 text-center text-[12.5px] text-muted-foreground">{loadError}</p>
+          ) : members === null ? (
+            <div className="flex items-center justify-center gap-2 py-8 text-[12.5px] text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
+              Loading members…
+            </div>
+          ) : (
+            <>
+              <ul className="scrollbar-thin max-h-64 space-y-1 overflow-y-auto pr-1">
+                {members.map((member) => (
+                  <li
+                    key={member.userId}
+                    className="flex items-center gap-2 rounded-lg px-2 py-1.5"
+                  >
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">
+                      {member.name.slice(0, 1).toUpperCase() || "?"}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5 truncate text-[12.5px] font-medium">
+                        {member.name}
+                        {member.role === "owner" && (
+                          <Crown className="size-3 shrink-0 text-amber-500" aria-label="Owner" />
+                        )}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">{member.email}</p>
+                    </div>
+                    {owner?.userId === me?.userId && member.role !== "owner" ? (
+                      <Select
+                        value={member.role}
+                        onValueChange={(role) => void changeRole(member.userId, role as InviteRole)}
+                        disabled={busy || removingUserId === member.userId}
+                      >
+                        <SelectTrigger
+                          className="h-7 w-[92px] text-[11.5px]"
+                          aria-label={`Role for ${member.name}`}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="editor">Editor</SelectItem>
+                          <SelectItem value="viewer">Viewer</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <span className="w-[92px] text-right text-[11px] text-muted-foreground capitalize">
+                        {member.role}
+                      </span>
+                    )}
+                    {owner?.userId === me?.userId && member.role !== "owner" && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove ${member.name}`}
+                        title={`Remove ${member.name}`}
+                        disabled={removingUserId === member.userId}
+                        onClick={() =>
+                          setRemoveTarget({ userId: member.userId, name: member.name })
+                        }
+                        className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                      >
+                        {removingUserId === member.userId ? (
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <UserX className="size-3.5" aria-hidden="true" />
+                        )}
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+
+              {owner?.userId === me?.userId && (
+                <form onSubmit={invite} className="mt-3 border-t border-border/60 pt-3">
+                  <p className="mb-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    Invite by email
+                  </p>
+                  <div className="flex gap-2">
+                    <Input
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="name@example.com"
+                      className="h-8 text-[12.5px]"
+                      aria-label="Invitee email"
+                    />
                     <Select
-                      value={member.role}
-                      onValueChange={(role) => void changeRole(member.userId, role as InviteRole)}
-                      disabled={busy || removingUserId === member.userId}
+                      value={inviteRole}
+                      onValueChange={(role) => setInviteRole(role as InviteRole)}
+                      disabled={busy}
                     >
                       <SelectTrigger
-                        className="h-7 w-[92px] text-[11.5px]"
-                        aria-label={`Role for ${member.name}`}
+                        className="h-8 w-[96px] text-[11.5px]"
+                        aria-label="Invite role"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -260,121 +329,90 @@ function CollaboratorsDialogContent({
                         <SelectItem value="viewer">Viewer</SelectItem>
                       </SelectContent>
                     </Select>
-                  ) : (
-                    <span className="w-[92px] text-right text-[11px] text-muted-foreground capitalize">
-                      {member.role}
-                    </span>
-                  )}
-                  {owner?.userId === me?.userId && member.role !== "owner" && (
                     <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Remove ${member.name}`}
-                      disabled={removingUserId === member.userId}
-                      onClick={() => void remove(member.userId)}
-                    >
-                      {removingUserId === member.userId ? (
-                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <UserMinus className="size-3.5" />
-                      )}
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-
-            {owner?.userId === me?.userId && (
-              <form onSubmit={invite} className="mt-3 border-t border-border/60 pt-3">
-                <p className="mb-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  Invite by email
-                </p>
-                <div className="flex gap-2">
-                  <Input
-                    type="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="name@example.com"
-                    className="h-8 text-[12.5px]"
-                    aria-label="Invitee email"
-                  />
-                  <Select
-                    value={inviteRole}
-                    onValueChange={(role) => setInviteRole(role as InviteRole)}
-                    disabled={busy}
-                  >
-                    <SelectTrigger className="h-8 w-[96px] text-[11.5px]" aria-label="Invite role">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="editor">Editor</SelectItem>
-                      <SelectItem value="viewer">Viewer</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    className="h-8 text-[11.5px]"
-                    disabled={busy || !email.trim()}
-                  >
-                    <MailPlus className="size-3.5" />
-                    Invite
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {owner?.userId === me?.userId &&
-              owner &&
-              members.some((member) => member.role !== "owner") && (
-                <div className="mt-3 border-t border-border/60 pt-3">
-                  <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                    Transfer ownership
-                  </p>
-                  <div className="flex gap-2">
-                    <Select value={transferTo} onValueChange={setTransferTo} disabled={busy}>
-                      <SelectTrigger className="h-8 flex-1 text-[11.5px]" aria-label="New owner">
-                        <SelectValue placeholder="Choose a new owner" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {members
-                          .filter((member) => member.role !== "owner")
-                          .map((member) => (
-                            <SelectItem key={member.userId} value={member.userId}>
-                              {member.name}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      variant="outline"
+                      type="submit"
                       size="sm"
                       className="h-8 text-[11.5px]"
-                      disabled={busy || !transferTo}
-                      onClick={() => void transfer(transferTo)}
+                      disabled={busy || !email.trim()}
                     >
-                      Transfer
+                      <MailPlus className="size-3.5" />
+                      Invite
                     </Button>
                   </div>
-                  <p className="mt-1.5 text-[11px] text-muted-foreground/70">
-                    The new owner takes over immediately; you become an editor.
-                  </p>
-                </div>
+                </form>
               )}
 
-            {me && me.role !== "owner" && (
-              <div className="mt-3 border-t border-border/60 pt-3">
-                <Button variant="outline" size="sm" disabled={leaving} onClick={() => void leave()}>
-                  {leaving && (
-                    <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
-                  )}
-                  Leave project
-                </Button>
-              </div>
-            )}
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+              {owner?.userId === me?.userId &&
+                owner &&
+                members.some((member) => member.role !== "owner") && (
+                  <div className="mt-3 border-t border-border/60 pt-3">
+                    <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      Transfer ownership
+                    </p>
+                    <div className="flex gap-2">
+                      <Select value={transferTo} onValueChange={setTransferTo} disabled={busy}>
+                        <SelectTrigger className="h-8 flex-1 text-[11.5px]" aria-label="New owner">
+                          <SelectValue placeholder="Choose a new owner" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {members
+                            .filter((member) => member.role !== "owner")
+                            .map((member) => (
+                              <SelectItem key={member.userId} value={member.userId}>
+                                {member.name}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-[11.5px]"
+                        disabled={busy || !transferTo}
+                        onClick={() => void transfer(transferTo)}
+                      >
+                        Transfer
+                      </Button>
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-muted-foreground/70">
+                      The new owner takes over immediately; you become an editor.
+                    </p>
+                  </div>
+                )}
+
+              {me && me.role !== "owner" && (
+                <div className="mt-3 border-t border-border/60 pt-3">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={leaving}
+                    onClick={() => void leave()}
+                  >
+                    {leaving && (
+                      <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                    )}
+                    Leave project
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(next) => {
+          if (!next) setRemoveTarget(null);
+        }}
+        title={`Remove ${removeTarget?.name ?? "member"}?`}
+        description={`${
+          removeTarget?.name ?? "They"
+        } will lose access to this project immediately. Their unsaved changes stay on their device.`}
+        confirmLabel="Remove"
+        onConfirm={() => {
+          if (removeTarget) void remove(removeTarget.userId);
+        }}
+      />
+    </>
   );
 }

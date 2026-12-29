@@ -80,8 +80,8 @@ test.describe("invitation acceptance", () => {
     // The invitation lives in the notification centre (synthesized from the
     // local invite cache when no remote notification row exists).
     await page.getByRole("button", { name: /^Notifications/ }).click();
-    await expect(page.getByText(/invited you to/)).toBeVisible();
-    await page.getByText(/invited you to/).click();
+    await expect(page.getByText(/invited you to collaborate on/)).toBeVisible();
+    await page.getByText(/invited you to collaborate on/).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Project invitation");
     await dialog.getByRole("button", { name: "Accept" }).click();
@@ -137,7 +137,7 @@ test.describe("invitation acceptance", () => {
     await page.goto("/");
 
     await page.getByRole("button", { name: /^Notifications/ }).click();
-    await page.getByRole("button", { name: /invited you to Team Beta/ }).click();
+    await page.getByRole("button", { name: /invited you to collaborate on the Team Beta/ }).click();
 
     // The dialog offers the same accept workflow as the banner.
     const dialog = page.getByRole("dialog");

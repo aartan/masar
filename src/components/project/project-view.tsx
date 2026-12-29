@@ -156,7 +156,7 @@ export function ProjectView({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              {collaborationEnabled && canManageProject && (
+              {collaborationEnabled && (canManageProject || isShared) && (
                 <Button variant="outline" size="sm" onClick={() => setCollaboratorsOpen(true)}>
                   <Users className="size-4" />
                   Collaborators

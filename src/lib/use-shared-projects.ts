@@ -50,6 +50,11 @@ let current: Omit<CollaborationStatus, "refresh"> = EMPTY;
 const listeners = new Set<() => void>();
 let refreshPromise: Promise<void> | null = null;
 
+/** The workspace user's currently cached shared project ids (module store). */
+export function currentSharedProjectIds(): Set<string> {
+  return current.sharedProjectIds;
+}
+
 export function refreshSharedProjects(): Promise<void> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {

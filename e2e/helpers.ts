@@ -214,6 +214,7 @@ export async function installDesktopBridge(
         lastError: lastErrorValue,
         lastConflictCount: 0,
         skippedChanges: 0,
+        rejectedChanges: 0,
         initialSync: initialSyncFlag,
         revokedProjectIds: revokedProjectIdsValue,
       });
@@ -224,6 +225,7 @@ export async function installDesktopBridge(
         localStorage.getItem("__masarInitialSync") === "0" ? false : initialSync;
       const listeners = new Set<(status: unknown) => void>();
       const notificationListeners = new Set<() => void>();
+      const membershipListeners = new Set<(event: { projectId: string | null }) => void>();
       const testWindow = window as unknown as {
         masarDesktop?: unknown;
         __masarEmitSync?: (
@@ -232,6 +234,7 @@ export async function installDesktopBridge(
           lastErrorValue?: string | null,
           revokedProjectIdsValue?: string[],
         ) => void;
+        __masarEmitMembership?: (projectId: string | null) => void;
       };
       testWindow.__masarEmitSync = (
         phase: string,
@@ -241,6 +244,9 @@ export async function installDesktopBridge(
       ) => {
         for (const listener of listeners)
           listener(syncStatus(phase, initialSyncFlag, lastErrorValue, revokedProjectIdsValue));
+      };
+      testWindow.__masarEmitMembership = (projectId: string | null) => {
+        for (const listener of membershipListeners) listener({ projectId });
       };
       testWindow.masarDesktop = {
         initialTheme: "system",
@@ -310,6 +316,10 @@ export async function installDesktopBridge(
         onNotification: (listener: () => void) => {
           notificationListeners.add(listener);
           return () => notificationListeners.delete(listener);
+        },
+        onMembershipChanged: (listener: (event: { projectId: string | null }) => void) => {
+          membershipListeners.add(listener);
+          return () => membershipListeners.delete(listener);
         },
       };
     },

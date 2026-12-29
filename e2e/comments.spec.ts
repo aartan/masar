@@ -47,6 +47,16 @@ test.describe("comment threads", () => {
       await expect(sheet.getByText("A reply", { exact: true })).toBeVisible();
       await expect(sheet.getByRole("heading", { name: /Comments 2/ })).toBeVisible();
 
+      // Nested reply: a reply to the reply (threads are unbounded in depth).
+      const nestedParentRow = sheet
+        .getByText("A reply", { exact: true })
+        .locator("xpath=ancestor::div[1]");
+      await nestedParentRow.getByRole("button", { name: "Reply" }).click();
+      await nestedParentRow.getByPlaceholder(/^Reply to .+…$/).fill("Nested reply");
+      await nestedParentRow.getByRole("button", { name: "Post" }).click();
+      await expect(sheet.getByText("Nested reply", { exact: true })).toBeVisible();
+      await expect(sheet.getByRole("heading", { name: /Comments 3/ })).toBeVisible();
+
       // Edit the parent.
       await parentRow.getByRole("button", { name: "Edit comment" }).click();
       const editor = sheet.getByRole("textbox", { name: "Edit comment body" });
@@ -56,19 +66,29 @@ test.describe("comment threads", () => {
       await expect(sheet.getByText("First comment", { exact: true })).toHaveCount(0);
 
       // Soft-delete the parent: its body becomes a placeholder and the reply
-      // survives with its thread context.
+      // survives with its thread context. Deletion asks for confirmation.
       const editedRow = sheet
         .getByText("Edited comment", { exact: true })
         .locator("xpath=ancestor::div[1]");
       await editedRow.getByRole("button", { name: "Delete comment" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Delete comment" }).click();
       await expect(sheet.getByText("This comment was deleted.", { exact: true })).toBeVisible();
       await expect(sheet.getByText("A reply", { exact: true })).toBeVisible();
+
+      // Hard-delete the nested reply (a leaf: it disappears).
+      const nestedRow = sheet
+        .getByText("Nested reply", { exact: true })
+        .locator("xpath=ancestor::div[1]");
+      await nestedRow.getByRole("button", { name: "Delete comment" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Delete comment" }).click();
+      await expect(sheet.getByText("Nested reply", { exact: true })).toHaveCount(0);
 
       // Hard-delete the reply.
       const replyRow = sheet
         .getByText("A reply", { exact: true })
         .locator("xpath=ancestor::div[1]");
       await replyRow.getByRole("button", { name: "Delete comment" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Delete comment" }).click();
       await expect(sheet.getByText("A reply", { exact: true })).toHaveCount(0);
       await expect(sheet.getByText("This comment was deleted.", { exact: true })).toBeVisible();
 

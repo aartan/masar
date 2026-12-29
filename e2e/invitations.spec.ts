@@ -3,12 +3,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { installDesktopBridge } from "./helpers";
 
 /**
- * Both invitation entry points — the overview banner and the sidebar
- * notification menu — must drive the same accept workflow: the membership
- * cache updates, the sidebar shows the accepted project immediately as
- * "Synchronising…", and opening it before replication finishes shows the
- * sync-in-progress state instead of a missing-project error. The premium
- * endpoints are intercepted; the real loopback handles all local state.
+ * The single invitation entry point — the sidebar notification centre — must
+ * drive the same accept workflow: the membership cache updates, the sidebar
+ * shows the accepted project immediately as "Synchronising…", and opening it
+ * before replication finishes shows the sync-in-progress state instead of a
+ * missing-project error. The premium endpoints are intercepted; the real
+ * loopback handles all local state.
  */
 
 function collaborationEndpoints(
@@ -57,7 +57,7 @@ function collaborationEndpoints(
 }
 
 test.describe("invitation acceptance", () => {
-  test("accepting from the banner shows the project in the sidebar immediately", async ({
+  test("accepting from the notification centre shows the project in the sidebar immediately", async ({
     page,
   }) => {
     let accepted = false;
@@ -77,8 +77,14 @@ test.describe("invitation acceptance", () => {
     await installDesktopBridge(page, {});
     await page.goto("/");
 
+    // The invitation lives in the notification centre (synthesized from the
+    // local invite cache when no remote notification row exists).
+    await page.getByRole("button", { name: /^Notifications/ }).click();
     await expect(page.getByText(/invited you to/)).toBeVisible();
-    await page.getByRole("button", { name: "Accept" }).click();
+    await page.getByText(/invited you to/).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Project invitation");
+    await dialog.getByRole("button", { name: "Accept" }).click();
 
     // The sidebar shows the project as synchronising immediately — before any
     // sync cycle has run.

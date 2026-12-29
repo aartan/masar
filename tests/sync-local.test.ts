@@ -572,6 +572,231 @@ describe("local sync outbox", () => {
     expect(byType.get("whiteboard")).toBe(6);
   });
 
+  it("applies note and whiteboard comments against their parent spaces", async () => {
+    await prepareSync("remote-user-a");
+    const now = Date.now();
+    const noteCommentId = "remote-note-comment";
+    const wbCommentId = "remote-wb-comment";
+
+    const result = await applyRemoteChanges(9, [
+      {
+        entityType: "project",
+        entityId: "remote-comment-project",
+        deleted: false,
+        data: {
+          id: "remote-comment-project",
+          name: "Comment project",
+          position: 0,
+          archived: false,
+          archived_at: null,
+          created_at: now,
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 1,
+      },
+      {
+        entityType: "board",
+        entityId: "remote-note-board",
+        deleted: false,
+        data: {
+          id: "remote-note-board",
+          project_id: "remote-comment-project",
+          type: "note",
+          name: "Log",
+          description: null,
+          position: 0,
+          created_at: now,
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 2,
+      },
+      {
+        entityType: "note",
+        entityId: "remote-note-board",
+        deleted: false,
+        data: {
+          id: "remote-note-board",
+          board_id: "remote-note-board",
+          document: "[]",
+          format: "rich",
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 3,
+      },
+      {
+        entityType: "board",
+        entityId: "remote-wb-board",
+        deleted: false,
+        data: {
+          id: "remote-wb-board",
+          project_id: "remote-comment-project",
+          type: "whiteboard",
+          name: "Canvas",
+          description: null,
+          position: 1,
+          created_at: now,
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 4,
+      },
+      {
+        entityType: "whiteboard",
+        entityId: "remote-wb-board",
+        deleted: false,
+        data: {
+          id: "remote-wb-board",
+          board_id: "remote-wb-board",
+          scene: '{"elements":[]}',
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 5,
+      },
+      {
+        entityType: "comment",
+        entityId: noteCommentId,
+        deleted: false,
+        data: {
+          id: noteCommentId,
+          task_id: null,
+          whiteboard_id: null,
+          note_id: "remote-note-board",
+          author: "Alice",
+          author_id: "remote-user-a",
+          parent_id: null,
+          body: "First note comment",
+          deleted: false,
+          created_at: now,
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 6,
+      },
+      {
+        entityType: "comment",
+        entityId: wbCommentId,
+        deleted: false,
+        data: {
+          id: wbCommentId,
+          task_id: null,
+          whiteboard_id: "remote-wb-board",
+          note_id: null,
+          author: "Alice",
+          author_id: "remote-user-a",
+          parent_id: null,
+          body: "Whiteboard comment",
+          deleted: false,
+          created_at: now,
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 7,
+      },
+    ]);
+
+    expect(result.applied).toBe(7);
+    expect(result.skipped).toEqual([]);
+
+    const noteComment = await getClient().execute({
+      sql: "select note_id, whiteboard_id, body from comments where id = ?",
+      args: [noteCommentId],
+    });
+    expect(noteComment.rows[0]?.note_id).toBe("remote-note-board");
+    expect(noteComment.rows[0]?.whiteboard_id).toBeNull();
+    expect(String(noteComment.rows[0]?.body)).toBe("First note comment");
+
+    const wbComment = await getClient().execute({
+      sql: "select note_id, whiteboard_id, body from comments where id = ?",
+      args: [wbCommentId],
+    });
+    expect(wbComment.rows[0]?.whiteboard_id).toBe("remote-wb-board");
+    expect(wbComment.rows[0]?.note_id).toBeNull();
+  });
+
+  it("applies a note and its comment from the same page without skipping", async () => {
+    await prepareSync("remote-user-a");
+    const now = Date.now();
+
+    const result = await applyRemoteChanges(5, [
+      {
+        entityType: "project",
+        entityId: "remote-order-project",
+        deleted: false,
+        data: {
+          id: "remote-order-project",
+          name: "Order project",
+          position: 0,
+          archived: false,
+          archived_at: null,
+          created_at: now,
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 1,
+      },
+      {
+        entityType: "board",
+        entityId: "remote-order-note",
+        deleted: false,
+        data: {
+          id: "remote-order-note",
+          project_id: "remote-order-project",
+          type: "note",
+          name: "Log",
+          description: null,
+          position: 0,
+          created_at: now,
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 2,
+      },
+      // The page's revision order interleaves the note and its comment; the
+      // comment row applies only if the note upsert runs first.
+      {
+        entityType: "comment",
+        entityId: "remote-order-comment",
+        deleted: false,
+        data: {
+          id: "remote-order-comment",
+          task_id: null,
+          whiteboard_id: null,
+          note_id: "remote-order-note",
+          author: "Bob",
+          author_id: "remote-user-a",
+          parent_id: null,
+          body: "Note first comment",
+          deleted: false,
+          created_at: now,
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 3,
+      },
+      {
+        entityType: "note",
+        entityId: "remote-order-note",
+        deleted: false,
+        data: {
+          id: "remote-order-note",
+          board_id: "remote-order-note",
+          document: "[]",
+          format: "rich",
+          updated_at: now,
+        },
+        updatedAt: new Date(now).toISOString(),
+        revision: 4,
+      },
+    ]);
+
+    expect(result.applied).toBe(4);
+    expect(result.skipped).toEqual([]);
+  });
+
   it("compacts repeated offline edits to the newest state per entity", async () => {
     await prepareSync("remote-user-a");
     const { board } = await makeBoard("Compact me");
@@ -1091,7 +1316,7 @@ describe("local sync outbox", () => {
     );
     const subtask = await createSubtask(task.id, "Doomed subtask", LOCAL_USER_ID, test.db);
     const comment = await createComment(
-      task.id,
+      { taskId: task.id },
       { body: "Doomed comment" },
       LOCAL_USER_ID,
       test.db,

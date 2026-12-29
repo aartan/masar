@@ -83,6 +83,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { useBoardHorizontalScroll } from "@/lib/use-board-horizontal-scroll";
 import { useBoardSortPreference } from "@/lib/use-board-sort-preference";
+import { useCommentTarget } from "@/lib/use-comment-target";
 
 type DragData = {
   type?: "task" | "column" | "column-drop";
@@ -111,12 +112,17 @@ function readStoredView(): ViewMode {
 export function BoardView({
   initialData,
   initialTaskId,
+  initialCommentId,
   readOnly = false,
+  canComment,
   refreshToken = 0,
 }: {
   initialData: BoardDetail;
   initialTaskId?: string;
+  /** Notification comment target that rides along with `initialTaskId`. */
+  initialCommentId?: string | null;
   readOnly?: boolean;
+  canComment?: boolean;
   refreshToken?: number;
 }) {
   const navigate = useNavigate();
@@ -141,6 +147,21 @@ export function BoardView({
     scrollByColumn: scrollBoardByColumn,
   } = useBoardHorizontalScroll(`${columns.length}:${readOnly}`);
   const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(initialTaskId ?? null);
+  // The comment target owns its own lifecycle: the board clears the URL with
+  // raw history.replaceState, which React Router's useSearchParams does not
+  // observe, so a prop derived directly from the query would stay stale after
+  // the sheet closes and re-scroll later manual opens (see useCommentTarget).
+  const { target: targetCommentId, clear: clearCommentTarget } = useCommentTarget(initialCommentId);
+  // A deep-link arriving while the board is already mounted (task or comment
+  // parameter change in the router's search state) reopens the sheet for the
+  // linked task — including a new comment target on a task whose sheet was
+  // closed, where the task parameter itself is unchanged.
+  const deepLinkKey = `${initialTaskId ?? ""}:${initialCommentId ?? ""}`;
+  const [prevDeepLinkKey, setPrevDeepLinkKey] = React.useState(deepLinkKey);
+  if (deepLinkKey !== prevDeepLinkKey) {
+    setPrevDeepLinkKey(deepLinkKey);
+    if (initialTaskId) setSelectedTaskId(initialTaskId);
+  }
   const [selectionMode, setSelectionMode] = React.useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = React.useState<string[]>([]);
   const [isBulkMoving, setIsBulkMoving] = React.useState(false);
@@ -351,6 +372,9 @@ export function BoardView({
   );
 
   function openTask(taskId: string) {
+    // A manual open never carries a comment target: the deep-link target is
+    // consumed (or never existed), so no stale scroll/highlight can appear.
+    clearCommentTarget();
     setSelectedTaskId(taskId);
     window.history.replaceState(null, "", `/boards/${board.id}?task=${taskId}`);
   }
@@ -358,6 +382,7 @@ export function BoardView({
   function handleSheetOpenChange(open: boolean) {
     if (open) return;
     setSelectedTaskId(null);
+    clearCommentTarget();
     window.history.replaceState(null, "", `/boards/${board.id}`);
   }
 
@@ -1308,6 +1333,8 @@ export function BoardView({
         boardProjectId={board.projectId}
         open={Boolean(selectedTask)}
         readOnly={readOnly}
+        canComment={canComment}
+        targetCommentId={targetCommentId}
         onOpenChange={handleSheetOpenChange}
         onTaskUpdated={handleTaskUpdated}
         onTaskDeleted={handleTaskDeletedFromSheet}

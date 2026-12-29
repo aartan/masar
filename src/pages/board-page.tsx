@@ -4,12 +4,15 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { BoardView } from "@/components/board/board-view";
 import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
 import { useWorkspace } from "@/components/layout/workspace-provider";
+import { AccessRevokedDialog } from "@/components/shared/access-revoked-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/client-api";
 import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
+import { useRevokedAccess } from "@/lib/use-revoked-access";
+import { boardReadOnly, type CollaboratorRole } from "@/lib/viewer-readonly";
 import type { BoardDetail } from "@/lib/types";
 
 // Excalidraw is heavy; load the whiteboard view only when a whiteboard board
@@ -42,6 +45,46 @@ export function BoardPage() {
   );
   const [refreshToken, setRefreshToken] = React.useState(0);
   const showSkeleton = useDelayedLoading(loading);
+  const [viewerRole, setViewerRole] = React.useState<CollaboratorRole | null>(null);
+  const [roleResolved, setRoleResolved] = React.useState(false);
+  const [roleRefreshToken, setRoleRefreshToken] = React.useState(0);
+
+  // Revocation of the board's project must gate the open view immediately:
+  // editing freezes, the notice blocks the view and acknowledgement returns
+  // to the overview.
+  const projectId = data?.board.projectId;
+  const revoked = useRevokedAccess(projectId);
+  const [revokedNoticed, setRevokedNoticed] = React.useState(false);
+
+  // Shared-project viewers see the space read-only but may still comment.
+  // Unknown permission state (null while unresolved) renders read-only.
+  React.useEffect(() => {
+    const projectId = data?.board.projectId;
+    if (!projectId) return;
+    let cancelled = false;
+    api<{ role: string | null; resolved: boolean }>(`/api/projects/${projectId}/role`)
+      .then((result) => {
+        if (!cancelled) {
+          setViewerRole((result.role as CollaboratorRole | null) ?? null);
+          setRoleResolved(result.resolved);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setViewerRole(null);
+          setRoleResolved(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.board.projectId, roleRefreshToken]);
+
+  useOnSyncComplete(() => {
+    // Membership may have changed (acceptance, role change, revocation): the
+    // read-only state must never go stale.
+    setRoleRefreshToken((value) => value + 1);
+  });
 
   useOnSyncComplete(() => {
     void refresh().then((result) => {
@@ -50,25 +93,25 @@ export function BoardPage() {
     });
   });
 
+  let content: React.ReactNode;
   if (loading) {
     if (!showSkeleton) {
-      return <div className="h-full" aria-busy="true" />;
+      content = <div className="h-full" aria-busy="true" />;
+    } else {
+      content = (
+        <PageSkeleton label="Loading space">
+          {boardSummary?.type === "whiteboard" ? (
+            <WhiteboardSkeleton />
+          ) : boardSummary?.type === "note" ? (
+            <NoteSkeleton />
+          ) : (
+            <BoardSkeleton columnCount={boardSummary?.columnCount ?? 5} />
+          )}
+        </PageSkeleton>
+      );
     }
-    return (
-      <PageSkeleton label="Loading space">
-        {boardSummary?.type === "whiteboard" ? (
-          <WhiteboardSkeleton />
-        ) : boardSummary?.type === "note" ? (
-          <NoteSkeleton />
-        ) : (
-          <BoardSkeleton columnCount={boardSummary?.columnCount ?? 5} />
-        )}
-      </PageSkeleton>
-    );
-  }
-
-  if (error || !data) {
-    return (
+  } else if (error || !data) {
+    content = (
       <PageSurface className="grid h-full place-items-center px-6">
         <div className="max-w-sm text-center">
           <h1 className="font-display text-xl font-semibold">Space not found</h1>
@@ -81,52 +124,85 @@ export function BoardPage() {
         </div>
       </PageSurface>
     );
-  }
+  } else {
+    const requestedTask = searchParams.get("task") ?? undefined;
+    const initialTaskId =
+      requestedTask && data.tasks.some((task) => task.id === requestedTask)
+        ? requestedTask
+        : undefined;
+    const requestedComment = searchParams.get("comment") ?? undefined;
+    const initialCommentId = requestedComment || undefined;
+    const archived =
+      projects.find((project) => project.id === data.board.projectId)?.archived ?? false;
+    const readOnly =
+      revoked ||
+      boardReadOnly({
+        archived,
+        role: viewerRole,
+        resolved: roleResolved,
+      });
+    const canComment = !archived && !revoked;
 
-  const requestedTask = searchParams.get("task") ?? undefined;
-  const initialTaskId =
-    requestedTask && data.tasks.some((task) => task.id === requestedTask)
-      ? requestedTask
-      : undefined;
-  const readOnly =
-    projects.find((project) => project.id === data.board.projectId)?.archived ?? false;
-
-  if (data.board.type === "whiteboard") {
-    return (
-      <React.Suspense
-        fallback={
-          <PageSkeleton label="Loading whiteboard">
-            <WhiteboardSkeleton />
-          </PageSkeleton>
-        }
-      >
-        <WhiteboardView key={boardId} board={data.board} />
-      </React.Suspense>
-    );
-  }
-
-  if (data.board.type === "note") {
-    return (
-      <React.Suspense
-        fallback={
-          <PageSkeleton label="Loading note">
-            <NoteSkeleton />
-          </PageSkeleton>
-        }
-      >
-        <NoteView key={boardId} board={data.board} />
-      </React.Suspense>
-    );
+    if (data.board.type === "whiteboard") {
+      content = (
+        <React.Suspense
+          fallback={
+            <PageSkeleton label="Loading whiteboard">
+              <WhiteboardSkeleton />
+            </PageSkeleton>
+          }
+        >
+          <WhiteboardView
+            key={boardId}
+            board={data.board}
+            readOnly={readOnly}
+            canComment={canComment}
+            targetCommentId={initialCommentId}
+          />
+        </React.Suspense>
+      );
+    } else if (data.board.type === "note") {
+      content = (
+        <React.Suspense
+          fallback={
+            <PageSkeleton label="Loading note">
+              <NoteSkeleton />
+            </PageSkeleton>
+          }
+        >
+          <NoteView
+            key={boardId}
+            board={data.board}
+            readOnly={readOnly}
+            canComment={canComment}
+            targetCommentId={initialCommentId}
+          />
+        </React.Suspense>
+      );
+    } else {
+      content = (
+        <BoardView
+          key={`${boardId}:${initialTaskId ?? ""}`}
+          initialData={data}
+          initialTaskId={initialTaskId}
+          initialCommentId={initialCommentId}
+          readOnly={readOnly}
+          canComment={canComment}
+          refreshToken={refreshToken}
+        />
+      );
+    }
   }
 
   return (
-    <BoardView
-      key={`${boardId}:${initialTaskId ?? ""}`}
-      initialData={data}
-      initialTaskId={initialTaskId}
-      readOnly={readOnly}
-      refreshToken={refreshToken}
-    />
+    <>
+      <AccessRevokedDialog
+        open={revoked && !revokedNoticed}
+        onAcknowledge={() => setRevokedNoticed(true)}
+        projectName={projects.find((project) => project.id === projectId)?.name}
+      />
+      {content}
+    </>
   );
 }
 

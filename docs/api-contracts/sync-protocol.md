@@ -10,6 +10,7 @@ Change procedure: update the server code, tests, and the canonical file first;
 then copy the canonical file here, update this repo's client and tests, and
 land both changes in the same coordination window. A drift between the two
 copies, or between either copy and the code, breaks sync in production.
+the code breaks sync in production.
 
 ## Basics
 
@@ -66,10 +67,14 @@ interface SyncChange {
 ```
 
 Response: `{ revision, accepted, ignored, rejected, acceptedChanges?[],
-resolvedChanges?[], conflicts: [{ id, entityType, entityId, winningUpdatedAt }] }`.
+resolvedChanges?[], conflicts: [{ id, entityType, entityId, winningUpdatedAt }],
+rejectedChanges?[] }`.
 `resolvedChanges` covers every non-conflicting change (including idempotent
 ignores); the engine records these before acknowledging so an ambiguous retry
 cannot leave local causality stale. Older servers omit `acceptedChanges`.
+`rejectedChanges` lists changes the server refused because the workspace lost
+access to the entity's project (`{ entityType, entityId, code:
+"access_revoked" }`); the desktop must not retry them.
 
 The server resolves changes causally, never by comparing client clocks:
 same-device higher sequence, matching base revision, or brand-new entity
@@ -83,9 +88,51 @@ server's own clock, and each receives a monotonic revision.
 ### Pull — `GET /v1/sync/changes?since=<rev>&limit=<1..1000>`
 
 Response: `{ workspaceRevision, nextRevision, hasMore, changes: Array<SyncChange
-& { revision: number }> }`. The desktop applies pages in order and advances its
-cursor to `nextRevision`; if `workspaceRevision < cursor` it resets the cursor
-to 0 and re-pulls. Deletions are tombstones and stay visible in pulls.
+& { revision: number; sourceWorkspaceId: string | null }> }`. The desktop
+applies pages in order and advances its cursor to `nextRevision`; if
+`workspaceRevision < cursor` it resets the cursor to 0 and re-pulls. Deletions
+are tombstones and stay visible in pulls.
+
+`sourceWorkspaceId` is the authoritative workspace for replicated rows and
+`null` for a workspace's own rows. It lets a member's client distinguish a
+revocation tombstone (foreign provenance, written by the owner's removal
+fan-out) from a deletion of its own rows, so revoked projects trigger the
+local export-and-gate flow while ordinary single-user deletions keep the
+legacy re-parenting behaviour.
+
+A pull whose initial replication cannot acquire its workspace locks within 5
+seconds answers `503` with code `replication_in_progress` (SQLSTATE `55P03`)
+instead of blocking. Clients treat this — like `409 request_in_progress` —
+as an expected intermediate state and retry on the next cycle; it is never a
+sync failure.
+
+### Comment entity (collaboration fields)
+
+Comments target exactly one parent kind and carry a server-assigned author
+identity:
+
+```ts
+interface CommentData {
+  id: string;
+  task_id: string | null; // exactly one of the three targets
+  whiteboard_id: string | null;
+  note_id: string | null;
+  author: string; // ≤80 chars, server-assigned for new comments
+  author_id: string | null; // account id, server-assigned, never client-trusted
+  parent_id: string | null; // reply target, must share the same target
+  body: string; // 1–2,000 chars
+  deleted: boolean; // soft-deleted parent; replies preserved
+  created_at: number;
+  updated_at: number | null;
+}
+```
+
+The server never trusts client-supplied identity: a **new** comment is
+stamped with the session account (`author_id` = user id, `author` = display
+name, truncated to 80 chars); an **update** keeps the stored author; legacy
+rows without `author_id` stay legacy (no fabricated identities). Clients
+applying comments must render the stored author identity and must not assume
+the comment's `author` string identifies the local account.
 
 ### Conflicts
 
@@ -97,6 +144,76 @@ to 0 and re-pulls. Deletions are tombstones and stay visible in pulls.
 
 The server records the resolution first; the desktop then applies the same
 side locally.
+
+### Collaboration (project sharing)
+
+All collaboration endpoints require a session; acting endpoints additionally
+require the `sync` entitlement. The server enforces membership and roles
+authoritatively — the desktop's UI gating is cosmetic.
+
+| Method | Path                                               | Body                                         | Notes                                                                                                                    |
+| ------ | -------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/v1/projects/:projectId/members`                  | —                                            | any member; returns `{ members: [{ userId, name, email, role, joinedAt }] }`                                             |
+| POST   | `/v1/projects/:projectId/invites`                  | `{ email, role }` (role: `editor`\|`viewer`) | owner only; one pending invite per (project, email); 7-day expiry                                                        |
+| GET    | `/v1/projects/:projectId/invites`                  | —                                            | owner only                                                                                                               |
+| DELETE | `/v1/projects/:projectId/invites/:inviteId`        | —                                            | owner only (cancel)                                                                                                      |
+| POST   | `/v1/projects/:projectId/invites/:inviteId/resend` | —                                            | owner only; resets expiry                                                                                                |
+| PATCH  | `/v1/projects/:projectId/members/:userId`          | `{ role }`                                   | owner only; owner role only via transfer                                                                                 |
+| DELETE | `/v1/projects/:projectId/members/:userId`          | —                                            | owner (remove) or self (leave); owners cannot be removed or leave                                                        |
+| POST   | `/v1/projects/:projectId/transfer`                 | `{ newOwnerUserId }`                         | owner only; recipient must be a member with an active subscription; previous owner becomes editor                        |
+| GET    | `/v1/invites`                                      | —                                            | pending invites addressed to the caller                                                                                  |
+| POST   | `/v1/invites/:inviteId/accept`                     | —                                            | requires entitlement; only the matching account may claim; acceptance replicates the project into the caller's workspace |
+| POST   | `/v1/invites/:inviteId/decline`                    | —                                            | matching account only                                                                                                    |
+| GET    | `/v1/notifications?limit&offset`                   | —                                            | recipient-scoped, deduplicated                                                                                           |
+| GET    | `/v1/capabilities`                                 | —                                            | `{ collaboration: true }` feature gate                                                                                   |
+
+Exactly one owner per project is a database invariant (partial unique index).
+Deleting an account that owns shared projects is rejected with 409
+`owns_shared_projects`.
+
+### Notification recipients
+
+| Event               | Recipient                                                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `comment`           | The content's creator (`created_by`), if still a project member. Unknown creator (legacy or imported content) falls back to the project owner. The commenter is always excluded. |
+| `reply`             | The replied-to comment's author, if still a project member. When that author also created the content, only the reply notification is sent.                                      |
+| `invite`            | The invited account, when it already exists.                                                                                                                                     |
+| `role_changed`      | The member whose role changed.                                                                                                                                                   |
+| `removed`           | The removed member.                                                                                                                                                              |
+| `owner_transferred` | The previous owner and the new owner.                                                                                                                                            |
+
+Notification payload fields: `comment`/`reply` notifications carry
+`entityType`/`entityId` identifying the **content** the comment belongs to
+(`task`, `whiteboard` or `note`) and `commentId` identifying the exact comment
+row to highlight — the reply itself for replies, including nested replies.
+`projectId`/`projectName` identify the shared project. Clients resolve the
+destination from the target fields and the precise comment from `commentId`.
+Informational types (`removed`, `role_changed`, `owner_transferred`) carry no
+navigable target: clients mark them read without resolving a destination.
+
+Comment and reply recipients are resolved against `project_memberships`
+inside the apply transaction: a collaborator removed before the comment
+arrives receives nothing, and pending delivery never leaks to revoked
+members. Notification rows created while a member had access are kept —
+history persists, new delivery stops.
+
+Replies may target any comment on the same content (`parent_id`), giving
+threads unbounded depth. The wire format imposes no depth limit; renderers
+may cap visual indentation, but must render rows at every depth (each row
+carries its own id for notification deep-links).
+
+Notifications are never broadcast to every project member. Dedupe keys derive
+from the event's natural identity (comment id, audit id), so retries and
+replays cannot create duplicates.
+
+### Events (Server-Sent Events)`GET /v1/events` (session auth) streams lightweight triggers:
+
+`{ type: "project_changed" | "membership_changed", projectId }` and
+`{ type: "notification", notificationCount }`. Events never carry data; the
+desktop reacts by running the existing incremental sync and refreshing
+notifications. Heartbeat `ping` every ~25 s. Missed events recover through
+the existing cursors and polling; there is no replay store. Single-instance
+deployment assumed.
 
 ### Restore
 
@@ -146,14 +263,3 @@ restore envelope (`masar-backup` v1), and image endpoint shapes.
   stable per batch, and only acknowledge after the server response.
 - `base_revision`/`client_sequence` are captured when the outbox row is
   created and are never recomputed at push time.
-- Label entities carry `board_id` (nullable) and `project_id` (nullable) in
-  their `data` payload. `board_id` set means a legacy board-scoped label;
-  otherwise `project_id` set means a project label and both null a global
-  label. The API accepts old board-scoped payloads and new scoped ones, and
-  parent checks follow the same rules (board, then project, then none).
-- Task entities carry an optional `code` field (bare Crockford base32, 6–12
-  chars, e.g. `K7F291`; shown in UI/API as `MAS-K7F291`). The server treats it
-  as an opaque field and enforces no uniqueness; each mirror's local database
-  owns the `tasks.code` unique index and reconciles collisions
-  deterministically (canonical UUID-order rule; corrections ride ordinary task
-  updates).

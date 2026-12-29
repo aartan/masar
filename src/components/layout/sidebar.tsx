@@ -36,6 +36,7 @@ import {
   Keyboard,
   LayoutDashboard,
   LayoutGrid,
+  Loader2,
   MoreHorizontal,
   Palette,
   PanelLeftClose,
@@ -60,6 +61,7 @@ import {
   SidebarDropdownMenuContent,
   type SidebarMenuAction,
 } from "@/components/layout/sidebar-menu";
+import { NotificationCenter } from "@/components/layout/notification-center";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Kbd } from "@/components/shared/empty-state";
 import { InlineRenameInput } from "@/components/shared/inline-rename-input";
@@ -102,6 +104,7 @@ import {
   useSidebarCollapsedProjects,
 } from "@/lib/use-sidebar-navigation";
 import { useSyncStatus } from "@/lib/use-sync-status";
+import { useSharedProjects } from "@/lib/use-shared-projects";
 import type { BoardSummary, FolderSummary, ProjectSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -218,6 +221,7 @@ export function SidebarContent({
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const sync = useSyncStatus();
+  const { pendingProjects } = useSharedProjects();
   const initial = (user.name.trim()[0] ?? user.email[0] ?? "M").toUpperCase();
   const dndId = React.useId();
 
@@ -866,6 +870,33 @@ export function SidebarContent({
             </DndContext>
           )}
 
+          {!collapsed && pendingProjects.length > 0 && (
+            <ul className="mt-2 space-y-1" aria-label="Synchronising shared projects">
+              {pendingProjects.map((pending) => (
+                <li key={pending.projectId}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate?.();
+                      navigate(`/projects/${pending.projectId}`);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent/60"
+                  >
+                    <span className="grid size-6 shrink-0 place-items-center rounded-md bg-sidebar-accent text-sidebar-foreground">
+                      <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12px] font-medium">{pending.name}</span>
+                      <span className="block truncate text-[10px] text-muted-foreground">
+                        Synchronising…
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
           {!collapsed && archived.length > 0 && (
             <ArchivedSection
               projects={archived}
@@ -886,6 +917,7 @@ export function SidebarContent({
           collapsed ? "px-2" : "px-3",
         )}
       >
+        <NotificationCenter collapsed={collapsed} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -1121,12 +1153,22 @@ function SortableProjectGroup({
   const renaming =
     renameControls.renaming?.type === "project" && renameControls.renaming.id === project.id;
 
+  // Viewers cannot create content in the project; only the owner may manage
+  // it (rename, archive). The cached membership role is missing for unshared
+  // local projects, which the workspace user owns by definition. The API
+  // still enforces every rule server-side.
+  const { roles } = useSharedProjects();
+  const role = roles.get(project.id);
+  const viewerRole = role === "viewer";
+  const canManageProject = role === undefined || role === "owner";
+
   React.useEffect(() => {
     if (wasRenamingRef.current && !renaming) labelRef.current?.focus();
     wasRenamingRef.current = renaming;
   }, [renaming]);
 
   function requestRename() {
+    if (!canManageProject) return;
     renameRequestedRef.current = true;
     renameControls.startRename("project", project.id);
   }
@@ -1138,31 +1180,39 @@ function SortableProjectGroup({
       icon: ExternalLink,
       onSelect: onOpenProject,
     },
-    {
-      key: "new-space",
-      label: "New space",
-      icon: Plus,
-      onSelect: () => onCreateBoard(null),
-    },
-    {
-      key: "new-folder",
-      label: "New folder",
-      icon: FolderPlus,
-      onSelect: () => onCreateFolder(null),
-    },
-    {
-      key: "rename",
-      label: "Rename",
-      icon: Pencil,
-      separatorBefore: true,
-      onSelect: requestRename,
-    },
-    {
-      key: "archive",
-      label: "Archive",
-      icon: Archive,
-      onSelect: onArchive,
-    },
+    ...(viewerRole
+      ? []
+      : [
+          {
+            key: "new-space",
+            label: "New space",
+            icon: Plus,
+            onSelect: () => onCreateBoard(null),
+          },
+          {
+            key: "new-folder",
+            label: "New folder",
+            icon: FolderPlus,
+            onSelect: () => onCreateFolder(null),
+          },
+        ]),
+    ...(canManageProject
+      ? [
+          {
+            key: "rename",
+            label: "Rename",
+            icon: Pencil,
+            separatorBefore: true,
+            onSelect: requestRename,
+          },
+          {
+            key: "archive",
+            label: "Archive",
+            icon: Archive,
+            onSelect: onArchive,
+          },
+        ]
+      : []),
   ];
 
   const projectActive = pathname === `/projects/${project.id}`;
@@ -1225,28 +1275,30 @@ function SortableProjectGroup({
                 )}
               </button>
             )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/project:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
-                  aria-label={`Add to ${project.name}`}
-                  title="Add a space or folder"
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-[170px]">
-                <DropdownMenuItem onSelect={() => onCreateBoard(null)}>
-                  <Plus />
-                  New space
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onCreateFolder(null)}>
-                  <FolderPlus />
-                  New folder
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {!viewerRole && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/project:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
+                    aria-label={`Add to ${project.name}`}
+                    title="Add a space or folder"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-[170px]">
+                  <DropdownMenuItem onSelect={() => onCreateBoard(null)}>
+                    <Plus />
+                    New space
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => onCreateFolder(null)}>
+                    <FolderPlus />
+                    New folder
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -1415,19 +1467,26 @@ function SortableFolderNode({
     renameControls.startRename("folder", folder.id);
   }
 
+  const { roles } = useSharedProjects();
+  const viewerRole = roles.get(projectId) === "viewer";
+
   const actions: SidebarMenuAction[] = [
-    {
-      key: "new-space",
-      label: "New space",
-      icon: Plus,
-      onSelect: () => onCreateBoard(folder.id),
-    },
-    {
-      key: "new-subfolder",
-      label: "New subfolder",
-      icon: FolderPlus,
-      onSelect: () => onCreateFolder(folder.id, folder.name),
-    },
+    ...(viewerRole
+      ? []
+      : [
+          {
+            key: "new-space",
+            label: "New space",
+            icon: Plus,
+            onSelect: () => onCreateBoard(folder.id),
+          },
+          {
+            key: "new-subfolder",
+            label: "New subfolder",
+            icon: FolderPlus,
+            onSelect: () => onCreateFolder(folder.id, folder.name),
+          },
+        ]),
     {
       key: "rename",
       label: "Rename",
@@ -1508,28 +1567,30 @@ function SortableFolderNode({
                 )}
               </button>
             )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/folder:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
-                  aria-label={`Add to ${folder.name}`}
-                  title="Add a space or folder"
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-[170px]">
-                <DropdownMenuItem onSelect={() => onCreateBoard(folder.id)}>
-                  <Plus />
-                  New space
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onCreateFolder(folder.id, folder.name)}>
-                  <FolderPlus />
-                  New subfolder
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {!viewerRole && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/folder:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
+                    aria-label={`Add to ${folder.name}`}
+                    title="Add a space or folder"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-[170px]">
+                  <DropdownMenuItem onSelect={() => onCreateBoard(folder.id)}>
+                    <Plus />
+                    New space
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => onCreateFolder(folder.id, folder.name)}>
+                    <FolderPlus />
+                    New subfolder
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -1635,6 +1696,14 @@ function ArchivedSection({
   onDelete: (project: ProjectSummary) => void;
 }) {
   const [open, setOpen] = React.useState(false);
+  // Restore and delete are owner-only for shared projects (matching the
+  // server-side gate); unshared projects have no cached role and belong to
+  // the workspace user.
+  const { roles } = useSharedProjects();
+  const canManage = (project: ProjectSummary) => {
+    const role = roles.get(project.id);
+    return role === undefined || role === "owner";
+  };
   return (
     <div className="mt-3 border-t border-sidebar-border/60 pt-2">
       <button
@@ -1657,21 +1726,25 @@ function ArchivedSection({
                 icon: ExternalLink,
                 onSelect: () => onOpen(project),
               },
-              {
-                key: "restore",
-                label: "Restore",
-                icon: ArchiveRestore,
-                separatorBefore: true,
-                onSelect: () => onRestore(project),
-              },
-              {
-                key: "delete",
-                label: "Delete project",
-                icon: Trash2,
-                variant: "destructive",
-                separatorBefore: true,
-                onSelect: () => onDelete(project),
-              },
+              ...(canManage(project)
+                ? [
+                    {
+                      key: "restore",
+                      label: "Restore",
+                      icon: ArchiveRestore,
+                      separatorBefore: true,
+                      onSelect: () => onRestore(project),
+                    },
+                    {
+                      key: "delete",
+                      label: "Delete project",
+                      icon: Trash2,
+                      variant: "destructive" as const,
+                      separatorBefore: true,
+                      onSelect: () => onDelete(project),
+                    },
+                  ]
+                : []),
             ];
             return (
               <ContextMenu key={project.id}>

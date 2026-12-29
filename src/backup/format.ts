@@ -141,14 +141,27 @@ const subtaskSchema = z.object({
   updated_at: nullableTimestamp,
 });
 
-const commentSchema = z.object({
-  id: z.string().min(1).max(120),
-  task_id: z.string().min(1).max(120),
-  author: z.string().min(1).max(80),
-  body: z.string().min(1).max(2_000),
-  created_at: timestampMs,
-  updated_at: nullableTimestamp,
-});
+const commentSchema = z
+  .object({
+    id: z.string().min(1).max(120),
+    task_id: z.string().min(1).max(120).nullable(),
+    whiteboard_id: z.string().min(1).max(120).nullable().optional(),
+    note_id: z.string().min(1).max(120).nullable().optional(),
+    author: z.string().min(1).max(80),
+    author_id: z.string().min(1).max(120).nullable().optional(),
+    parent_id: z.string().min(1).max(120).nullable().optional(),
+    body: z.string().min(1).max(2_000),
+    deleted: z.boolean().optional(),
+    created_at: timestampMs,
+    updated_at: nullableTimestamp,
+  })
+  .refine(
+    (value) =>
+      [value.task_id, value.whiteboard_id ?? null, value.note_id ?? null].filter(
+        (target) => target !== null,
+      ).length === 1,
+    { message: "Comment must target exactly one of task, whiteboard or note" },
+  );
 
 const whiteboardSchema = z.object({
   id: z.string().min(1).max(120),
@@ -504,9 +517,19 @@ function assertReferences(workspace: BackupWorkspace): void {
     }
   }
   for (const row of workspace.comments) {
-    if (!tasks.has(row.task_id)) {
+    if (row.task_id && !tasks.has(row.task_id)) {
       throw new BackupValidationError(
         `The backup is missing task ${row.task_id} referenced by comment ${row.id}.`,
+      );
+    }
+    if (row.whiteboard_id && !boards.has(row.whiteboard_id)) {
+      throw new BackupValidationError(
+        `The backup is missing whiteboard ${row.whiteboard_id} referenced by comment ${row.id}.`,
+      );
+    }
+    if (row.note_id && !boards.has(row.note_id)) {
+      throw new BackupValidationError(
+        `The backup is missing note ${row.note_id} referenced by comment ${row.id}.`,
       );
     }
   }

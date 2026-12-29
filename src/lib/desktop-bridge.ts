@@ -138,6 +138,8 @@ export interface MasarDesktopBridge {
   recoverWorkspace(): Promise<BackupRecoverResult>;
   notifyDataChanged(): Promise<void>;
   onSyncStatus(listener: (status: SyncStatus) => void): () => void;
+  /** Fired when the premium API pushed a realtime collaboration event. */
+  onNotification(listener: () => void): () => void;
 }
 
 declare global {

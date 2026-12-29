@@ -16,8 +16,9 @@ import {
 import { premiumImageClient, type SceneImageStorage } from "./images";
 import { deleteBoardsCache } from "./image-cache";
 import { listProjectLabels } from "./labels";
+import { assertProjectManagementAllowed } from "./collaboration";
 import {
-  assertProjectWritable,
+  assertProjectEditableByMember,
   fetchBoardSummaries,
   fetchFolderSummaries,
   fetchProjectSummaries,
@@ -88,7 +89,8 @@ export async function updateProject(
   database: AppDatabase = getDb(),
 ): Promise<ProjectSummary> {
   const project = await requireProject(database, projectId, ownerId);
-  assertProjectWritable(project);
+  await assertProjectEditableByMember(database, project);
+  await assertProjectManagementAllowed(database, projectId);
   await database
     .update(projects)
     .set({
@@ -146,6 +148,7 @@ export async function archiveProject(
   database: AppDatabase = getDb(),
 ): Promise<ProjectSummary> {
   await requireProject(database, projectId, ownerId);
+  await assertProjectManagementAllowed(database, projectId);
   await database
     .update(projects)
     .set({ archived: true, archivedAt: new Date(), updatedAt: new Date() })
@@ -161,6 +164,7 @@ export async function restoreProject(
   database: AppDatabase = getDb(),
 ): Promise<ProjectSummary> {
   await requireProject(database, projectId, ownerId);
+  await assertProjectManagementAllowed(database, projectId);
   await database
     .update(projects)
     .set({ archived: false, archivedAt: null, updatedAt: new Date() })
@@ -230,6 +234,7 @@ export async function deleteProject(
   images: SceneImageStorage | null = premiumImageClient(),
 ): Promise<void> {
   const project = await requireProject(database, projectId, ownerId);
+  await assertProjectManagementAllowed(database, projectId);
   if (!project.archived) {
     throw new ApiError("Archive this project before deleting it permanently.", 409);
   }

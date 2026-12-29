@@ -20,6 +20,17 @@ const LOCAL_USER = {
   emailVerified: true,
 } as const;
 
+/**
+ * Identity of the premium account this process serves, when the local API is
+ * running against a sync mirror. Null in the free local workspace, where
+ * comments keep their legacy free-text author.
+ */
+export function getSyncUserIdentity(): { id: string; name: string } | null {
+  const id = process.env.MASAR_SYNC_USER_ID?.trim();
+  if (!id) return null;
+  return { id, name: process.env.MASAR_SYNC_USER_NAME?.trim() || id };
+}
+
 let ensured = false;
 
 export async function getLocalUser() {

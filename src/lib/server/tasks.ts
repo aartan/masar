@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
+import { commentPermissions, isCommentProjectOwner } from "@/lib/server/comment-permissions";
 import type { Comment, Subtask, Task, TaskDetail } from "@/lib/types";
 import type {
   ReorderTasksInput,
@@ -49,19 +50,38 @@ export function serializeSubtask(row: {
   };
 }
 
-export function serializeComment(row: {
-  id: string;
-  taskId: string;
-  author: string;
-  body: string;
-  createdAt: Date;
-}): Comment {
+export function serializeComment(
+  row: {
+    id: string;
+    taskId: string | null;
+    whiteboardId?: string | null;
+    noteId?: string | null;
+    author: string;
+    authorId?: string | null;
+    parentId?: string | null;
+    body: string;
+    deleted?: boolean;
+    createdAt: Date;
+    updatedAt?: Date | null;
+  },
+  permissions: { canEdit: boolean; canDelete: boolean },
+): Comment {
   return {
     id: row.id,
     taskId: row.taskId,
+    whiteboardId: row.whiteboardId ?? null,
+    noteId: row.noteId ?? null,
     author: row.author,
+    authorId: row.authorId ?? null,
+    parentId: row.parentId ?? null,
     body: row.body,
+    deleted: row.deleted ?? false,
     createdAt: row.createdAt.toISOString(),
+    edited:
+      (row.updatedAt ?? row.createdAt).getTime() > row.createdAt.getTime() &&
+      !(row.deleted ?? false),
+    canEdit: permissions.canEdit,
+    canDelete: permissions.canDelete,
   };
 }
 
@@ -73,26 +93,30 @@ export async function getTaskDetail(
   const task = (await fetchTasks(database, { ownerId, taskId }))[0];
   if (!task) throw new ApiError("Task not found.", 404);
 
-  const [subtaskRows, commentRows, images, dependencies, dependents] = await Promise.all([
-    database
-      .select()
-      .from(subtasks)
-      .where(eq(subtasks.taskId, taskId))
-      .orderBy(asc(subtasks.position), asc(subtasks.createdAt)),
-    database
-      .select()
-      .from(comments)
-      .where(eq(comments.taskId, taskId))
-      .orderBy(asc(comments.createdAt)),
-    fetchTaskImages(taskId, database),
-    fetchDependencyInfo(database, taskId, "outgoing"),
-    fetchDependencyInfo(database, taskId, "incoming"),
-  ]);
+  const [subtaskRows, commentRows, images, dependencies, dependents, commentOwner] =
+    await Promise.all([
+      database
+        .select()
+        .from(subtasks)
+        .where(eq(subtasks.taskId, taskId))
+        .orderBy(asc(subtasks.position), asc(subtasks.createdAt)),
+      database
+        .select()
+        .from(comments)
+        .where(eq(comments.taskId, taskId))
+        .orderBy(asc(comments.createdAt)),
+      fetchTaskImages(taskId, database),
+      fetchDependencyInfo(database, taskId, "outgoing"),
+      fetchDependencyInfo(database, taskId, "incoming"),
+      isCommentProjectOwner(database, { taskId, whiteboardId: null, noteId: null }),
+    ]);
 
   return {
     ...task,
     subtasks: subtaskRows.map(serializeSubtask),
-    comments: commentRows.map(serializeComment),
+    comments: commentRows.map((row) =>
+      serializeComment(row, commentPermissions(row, commentOwner)),
+    ),
     images,
     dependencies,
     dependents,

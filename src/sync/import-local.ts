@@ -57,7 +57,8 @@ const TABLES = [
   },
   {
     table: "comments",
-    columns: "id, task_id, author, body, created_at, updated_at",
+    columns:
+      "id, task_id, whiteboard_id, note_id, author, author_id, parent_id, body, deleted, created_at, updated_at",
   },
   {
     table: "whiteboards",

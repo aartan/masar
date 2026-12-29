@@ -1,9 +1,11 @@
 import { Hono } from "hono";
 
+import { getDb } from "@/db";
 import { handleRouteError, jsonOk, parseJsonBody } from "@/lib/api";
 import { requireApiUser } from "@/lib/server/auth";
+import { requireTask } from "@/lib/server/queries";
 import { getCalendarData } from "@/lib/server/calendar";
-import { createComment, deleteComment, listComments } from "@/lib/server/comments";
+import { createComment, deleteComment, listComments, updateComment } from "@/lib/server/comments";
 import { searchTasks } from "@/lib/server/search";
 import { getDashboardData } from "@/lib/server/stats";
 import { createSubtask, deleteSubtask, listSubtasks, updateSubtask } from "@/lib/server/subtasks";
@@ -25,6 +27,7 @@ import {
 } from "@/lib/server/tasks";
 import {
   commentCreateSchema,
+  commentUpdateSchema,
   searchQuerySchema,
   subtaskCreateSchema,
   subtaskUpdateSchema,
@@ -293,13 +296,24 @@ taskRoutes.get("/tasks/:taskId/comments", async (c) => {
   }
 });
 
+/** Resolves the board a task lives on, for notification click-through. */
+taskRoutes.get("/tasks/:taskId/board", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const task = await requireTask(getDb(), c.req.param("taskId"), user.id);
+    return jsonOk({ boardId: task.boardId });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
 taskRoutes.post("/tasks/:taskId/comments", async (c) => {
   try {
     const user = await requireApiUser();
     const input = await parseJsonBody(c.req.raw, commentCreateSchema);
     return jsonOk(
       {
-        comment: await createComment(c.req.param("taskId"), input, user.id),
+        comment: await createComment({ taskId: c.req.param("taskId") }, input, user.id),
       },
       201,
     );
@@ -308,11 +322,23 @@ taskRoutes.post("/tasks/:taskId/comments", async (c) => {
   }
 });
 
+taskRoutes.patch("/comments/:commentId", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, commentUpdateSchema);
+    return jsonOk({
+      comment: await updateComment(c.req.param("commentId"), input, user.id),
+    });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
 taskRoutes.delete("/comments/:commentId", async (c) => {
   try {
     const user = await requireApiUser();
-    await deleteComment(c.req.param("commentId"), user.id);
-    return jsonOk({ ok: true });
+    const result = await deleteComment(c.req.param("commentId"), user.id);
+    return jsonOk({ ok: true, softDeleted: result.softDeleted, comment: result.comment });
   } catch (error) {
     return handleRouteError(error);
   }

@@ -9,6 +9,7 @@ import { handleRouteError } from "@/lib/api";
 import { maxBackupBytes } from "@/backup/format";
 import { boardRoutes } from "./routes/boards";
 import { backupRoutes } from "./routes/backup";
+import { collaborationRoutes } from "./routes/collaboration";
 import { folderRoutes } from "./routes/folders";
 import { imageRoutes } from "./routes/images";
 import { projectRoutes } from "./routes/projects";
@@ -46,6 +47,7 @@ export function createLocalApp(options: LocalAppOptions = {}): Hono {
   app.route("/api", taskRoutes);
   app.route("/api", backupRoutes);
   app.route("/api", syncRoutes);
+  app.route("/api", collaborationRoutes);
 
   app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 

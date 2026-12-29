@@ -2,6 +2,9 @@ import { Hono } from "hono";
 
 import { handleRouteError, jsonOk, parseJsonBody } from "@/lib/api";
 import { requireApiUser } from "@/lib/server/auth";
+import { getDb } from "@/db";
+import { createComment, listBoardComments } from "@/lib/server/comments";
+import { requireBoard } from "@/lib/server/queries";
 import {
   createBoard,
   deleteBoard,
@@ -33,6 +36,7 @@ import {
   boardUpdateSchema,
   columnCreateSchema,
   columnUpdateSchema,
+  commentCreateSchema,
   labelCreateSchema,
   labelUpdateSchema,
   moveBoardSchema,
@@ -290,6 +294,43 @@ boardRoutes.put("/boards/:boardId/document", async (c) => {
         user.id,
       ),
     });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+boardRoutes.get("/boards/:boardId/comments", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const boardId = c.req.param("boardId");
+    const board = await requireBoard(getDb(), boardId, user.id);
+    if (board.type !== "whiteboard" && board.type !== "note") {
+      return jsonOk({ error: "Comments are only available on whiteboards and notes." }, 400);
+    }
+    return jsonOk({
+      comments: await listBoardComments(boardId, board.type, user.id),
+    });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+boardRoutes.post("/boards/:boardId/comments", async (c) => {
+  try {
+    const user = await requireApiUser();
+    const input = await parseJsonBody(c.req.raw, commentCreateSchema);
+    const boardId = c.req.param("boardId");
+    const board = await requireBoard(getDb(), boardId, user.id);
+    const comment =
+      board.type === "whiteboard"
+        ? await createComment({ whiteboardId: boardId }, input, user.id)
+        : board.type === "note"
+          ? await createComment({ noteId: boardId }, input, user.id)
+          : null;
+    if (!comment) {
+      return jsonOk({ error: "Comments are only available on whiteboards and notes." }, 400);
+    }
+    return jsonOk({ comment }, 201);
   } catch (error) {
     return handleRouteError(error);
   }

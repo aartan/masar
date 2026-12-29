@@ -38,6 +38,7 @@ const remoteChangeSchema = z.object({
   data: z.record(z.string(), z.unknown()).default({}),
   updatedAt: z.string().datetime({ offset: true }),
   revision: z.number().int().nonnegative().optional(),
+  sourceWorkspaceId: z.string().min(1).max(120).nullable().optional(),
 });
 
 const applySchema = z.object({

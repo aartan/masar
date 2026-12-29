@@ -144,10 +144,21 @@ export interface Subtask {
 
 export interface Comment {
   id: string;
-  taskId: string;
+  taskId: string | null;
+  whiteboardId: string | null;
+  noteId: string | null;
   author: string;
+  authorId: string | null;
+  parentId: string | null;
   body: string;
+  deleted: boolean;
   createdAt: string;
+  /** True when the comment was edited after creation. */
+  edited: boolean;
+  /** True when the current workspace user may edit this comment. */
+  canEdit: boolean;
+  /** True when the current workspace user may delete this comment. */
+  canDelete: boolean;
 }
 
 /**

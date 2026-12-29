@@ -1,15 +1,19 @@
 import { serve } from "@hono/node-server";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 
 import { createLocalApp } from "@/server/app";
-import { boards, tasks } from "@/db/schema";
+import { boards, projectMemberships, tasks } from "@/db/schema";
 import { getClient, getDatabaseBundle, getDb } from "@/db";
 import { SyncEngine } from "../desktop/src/premium/sync-engine";
 import { PremiumApiError, type PremiumApiClient } from "../desktop/src/premium/client";
 import type { SyncStatus } from "@/lib/premium-types";
 import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
+import { createProject } from "@/lib/server/projects";
 import { createTask, updateTask } from "@/lib/server/tasks";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
 import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
@@ -511,6 +515,7 @@ function engineFor(
 ): SyncEngine {
   return new SyncEngine({
     getClient: () => client as PremiumApiClient,
+    getEntitlement: () => (client as PremiumApiClient).entitlement(),
     getLocalOrigin: () => origin,
     isOnline: () => true,
     log: () => undefined,
@@ -1139,6 +1144,65 @@ describe("cross-device premium sync lifecycle", () => {
     expect(statuses.map((status) => status.phase)).toEqual(["syncing", "idle"]);
     expect(statuses.at(-1)).toMatchObject({ pendingChanges: 0, lastError: null });
   });
+
+  it("reports revoked project ids in the status after revocation tombstones", async () => {
+    const user = testUser("user-revoked");
+    const mirror = await freshDatabase();
+    const statuses: SyncStatus[] = [];
+    const removedDir = mkdtempSync(join(tmpdir(), "masar-removed-e2e-"));
+
+    process.env.MASAR_BACKUP_DIR = removedDir;
+    let projectId = "";
+    try {
+      await withApi(mirror, user.id, async (origin) => {
+        const engine = engineFor(clientFor(user), origin, {
+          onStatus: (status) => statuses.push(status),
+        });
+        await engine.syncNow("startup");
+        const project = await createProject({ name: "Shared" }, "local-user", getDb());
+        projectId = project.id;
+        await getDb().insert(projectMemberships).values({
+          projectId: project.id,
+          userId: user.id,
+          role: "editor",
+          name: "Member",
+          email: "member@example.test",
+        });
+        await engine.syncNow("local-change");
+      });
+
+      // The owner removes the member; the fake remote delivers the tombstone.
+      await remote.push(
+        user.id,
+        [
+          {
+            entityType: "project",
+            entityId: projectId,
+            deleted: true,
+            data: {},
+            updatedAt: new Date().toISOString(),
+            baseRevision: -1,
+          },
+        ],
+        "remote-device",
+      );
+
+      await withApi(mirror, user.id, async (origin) => {
+        await engineFor(clientFor(user), origin, {
+          onStatus: (status) => statuses.push(status),
+        }).syncNow("interval");
+      });
+
+      // The last completed cycle carries the revocation for the renderer gate.
+      expect(statuses.at(-1)!.revokedProjectIds).toEqual([projectId]);
+      // The local copy is gone.
+      const projects = await getClient().execute("select id from projects");
+      expect(projects.rows).toHaveLength(0);
+    } finally {
+      delete process.env.MASAR_BACKUP_DIR;
+      rmSync(removedDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("sync engine failure handling", () => {
@@ -1228,6 +1292,170 @@ describe("sync engine failure handling", () => {
       expect(status.pendingChanges).toBe(await pendingChanges(origin));
       expect(status.pendingChanges).toBeGreaterThan(0);
     });
+  });
+
+  it("treats replication_in_progress as an expected intermediate state", async () => {
+    const user = testUser("user-transient");
+    const mirror = await freshDatabase();
+    const statuses: SyncStatus[] = [];
+    let throwOnce = true;
+    const client = {
+      ...clientFor(user),
+      async pullChanges(since: number, limit?: number) {
+        if (throwOnce) {
+          throwOnce = false;
+          throw new PremiumApiError(
+            "The project is still being replicated. Try again shortly.",
+            503,
+            "replication_in_progress",
+          );
+        }
+        return remote.pull(user.id, since, limit ?? 500);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      await engineFor(client, origin, {
+        onStatus: (status) => statuses.push(status),
+      }).syncNow("interval");
+    });
+
+    // An expected intermediate state never surfaces as "Sync needs
+    // attention": the status stays in the syncing phase with no error.
+    expect(statuses.at(-1)!.phase).toBe("syncing");
+    expect(statuses.at(-1)!.lastError).toBeNull();
+  });
+
+  it("retries once on a network timeout before reporting an error", async () => {
+    const user = testUser("user-retry-timeout");
+    const mirror = await freshDatabase();
+    let attempts = 0;
+    let failFirst = true;
+    const client = {
+      ...clientFor(user),
+      async pullChanges(since: number, limit?: number) {
+        attempts += 1;
+        if (failFirst) {
+          failFirst = false;
+          throw new PremiumApiError("The sync server took too long to respond.", 0);
+        }
+        return remote.pull(user.id, since, limit ?? 500);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const status = await engineFor(client, origin).syncNow("startup");
+      // The transient timeout recovered within the same cycle: no error.
+      expect(status.phase).toBe("idle");
+      expect(status.lastError).toBeNull();
+      expect(attempts).toBe(2);
+    });
+  });
+
+  it("reports a genuine error when timeouts persist across the retry", async () => {
+    const user = testUser("user-timeout-error");
+    const mirror = await freshDatabase();
+    let attempts = 0;
+    const client = {
+      ...clientFor(user),
+      async pullChanges(): Promise<never> {
+        attempts += 1;
+        throw new PremiumApiError("The sync server took too long to respond.", 0);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const status = await engineFor(client, origin).syncNow("startup");
+      expect(status.phase).toBe("error");
+      expect(status.lastError).toMatch(/too long/i);
+      expect(attempts).toBe(2);
+    });
+  });
+
+  it("keeps genuine server errors visible", async () => {
+    const user = testUser("user-server-error");
+    const mirror = await freshDatabase();
+    const client = {
+      ...clientFor(user),
+      async pullChanges(): Promise<never> {
+        throw new PremiumApiError("The sync server exploded.", 500);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const status = await engineFor(client, origin).syncNow("startup");
+      expect(status.phase).toBe("error");
+      expect(status.lastError).toBe("The sync server exploded.");
+    });
+  });
+
+  it("converges a replicated project across pull pages without parent skips or re-homing", async () => {
+    const user = testUser("user-large-converge");
+    const mirror = await freshDatabase();
+    const suffix = `${Date.now()}`;
+    const projectId = `project-large-${suffix}`;
+    const boardId = `board-large-${suffix}`;
+    const columnId = `column-large-${suffix}`;
+
+    // Seed the remote parent-first, exactly as the server's replication now
+    // assigns revisions (project → board → column → tasks).
+    remote.simulateRemoteEdit(user.id, "project", projectId, {
+      id: projectId,
+      name: "Large",
+      position: 0,
+      created_at: 1_700_000_000_000,
+      updated_at: 1_700_000_000_000,
+    });
+    remote.simulateRemoteEdit(user.id, "board", boardId, {
+      id: boardId,
+      name: "Board",
+      position: 0,
+      project_id: projectId,
+      type: "kanban",
+      created_at: 1_700_000_000_000,
+      updated_at: 1_700_000_000_000,
+    });
+    remote.simulateRemoteEdit(user.id, "column", columnId, {
+      id: columnId,
+      board_id: boardId,
+      name: "To do",
+      position: 0,
+      is_done: 0,
+      created_at: 1_700_000_000_000,
+      updated_at: 1_700_000_000_000,
+    });
+    for (let index = 0; index < 600; index += 1) {
+      const taskId = `task-large-${suffix}-${index}`;
+      remote.simulateRemoteEdit(user.id, "task", taskId, {
+        id: taskId,
+        board_id: boardId,
+        column_id: columnId,
+        title: `Task ${index}`,
+        priority: "none",
+        position: index,
+        completed_at: null,
+        created_at: 1_700_000_000_000,
+        updated_at: 1_700_000_000_000,
+      });
+    }
+
+    let status: SyncStatus;
+    await withApi(mirror, user.id, async (origin) => {
+      status = await engineFor(clientFor(user), origin).syncNow("startup");
+    });
+
+    // One cycle converged the whole project: idle, no permanent skips.
+    expect(status!.phase).toBe("idle");
+    expect(status!.skippedChanges).toBe(0);
+    // The board kept its project instead of being re-homed to the default.
+    const boardRows = await getClient().execute({
+      sql: "select project_id from boards where id = ?",
+      args: [boardId],
+    });
+    expect(boardRows.rows).toHaveLength(1);
+    expect(boardRows.rows[0]?.project_id).toBe(projectId);
+    const taskCount = await getClient().execute("select count(*) as n from tasks");
+    expect(Number(taskCount.rows[0]?.n)).toBe(600);
   });
 
   it("follows pull pages until the server reports no more changes", async () => {

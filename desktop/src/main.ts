@@ -38,6 +38,7 @@ import {
   userDataDirectory,
 } from "./paths";
 import { PremiumApiClient, PremiumApiError } from "./premium/client";
+import { EntitlementCache } from "./premium/entitlement-cache";
 import { probeRemoteData } from "./premium/initial-sync";
 import { removeSyncMirrorFiles, syncMirrorFileName } from "./premium/local-data";
 import {
@@ -52,6 +53,7 @@ import {
 } from "./premium/restore";
 import { createFileRestoreJournalStore } from "./premium/restore-journal";
 import { SyncEngine } from "./premium/sync-engine";
+import { subscribeToEvents } from "./premium/events";
 import {
   clearPremiumSession,
   loadPremiumSession,
@@ -128,8 +130,19 @@ function getRestoreJournalStore(): RestoreJournalStore {
   return restoreJournalStore;
 }
 
+/**
+ * One entitlement fetch per minute, shared by the sync engine (per cycle)
+ * and the renderer's premium-status reads. The server still enforces
+ * entitlement on every push, so a cached read never authorizes a stale write.
+ */
+const entitlementCache = new EntitlementCache(() => {
+  if (!premiumClient) throw new Error("No premium session.");
+  return premiumClient.entitlement();
+});
+
 const syncEngine = new SyncEngine({
   getClient: () => (deletingPremiumAccount || restoringWorkspace ? null : premiumClient),
+  getEntitlement: () => entitlementCache.get(),
   getLocalOrigin: () => localApiOrigin || origin,
   isOnline: () => net.isOnline(),
   log,
@@ -151,6 +164,7 @@ function handleSessionExpired(): void {
   const expired = session;
   session = null;
   premiumClient = null;
+  entitlementCache.invalidate();
   clearPremiumSession();
   syncEngine.disconnect();
   log(`[premium] session expired for ${expired.user.email}`);
@@ -185,7 +199,7 @@ async function getPremiumStatus(): Promise<PremiumStatus> {
   const client = premiumClient;
   if (!currentSession || !client) return disconnectedStatus();
   try {
-    const billing = await client.entitlement();
+    const billing = await entitlementCache.get();
     return {
       connected: true,
       user: currentSession.user,
@@ -225,6 +239,7 @@ function getSyncStatus(): SyncStatus {
       lastConflictCount: 0,
       skippedChanges: 0,
       initialSync: false,
+      revokedProjectIds: [],
     };
   }
   return syncEngine.getStatus();
@@ -402,6 +417,7 @@ function serverEnvFor(
     ...(syncUser
       ? {
           MASAR_SYNC_SCOPE: syncUser.id,
+          MASAR_SYNC_USER_ID: syncUser.id,
           MASAR_SYNC_USER_NAME: syncUser.name,
           MASAR_SYNC_USER_EMAIL: syncUser.email,
           // The import action reads the local workspace file; never the other
@@ -571,7 +587,10 @@ async function bootstrap(): Promise<void> {
     const startupRestoreWarning = await resumePendingRestoreOnStartup();
     createWindow();
     syncEngine.start();
-    if (session) void syncEngine.syncNow("startup");
+    if (session) {
+      void syncEngine.syncNow("startup");
+      startRealtimeEvents();
+    }
     showStartupRestoreWarning(startupRestoreWarning);
     return;
   }
@@ -599,7 +618,10 @@ async function bootstrap(): Promise<void> {
   createWindow();
   watchServerExit(server!);
   syncEngine.start();
-  if (session) void syncEngine.syncNow("startup");
+  if (session) {
+    void syncEngine.syncNow("startup");
+    startRealtimeEvents();
+  }
   showStartupRestoreWarning(startupRestoreWarning);
 }
 
@@ -625,10 +647,56 @@ function requireClient(): PremiumApiClient {
 }
 
 function expireSession(): void {
+  stopRealtimeEvents();
   clearPremiumSession();
   session = null;
   premiumClient = null;
+  entitlementCache.invalidate();
   syncEngine.disconnect();
+}
+
+/**
+ * SSE subscription for near-real-time collaboration triggers. The main
+ * process owns the connection (it holds the token); events prompt an
+ * incremental sync and refresh the renderer's notification centre.
+ */
+let realtimeAbort: AbortController | null = null;
+
+function startRealtimeEvents(): void {
+  stopRealtimeEvents();
+  if (!session || !activeApiUrl) return;
+  const controller = new AbortController();
+  realtimeAbort = controller;
+  subscribeToEvents({
+    apiUrl: activeApiUrl,
+    token: session.token,
+    signal: controller.signal,
+    log,
+    onEvent: (event) => {
+      if (event.type === "project_changed" || event.type === "membership_changed") {
+        void syncEngine.syncNow("realtime");
+      }
+      broadcastNotification();
+    },
+    onDisconnect: (reason) => {
+      if (reason === "auth" && realtimeAbort === controller) {
+        void handleSessionExpired();
+      }
+    },
+  });
+}
+
+function stopRealtimeEvents(): void {
+  if (realtimeAbort) {
+    realtimeAbort.abort();
+    realtimeAbort = null;
+  }
+}
+
+function broadcastNotification(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("masar:notification");
+  }
 }
 
 /**
@@ -659,7 +727,9 @@ async function adoptSession(auth: {
   savePremiumSession(next);
   session = next;
   premiumClient = new PremiumApiClient(activeApiUrl, auth.token);
+  entitlementCache.invalidate();
   syncEngine.disconnect();
+  startRealtimeEvents();
   try {
     await switchWorkspace(next.user);
   } catch (error) {

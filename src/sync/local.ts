@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import type { Transaction } from "@libsql/client";
+
+import { exportRemovedProject } from "@/backup/removed-project-export";
 import { getClient } from "@/db";
 import {
   canonicalTaskCodes,
@@ -47,6 +49,8 @@ export interface RemoteSyncChange {
   data: Record<string, unknown>;
   updatedAt: string;
   revision?: number;
+  /** The authoritative workspace for replicated rows; null/absent for own rows. */
+  sourceWorkspaceId?: string | null;
 }
 
 export interface SyncStateView {
@@ -327,7 +331,9 @@ async function bootstrapChanges(tx: Transaction): Promise<void> {
      order by task_id, position`,
     `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
      select 'comment', id, 0,
-       json_object('id', id, 'task_id', task_id, 'author', author, 'body', body,
+       json_object('id', id, 'task_id', task_id, 'whiteboard_id', whiteboard_id, 'note_id', note_id,
+                   'author', author, 'author_id', author_id, 'parent_id', parent_id,
+                   'body', body, 'deleted', deleted,
                    'created_at', created_at, 'updated_at', coalesce(updated_at, created_at)),
        coalesce(updated_at, created_at, unixepoch() * 1000)
      from comments
@@ -466,6 +472,56 @@ interface ApplyResult {
   applied: number;
   skipped: Array<{ entityType: string; entityId: string; reason: string }>;
   lastRevision: number;
+  /** Project ids whose access was revoked by this batch's tombstones. */
+  revokedProjectIds: string[];
+}
+
+/**
+ * A project tombstone arrived while the workspace user was a cached member of
+ * a shared project — or while the project's rows were foreign replicas
+ * (revocation even when the membership cache was never populated, e.g. after
+ * a restore): their access was revoked. Preserve unsynchronised edits in a
+ * local export, purge the unsyncable outbox rows and drop the membership
+ * cache before the local copy is deleted. Returns true when a revocation was
+ * handled. Own rows (null provenance, no membership) keep the legacy
+ * re-parenting flow for the user's own cross-device deletions.
+ */
+async function handleProjectRemoval(tx: Transaction, change: RemoteSyncChange): Promise<boolean> {
+  const membership = await tx.execute({
+    sql: "select 1 from project_memberships where project_id = ? limit 1",
+    args: [change.entityId],
+  });
+  const wasMember = membership.rows.length > 0;
+  const foreignReplica =
+    typeof change.sourceWorkspaceId === "string" && change.sourceWorkspaceId.length > 0;
+  if (!wasMember && !foreignReplica) return false;
+
+  const nameRows = await tx.execute({
+    sql: "select name from projects where id = ?",
+    args: [change.entityId],
+  });
+  const name =
+    typeof nameRows.rows[0]?.name === "string" ? nameRows.rows[0].name : "Shared project";
+
+  const exported = await exportRemovedProject(tx, change.entityId, name);
+  await tx.execute({
+    sql: `insert into workspace_meta (key, value, created_at)
+          values (?, ?, unixepoch() * 1000)
+          on conflict(key) do update set value = excluded.value`,
+    args: [
+      `removed_project_export:${change.entityId}`,
+      JSON.stringify({ ...exported, exportedAt: new Date().toISOString() }),
+    ],
+  });
+  await tx.execute({
+    sql: "delete from project_memberships where project_id = ?",
+    args: [change.entityId],
+  });
+  await tx.execute({
+    sql: "delete from project_invites where project_id = ?",
+    args: [change.entityId],
+  });
+  return true;
 }
 
 export async function applyRemoteChanges(
@@ -482,6 +538,17 @@ export async function applyRemoteChanges(
 
   try {
     await tx.execute("update sync_state set applying = 1 where id = 1");
+
+    // Revoked shared projects: preserve pending work in a local export while
+    // the rows are still intact, before the tombstone batch deletes anything.
+    const revokedProjectIds: string[] = [];
+    for (const change of changes) {
+      if (change.entityType === "project" && change.deleted) {
+        if (await handleProjectRemoval(tx, change)) {
+          revokedProjectIds.push(change.entityId);
+        }
+      }
+    }
 
     const deletions = changes
       .filter((change) => change.deleted)
@@ -555,7 +622,7 @@ export async function applyRemoteChanges(
       args: [nextRevision, nowMs()],
     });
     await tx.commit();
-    return { applied, skipped, lastRevision: nextRevision };
+    return { applied, skipped, lastRevision: nextRevision, revokedProjectIds };
   } catch (error) {
     await tx.rollback();
     throw error;
@@ -1077,11 +1144,14 @@ function dependencyRank(type: SyncEntityType): number {
       return 8;
     case "subtask":
       return 9;
-    case "comment":
-      return 10;
     case "whiteboard":
-      return 11;
+      return 10;
     case "note":
+      return 11;
+    // Comments target task, whiteboard or note rows: they must rank after
+    // every parent type so a same-page comment never applies before the
+    // space it belongs to.
+    case "comment":
       return 12;
     default:
       return 99;
@@ -1207,7 +1277,9 @@ async function queueCurrentEntity(
       from subtasks where id = ?`,
     comment: `insert into sync_changes (entity_type, entity_id, deleted, data, updated_at)
       select 'comment', id, 0,
-        json_object('id', id, 'task_id', task_id, 'author', author, 'body', body,
+        json_object('id', id, 'task_id', task_id, 'whiteboard_id', whiteboard_id, 'note_id', note_id,
+                    'author', author, 'author_id', author_id, 'parent_id', parent_id,
+                    'body', body, 'deleted', deleted,
                     'created_at', created_at, 'updated_at', coalesce(updated_at, created_at)),
         coalesce(updated_at, created_at, unixepoch() * 1000)
       from comments where id = ?`,
@@ -1232,9 +1304,10 @@ async function queueCurrentEntity(
   await tx.execute({ sql: statements[entityType], args: [entityId] });
 }
 
-async function exists(tx: Transaction, table: string, id: string): Promise<boolean> {
+async function exists(tx: Transaction, table: string, id: string, column = "id"): Promise<boolean> {
+  // Table and column names are internal constants, never user input.
   const result = await tx.execute({
-    sql: `select 1 as found from ${table} where id = ? limit 1`,
+    sql: `select 1 as found from ${table} where ${column} = ? limit 1`,
     args: [id],
   });
   return result.rows.length > 0;
@@ -1667,19 +1740,33 @@ async function applyUpsert(tx: Transaction, change: RemoteSyncChange): Promise<s
       return null;
     }
     case "comment": {
-      const taskId = asString(data.task_id);
-      if (!(await exists(tx, "tasks", taskId))) return "Parent task no longer exists";
+      const taskId = asNullableString(data.task_id);
+      const whiteboardId = asNullableString(data.whiteboard_id);
+      const noteId = asNullableString(data.note_id);
+      if (taskId && !(await exists(tx, "tasks", taskId))) return "Parent task no longer exists";
+      if (whiteboardId && !(await exists(tx, "whiteboards", whiteboardId, "board_id"))) {
+        return "Parent whiteboard no longer exists";
+      }
+      if (noteId && !(await exists(tx, "notes", noteId, "board_id"))) {
+        return "Parent note no longer exists";
+      }
       await tx.execute({
-        sql: `insert into comments (id, task_id, author, body, created_at, updated_at)
-              values (?, ?, ?, ?, ?, ?)
+        sql: `insert into comments (id, task_id, whiteboard_id, note_id, author, author_id, parent_id, body, deleted, created_at, updated_at)
+              values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               on conflict(id) do update set
-                task_id = excluded.task_id, author = excluded.author, body = excluded.body,
-                updated_at = excluded.updated_at`,
+                task_id = excluded.task_id, whiteboard_id = excluded.whiteboard_id, note_id = excluded.note_id,
+                author = excluded.author, author_id = excluded.author_id, parent_id = excluded.parent_id,
+                body = excluded.body, deleted = excluded.deleted, updated_at = excluded.updated_at`,
         args: [
           change.entityId,
           taskId,
+          whiteboardId,
+          noteId,
           asString(data.author, "You"),
+          asNullableString(data.author_id),
+          asNullableString(data.parent_id),
           asString(data.body, ""),
+          asBoolean(data.deleted) ? 1 : 0,
           toMs(data.created_at, now),
           toMs(data.updated_at, toMs(data.created_at, now)),
         ],

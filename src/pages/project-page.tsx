@@ -1,16 +1,19 @@
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
-import { FolderKanban } from "lucide-react";
+import { FolderKanban, Loader2 } from "lucide-react";
 
 import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
 import { ProjectView } from "@/components/project/project-view";
 import { useWorkspace } from "@/components/layout/workspace-provider";
+import { AccessRevokedDialog } from "@/components/shared/access-revoked-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/client-api";
 import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
+import { useRevokedAccess } from "@/lib/use-revoked-access";
+import { useSharedProjects } from "@/lib/use-shared-projects";
 import type { ProjectDetail } from "@/lib/types";
 
 export function ProjectPage() {
@@ -29,6 +32,10 @@ export function ProjectPage() {
     "Could not load the project.",
   );
   const showSkeleton = useDelayedLoading(loading);
+  const revoked = useRevokedAccess(projectId);
+  const [revokedNoticed, setRevokedNoticed] = React.useState(false);
+  const { pendingProjects } = useSharedProjects();
+  const pendingProject = pendingProjects.find((entry) => entry.projectId === projectId);
 
   const reload = React.useCallback(() => {
     retry();
@@ -39,40 +46,78 @@ export function ProjectPage() {
     void refresh();
   });
 
+  let content: React.ReactNode;
   if (loading) {
     if (!showSkeleton) {
-      return <div className="h-full" aria-busy="true" />;
+      content = <div className="h-full" aria-busy="true" />;
+    } else {
+      content = (
+        <PageSkeleton label="Loading project" scroll>
+          <ProjectSkeleton boardCount={projectSummary?.boardCount ?? 3} />
+        </PageSkeleton>
+      );
     }
-    return (
-      <PageSkeleton label="Loading project" scroll>
-        <ProjectSkeleton boardCount={projectSummary?.boardCount ?? 3} />
-      </PageSkeleton>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <PageSurface className="grid h-full place-items-center px-6">
-        <div className="max-w-sm text-center">
-          <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <FolderKanban className="size-5" />
-          </span>
-          <h1 className="font-display mt-4 text-xl font-semibold">Project could not be loaded</h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-            {error ?? "This project may have been deleted."}
-          </p>
-          <div className="mt-5 flex justify-center gap-2">
-            <Button onClick={retry}>Try again</Button>
-            <Button asChild variant="outline">
-              <Link to="/">Back to overview</Link>
+  } else if (error || !data) {
+    if (pendingProject) {
+      // The membership exists but the entities have not replicated yet:
+      // show synchronisation progress instead of a missing-project error.
+      content = (
+        <PageSurface className="grid h-full place-items-center px-6">
+          <div className="max-w-sm text-center">
+            <Loader2 className="mx-auto size-5 animate-spin text-primary" aria-hidden="true" />
+            <h1 className="font-display mt-4 text-xl font-semibold">
+              Synchronising “{pendingProject.name}”
+            </h1>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+              This shared project is downloading to your workspace. It becomes available as soon as
+              the synchronisation finishes.
+            </p>
+            <Button
+              className="mt-5"
+              onClick={() => {
+                void window.masarDesktop?.syncNow?.();
+              }}
+            >
+              Sync now
             </Button>
           </div>
-        </div>
-      </PageSurface>
-    );
+        </PageSurface>
+      );
+    } else {
+      content = (
+        <PageSurface className="grid h-full place-items-center px-6">
+          <div className="max-w-sm text-center">
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+              <FolderKanban className="size-5" />
+            </span>
+            <h1 className="font-display mt-4 text-xl font-semibold">Project could not be loaded</h1>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+              {error ?? "This project may have been deleted."}
+            </p>
+            <div className="mt-5 flex justify-center gap-2">
+              <Button onClick={retry}>Try again</Button>
+              <Button asChild variant="outline">
+                <Link to="/">Back to overview</Link>
+              </Button>
+            </div>
+          </div>
+        </PageSurface>
+      );
+    }
+  } else {
+    content = <ProjectView key={`${projectId}:${attempt}`} initialData={data} onChanged={reload} />;
   }
 
-  return <ProjectView key={`${projectId}:${attempt}`} initialData={data} onChanged={reload} />;
+  return (
+    <>
+      <AccessRevokedDialog
+        open={revoked && !revokedNoticed}
+        onAcknowledge={() => setRevokedNoticed(true)}
+        projectName={projectSummary?.name}
+      />
+      {content}
+    </>
+  );
 }
 
 function ProjectSkeleton({ boardCount }: { boardCount: number }) {

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, PenLine, Scan, Settings2 } from "lucide-react";
+import { AlertTriangle, MessageSquare, PenLine, Scan, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import type {
@@ -20,6 +20,7 @@ import { PageSurface } from "@/components/layout/page-surface";
 import { useWorkspace } from "@/components/layout/workspace-provider";
 import { useTheme } from "@/components/theme-provider";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CommentsPanel } from "@/components/shared/comments-panel";
 import { ImageUploadDock } from "@/components/shared/image-upload-dock";
 import { SaveIndicator } from "@/components/shared/save-indicator";
 import { SpaceDescription } from "@/components/shared/space-description";
@@ -148,7 +149,22 @@ function unsupportedUploadFiles(files: File[]): File[] {
   });
 }
 
-export function WhiteboardView({ board: initialBoard }: { board: BoardSummary }) {
+export function WhiteboardView({
+  board: initialBoard,
+  readOnly: readOnlyProp,
+  canComment,
+  targetCommentId = null,
+}: {
+  board: BoardSummary;
+  /** Viewer/unknown-permission gating resolved by the board page. */
+  readOnly?: boolean;
+  canComment?: boolean;
+  /**
+   * A notification comment target: opens the comments panel on arrival so
+   * the panel can scroll to and highlight the exact comment.
+   */
+  targetCommentId?: string | null;
+}) {
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
   const { projects, refresh, imageStorage } = useWorkspace();
@@ -159,7 +175,8 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
     setPrevInitialBoard(initialBoard);
     setBoard(initialBoard);
   }
-  const readOnly = projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const archived = projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const readOnly = readOnlyProp ?? archived;
 
   /** Read through a ref so toggling the setting never reloads the scene. */
   const rememberViewportRef = React.useRef(board.rememberViewport === true);
@@ -173,6 +190,18 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
   const [status, setStatus] = React.useState<SaveStatus>({ phase: "idle" });
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
+  // A deep-link target opens the comments panel on arrival — including a
+  // fresh mount from elsewhere in the application.
+  const [commentsOpen, setCommentsOpen] = React.useState(targetCommentId != null);
+  // Notification click-through: arriving with a comment target opens the
+  // comments panel so its content can scroll to the comment. Prop-to-state
+  // sync happens during render (the target only changes when the URL does),
+  // so a manual close stays closed until a new target arrives.
+  const [prevTargetCommentId, setPrevTargetCommentId] = React.useState(targetCommentId);
+  if (prevTargetCommentId !== targetCommentId) {
+    setPrevTargetCommentId(targetCommentId);
+    if (targetCommentId) setCommentsOpen(true);
+  }
   /** Tracks the board id for the save loop. BoardPage mounts this component
    * with `key={boardId}`, so the id never changes while mounted. */
   const boardIdRef = React.useRef(initialBoard.id);
@@ -898,6 +927,16 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <SaveIndicator status={status} onRetry={retry} />
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={commentsOpen ? "Hide comments" : "Show comments"}
+              aria-pressed={commentsOpen}
+              data-selected={commentsOpen || undefined}
+              onClick={() => setCommentsOpen((open) => !open)}
+            >
+              <MessageSquare className="size-3.5" />
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="icon-sm" aria-label="Whiteboard view options">
@@ -930,58 +969,68 @@ export function WhiteboardView({ board: initialBoard }: { board: BoardSummary })
             )}
           </div>
         </div>
-        <div
-          ref={containerRef}
-          className="masar-whiteboard min-h-0 flex-1"
-          onKeyDownCapture={(event) => {
-            // The help button is hidden; also swallow its "?" shortcut so the
-            // help dialog can't be opened from the whiteboard.
-            if (event.key === "?") {
-              event.stopPropagation();
-              event.preventDefault();
-            }
-          }}
-        >
-          {initialData === null ? (
-            showSceneLoading ? (
-              <div
-                className="grid h-full place-items-center text-muted-foreground"
-                role="status"
-                aria-live="polite"
-              >
-                <div className="flex items-center gap-2 text-[12.5px]">
-                  <Skeleton className="size-5 rounded-full" />
-                  Loading whiteboard…
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={containerRef}
+            className="masar-whiteboard min-h-0 flex-1"
+            onKeyDownCapture={(event) => {
+              // The help button is hidden; also swallow its "?" shortcut so the
+              // help dialog can't be opened from the whiteboard.
+              if (event.key === "?") {
+                event.stopPropagation();
+                event.preventDefault();
+              }
+            }}
+          >
+            {initialData === null ? (
+              showSceneLoading ? (
+                <div
+                  className="grid h-full place-items-center text-muted-foreground"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <div className="flex items-center gap-2 text-[12.5px]">
+                    <Skeleton className="size-5 rounded-full" />
+                    Loading whiteboard…
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="h-full" aria-busy="true" />
+              )
             ) : (
-              <div className="h-full" aria-busy="true" />
-            )
-          ) : (
-            <Excalidraw
-              excalidrawAPI={(instance) => {
-                apiRef.current = instance;
-                const pending = remoteFillRef.current;
-                if (pending) {
-                  remoteFillRef.current = null;
-                  void fillRemoteSceneImages(
-                    pending.boardId,
-                    pending.files,
-                    pending.references,
-                    pending.cachedFileIds,
-                    instance,
-                    () => mountedRef.current,
-                    pending.skipFileIds,
-                  );
-                }
-              }}
-              initialData={initialData}
-              theme={resolvedTheme}
-              viewModeEnabled={readOnly}
-              onChange={handleChange}
-              UIOptions={{ canvasActions: { loadScene: false } }}
-            />
-          )}
+              <Excalidraw
+                excalidrawAPI={(instance) => {
+                  apiRef.current = instance;
+                  const pending = remoteFillRef.current;
+                  if (pending) {
+                    remoteFillRef.current = null;
+                    void fillRemoteSceneImages(
+                      pending.boardId,
+                      pending.files,
+                      pending.references,
+                      pending.cachedFileIds,
+                      instance,
+                      () => mountedRef.current,
+                      pending.skipFileIds,
+                    );
+                  }
+                }}
+                initialData={initialData}
+                theme={resolvedTheme}
+                viewModeEnabled={readOnly}
+                onChange={handleChange}
+                UIOptions={{ canvasActions: { loadScene: false } }}
+              />
+            )}
+          </div>
+          <CommentsPanel
+            boardId={board.id}
+            open={commentsOpen}
+            targetCommentId={targetCommentId}
+            readOnly={readOnly}
+            canComment={canComment ?? !archived}
+            onClose={() => setCommentsOpen(false)}
+          />
         </div>
         <ImageUploadDock
           uploads={uploads}

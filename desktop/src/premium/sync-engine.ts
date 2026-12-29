@@ -4,6 +4,7 @@ import type { SyncStatus } from "../../../src/lib/premium-types";
 import type { LocalSyncChange, SyncStateView } from "../../../src/sync/local";
 import {
   PremiumApiError,
+  type BillingStatusResponse,
   type PremiumApiClient,
   type PushChange,
   type RemoteConflictView,
@@ -13,10 +14,13 @@ interface LocalApplyResponse {
   applied: number;
   skipped: Array<{ entityType: string; entityId: string; reason: string }>;
   lastRevision: number;
+  revokedProjectIds?: string[];
 }
 
 interface SyncEngineOptions {
   getClient(): PremiumApiClient | null;
+  /** Entitlement check, typically a short-TTL cache shared with the UI. */
+  getEntitlement(): Promise<BillingStatusResponse>;
   getLocalOrigin(): string;
   isOnline(): boolean;
   log(line: string): void;
@@ -33,6 +37,7 @@ const INITIAL_STATUS: SyncStatus = {
   lastConflictCount: 0,
   skippedChanges: 0,
   initialSync: false,
+  revokedProjectIds: [],
 };
 
 export class SyncEngine {
@@ -144,7 +149,7 @@ export class SyncEngine {
     this.options.onStatus(this.status);
   }
 
-  private async run(reason: string): Promise<SyncStatus> {
+  private async run(reason: string, isRetry = false): Promise<SyncStatus> {
     const client = this.options.getClient();
     if (!client) {
       this.update({ ...INITIAL_STATUS });
@@ -163,7 +168,7 @@ export class SyncEngine {
 
     try {
       const me = await client.me();
-      const billing = await client.entitlement();
+      const billing = await this.options.getEntitlement();
       const localState = await this.prepare(me.user.id);
 
       if (!billing.entitlement.entitled) {
@@ -201,6 +206,7 @@ export class SyncEngine {
         skippedChanges: pull.skipped,
         lastError: null,
         initialSync: initialSyncPending,
+        revokedProjectIds: pull.revokedProjectIds,
       });
       this.options.log(
         initialSyncPending
@@ -228,6 +234,22 @@ export class SyncEngine {
             initialSync: false,
           });
           return this.status;
+        }
+        // Expected intermediate states: the server is mid-replication or a
+        // previous request with the same idempotency key is still in flight.
+        // These are progress, never failures — surfacing them as "Sync needs
+        // attention" would mislead the user about a healthy sync.
+        if (error.code === "replication_in_progress" || error.code === "request_in_progress") {
+          this.update({ phase: "syncing", lastError: null });
+          this.options.log(`[sync] transient (${error.code}); retrying next cycle`);
+          return this.status;
+        }
+        // A network timeout can simply mean the server is busy (the first
+        // pull after acceptance runs the initial replication). Retry once
+        // immediately before declaring an error.
+        if (error.status === 0 && !isRetry) {
+          this.options.log("[sync] request timed out; retrying once");
+          return this.run(reason, true);
         }
         this.update({ phase: "error", lastError: error.message });
         this.options.log(`[sync] failed: ${error.message}`);
@@ -303,6 +325,20 @@ export class SyncEngine {
 
       pushed += response.accepted;
       conflicts += response.conflicts.length;
+      if (response.rejectedChanges && response.rejectedChanges.length > 0) {
+        // The server refused these because the workspace lost access to the
+        // project (revoked membership or role). The ack below drops the
+        // outbox rows; the local entity data survives and the project-removal
+        // export preserves it if tombstones follow. Never retry them.
+        this.options.log(
+          `[sync] ${response.rejectedChanges.length} change(s) rejected: access revoked`,
+        );
+        for (const rejected of response.rejectedChanges) {
+          this.options.log(
+            `[sync] rejected ${rejected.entityType} ${rejected.entityId} (${rejected.code})`,
+          );
+        }
+      }
 
       if (response.conflicts.length > 0) {
         // Fetch and record conflict snapshots in bounded chunks. A board
@@ -340,11 +376,17 @@ export class SyncEngine {
     client: PremiumApiClient,
     remoteUserId: string,
     initialRevision: number,
-  ): Promise<{ applied: number; skipped: number; completed: boolean }> {
+  ): Promise<{
+    applied: number;
+    skipped: number;
+    completed: boolean;
+    revokedProjectIds: string[];
+  }> {
     let cursor = initialRevision;
     let applied = 0;
     let skipped = 0;
     let completed = false;
+    const revokedProjectIds = new Set<string>();
 
     for (let page = 0; page < 100; page += 1) {
       let response = await client.pullChanges(cursor);
@@ -369,6 +411,9 @@ export class SyncEngine {
         );
         applied += appliedResult.applied;
         skipped += appliedResult.skipped.length;
+        for (const projectId of appliedResult.revokedProjectIds ?? []) {
+          revokedProjectIds.add(projectId);
+        }
       } else {
         await this.localRequest("POST", "/api/sync/apply", {
           nextRevision: response.nextRevision,
@@ -381,7 +426,7 @@ export class SyncEngine {
       if (completed) break;
     }
 
-    return { applied, skipped, completed };
+    return { applied, skipped, completed, revokedProjectIds: [...revokedProjectIds] };
   }
 
   private async localRequest<T = unknown>(

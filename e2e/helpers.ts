@@ -206,6 +206,7 @@ export async function installDesktopBridge(
         phase: string,
         initialSyncFlag = false,
         lastErrorValue: string | null = null,
+        revokedProjectIdsValue: string[] = [],
       ) => ({
         phase,
         lastSyncedAt: null,
@@ -214,6 +215,7 @@ export async function installDesktopBridge(
         lastConflictCount: 0,
         skippedChanges: 0,
         initialSync: initialSyncFlag,
+        revokedProjectIds: revokedProjectIdsValue,
       });
       // The main process keeps the flag in memory across renderer reloads;
       // localStorage is the closest browser stand-in so a dismissal survives
@@ -221,21 +223,24 @@ export async function installDesktopBridge(
       let bootInitialSync =
         localStorage.getItem("__masarInitialSync") === "0" ? false : initialSync;
       const listeners = new Set<(status: unknown) => void>();
+      const notificationListeners = new Set<() => void>();
       const testWindow = window as unknown as {
         masarDesktop?: unknown;
         __masarEmitSync?: (
           phase: string,
           initialSyncFlag?: boolean,
           lastErrorValue?: string | null,
+          revokedProjectIdsValue?: string[],
         ) => void;
       };
       testWindow.__masarEmitSync = (
         phase: string,
         initialSyncFlag = false,
         lastErrorValue: string | null = null,
+        revokedProjectIdsValue: string[] = [],
       ) => {
         for (const listener of listeners)
-          listener(syncStatus(phase, initialSyncFlag, lastErrorValue));
+          listener(syncStatus(phase, initialSyncFlag, lastErrorValue, revokedProjectIdsValue));
       };
       testWindow.masarDesktop = {
         initialTheme: "system",
@@ -302,6 +307,10 @@ export async function installDesktopBridge(
           listeners.add(listener);
           return () => listeners.delete(listener);
         },
+        onNotification: (listener: () => void) => {
+          notificationListeners.add(listener);
+          return () => notificationListeners.delete(listener);
+        },
       };
     },
     {
@@ -317,20 +326,25 @@ export async function installDesktopBridge(
 export async function emitSyncStatus(
   page: Page,
   phase: "syncing" | "idle" | "error",
-  options: { initialSync?: boolean; lastError?: string | null } = {},
+  options: {
+    initialSync?: boolean;
+    lastError?: string | null;
+    revokedProjectIds?: string[];
+  } = {},
 ): Promise<void> {
   await page.evaluate(
-    ({ phase: value, initialSync, lastError }) => {
+    ({ phase: value, initialSync, lastError, revokedProjectIds }) => {
       const emit = (
         window as unknown as {
           __masarEmitSync?: (
             phase: string,
             initialSync?: boolean,
             lastError?: string | null,
+            revokedProjectIds?: string[],
           ) => void;
         }
       ).__masarEmitSync;
-      emit?.(value, initialSync, lastError);
+      emit?.(value, initialSync, lastError, revokedProjectIds);
     },
     { phase, ...options },
   );

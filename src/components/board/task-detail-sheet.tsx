@@ -11,7 +11,6 @@ import {
   Circle,
   Copy,
   Loader2,
-  MessageSquare,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -40,19 +39,19 @@ import {
 } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CommentThreads } from "@/components/shared/comment-threads";
 import { LabelManagerPopover } from "@/components/shared/label-manager-popover";
 import { PrioritySelect } from "@/components/shared/priority-select";
 import { SizeSelect } from "@/components/shared/size-select";
-import { AuthorAvatar, LabelChip } from "@/components/shared/task-meta";
+import { LabelChip } from "@/components/shared/task-meta";
 import { api, errorMessage } from "@/lib/client-api";
-import { formatDateTime, formatRelative } from "@/lib/dates";
+import { formatDateTime } from "@/lib/dates";
 import type { Priority } from "@/lib/constants";
 import { createLabelForBoard, createProjectLabel, type LabelDraft } from "@/lib/labels";
+import { scrollElementIntoContainer } from "@/lib/scroll-into-container";
 import type {
   BoardColumn,
-  Comment,
   Label as BoardLabel,
   Subtask,
   Task,
@@ -68,11 +67,13 @@ export function TaskDetailSheet({
   boardProjectId,
   open,
   readOnly = false,
+  canComment,
   onOpenChange,
   onTaskUpdated,
   onTaskDeleted,
   onTaskDuplicated,
   onLabelCreated,
+  targetCommentId = null,
 }: {
   task: Task | null;
   columns: BoardColumn[];
@@ -81,11 +82,19 @@ export function TaskDetailSheet({
   boardProjectId: string | null;
   open: boolean;
   readOnly?: boolean;
+  /** True when the current user may post comments despite read-only (viewers). */
+  canComment?: boolean;
   onOpenChange: (open: boolean) => void;
   onTaskUpdated: (task: Task) => void;
   onTaskDeleted: (taskId: string) => void;
   onTaskDuplicated: (task: Task) => void;
   onLabelCreated: (label: BoardLabel) => void;
+  /**
+   * A notification comment target: once the task detail (with its embedded
+   * comments) has loaded, the matching comment or reply is scrolled into
+   * view inside this sheet and briefly highlighted. Only the sheet scrolls.
+   */
+  targetCommentId?: string | null;
 }) {
   const taskId = task?.id ?? null;
   const [detail, setDetail] = React.useState<TaskDetail | null>(null);
@@ -94,12 +103,12 @@ export function TaskDetailSheet({
   const [codeCopied, setCodeCopied] = React.useState(false);
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const bodyRef = React.useRef<HTMLDivElement | null>(null);
   const [subtaskTitle, setSubtaskTitle] = React.useState("");
   const [subtaskEdit, setSubtaskEdit] = React.useState<{
     id: string;
     title: string;
   } | null>(null);
-  const [commentBody, setCommentBody] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const titleRef = React.useRef<HTMLTextAreaElement>(null);
@@ -147,7 +156,6 @@ export function TaskDetailSheet({
     detailRef.current = null;
     setDetail(null);
     setDeleteOpen(false);
-    setCommentBody("");
     setSubtaskTitle("");
     setSubtaskEdit(null);
     setLoading(true);
@@ -174,6 +182,25 @@ export function TaskDetailSheet({
     const timeout = window.setTimeout(() => void loadTask(taskId), 0);
     return () => window.clearTimeout(timeout);
   }, [open, taskId, loadTask]);
+
+  // Scroll to the notification's comment target only once the detail (and its
+  // embedded comments) has rendered. The effect runs after the commit that
+  // rendered the rows — no timers, no assumptions about loading order. The
+  // sheet body is the only container scrolled; the board behind it stays put.
+  // A target that no longer exists (deleted comment) simply never matches.
+  // The target lives in the URL (`?comment=`), so closing the sheet (which
+  // clears the URL) or opening it manually drops the target: normal task
+  // navigation never re-scrolls to an old comment.
+  React.useEffect(() => {
+    if (!targetCommentId || !detail || detail.id !== taskId) return;
+    const container = bodyRef.current;
+    if (!container) return;
+    const target = Array.from(container.querySelectorAll<HTMLElement>("[data-comment-id]")).find(
+      (row) => row.getAttribute("data-comment-id") === targetCommentId,
+    );
+    if (!target) return;
+    scrollElementIntoContainer(target, container);
+  }, [targetCommentId, detail, taskId]);
 
   React.useEffect(() => {
     if (!titleRef.current) return;
@@ -458,68 +485,6 @@ export function TaskDetailSheet({
     }
   }
 
-  async function addComment(event: React.FormEvent) {
-    event.preventDefault();
-    const body = commentBody.trim();
-    const current = detailRef.current;
-    if (!current || !body) return;
-    beginBusy();
-    try {
-      await enqueueMutation(async () => {
-        const active = detailRef.current;
-        if (!active || active.id !== current.id) return;
-        const { comment } = await api<{ comment: Comment }>(`/api/tasks/${active.id}/comments`, {
-          method: "POST",
-          body: JSON.stringify({ body }),
-        });
-        const latest = detailRef.current;
-        if (!latest || latest.id !== current.id) return;
-        const nextComments = latest.comments.some((item) => item.id === comment.id)
-          ? latest.comments
-          : [...latest.comments, comment];
-        commitDetail({
-          ...latest,
-          comments: nextComments,
-          commentCount: nextComments.length,
-        });
-        setCommentBody("");
-      });
-    } catch (error) {
-      toast.error("Could not add comment", {
-        description: errorMessage(error),
-      });
-    } finally {
-      endBusy();
-    }
-  }
-
-  async function deleteComment(comment: Comment) {
-    const current = detailRef.current;
-    if (!current) return;
-    beginBusy();
-    try {
-      await enqueueMutation(async () => {
-        const active = detailRef.current;
-        if (!active || !active.comments.some((item) => item.id === comment.id)) return;
-        await api(`/api/comments/${comment.id}`, { method: "DELETE" });
-        const latest = detailRef.current;
-        if (!latest || latest.id !== active.id) return;
-        const nextComments = latest.comments.filter((item) => item.id !== comment.id);
-        commitDetail({
-          ...latest,
-          comments: nextComments,
-          commentCount: nextComments.length,
-        });
-      });
-    } catch (error) {
-      toast.error("Could not delete comment", {
-        description: errorMessage(error),
-      });
-    } finally {
-      endBusy();
-    }
-  }
-
   async function duplicate() {
     const current = detailRef.current;
     if (!current) return;
@@ -684,7 +649,7 @@ export function TaskDetailSheet({
               </div>
             </div>
           ) : detail && detail.id === taskId ? (
-            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+            <div ref={bodyRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
               <div className="px-5 pt-5 pb-8 sm:px-6">
                 <div className="flex items-start gap-2">
                   <textarea
@@ -1026,73 +991,25 @@ export function TaskDetailSheet({
                       </span>
                     )}
                   </h3>
-                  {detail.comments.length === 0 ? (
+                  {detail.comments.length === 0 && (
                     <p className="mt-2 text-[11.5px] text-muted-foreground">
                       No comments yet. Start the conversation.
                     </p>
-                  ) : (
-                    <ul className="mt-3 space-y-4">
-                      {detail.comments.map((comment) => (
-                        <li key={comment.id} className="group/comment flex gap-2.5">
-                          <AuthorAvatar name={comment.author} className="mt-0.5" />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[11.5px] font-medium">{comment.author}</span>
-                              <span className="text-[10px] text-muted-foreground">
-                                {formatRelative(comment.createdAt)}
-                              </span>
-                              {!readOnly && (
-                                <button
-                                  type="button"
-                                  onClick={() => void deleteComment(comment)}
-                                  className="ml-auto text-muted-foreground/0 transition-colors group-hover/comment:text-muted-foreground hover:text-destructive"
-                                  aria-label="Delete comment"
-                                >
-                                  <Trash2 className="size-3" />
-                                </button>
-                              )}
-                            </div>
-                            <p className="mt-1 rounded-lg rounded-tl-sm bg-muted/45 px-2.5 py-2 text-[12px] leading-relaxed whitespace-pre-wrap text-foreground/85">
-                              {comment.body}
-                            </p>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
                   )}
-                  {!readOnly && (
-                    <form onSubmit={addComment} className="mt-3">
-                      <Textarea
-                        value={commentBody}
-                        onChange={(event) => setCommentBody(event.target.value)}
-                        placeholder="Leave a comment…"
-                        rows={2}
-                        maxLength={2000}
-                        className="min-h-[64px] text-[12px]"
-                        onKeyDown={(event) => {
-                          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                            event.preventDefault();
-                            event.currentTarget.form?.requestSubmit();
-                          }
-                        }}
-                      />
-                      <div className="mt-1.5 flex items-center justify-between">
-                        <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                          <MessageSquare className="size-3" />
-                          ⌘↵ to comment
-                        </span>
-                        <Button
-                          type="submit"
-                          size="sm"
-                          disabled={!commentBody.trim() || busy}
-                          className="h-7 text-[11.5px]"
-                        >
-                          {busy && <Loader2 className="size-3 animate-spin" />}
-                          Comment
-                        </Button>
-                      </div>
-                    </form>
-                  )}
+                  <div className={detail.comments.length === 0 ? "mt-3" : "mt-3"}>
+                    <CommentThreads
+                      comments={detail.comments}
+                      createCommentPath={`/api/tasks/${detail.id}/comments`}
+                      readOnly={readOnly}
+                      canComment={canComment}
+                      targetCommentId={targetCommentId}
+                      onCommentsChange={(next) => {
+                        const latest = detailRef.current;
+                        if (!latest || latest.id !== detail.id) return;
+                        commitDetail({ ...latest, comments: next, commentCount: next.length });
+                      }}
+                    />
+                  </div>
                 </section>
               </div>
             </div>

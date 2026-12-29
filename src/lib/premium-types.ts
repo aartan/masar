@@ -79,6 +79,12 @@ export interface SyncStatus {
    * full-screen initial-sync gate in the renderer.
    */
   initialSync: boolean;
+  /**
+   * Project ids whose access was revoked by tombstones applied in the most
+   * recent cycle. The renderer uses this to gate any open view of the
+   * project and to prompt the user before navigating away.
+   */
+  revokedProjectIds: string[];
 }
 
 export interface PremiumCredentials {

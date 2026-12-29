@@ -1,4 +1,4 @@
-import { FileText, ListTree, Settings2 } from "lucide-react";
+import { FileText, ListTree, MessageSquare, Settings2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SaveIndicator } from "@/components/shared/save-indicator";
@@ -15,7 +15,9 @@ export function NoteHeader({
   offline,
   outlineOpen,
   hideOutline = false,
+  commentsOpen,
   onToggleOutline,
+  onToggleComments,
   onRetry,
   onOpenSettings,
 }: {
@@ -27,7 +29,9 @@ export function NoteHeader({
   outlineOpen: boolean;
   /** Hide the outline toggle (markdown notes have no outline panel). */
   hideOutline?: boolean;
+  commentsOpen: boolean;
   onToggleOutline: () => void;
+  onToggleComments: () => void;
   onRetry: () => void;
   onOpenSettings: () => void;
 }) {
@@ -52,6 +56,17 @@ export function NoteHeader({
           offline={offline}
           lastSavedAt={lastSavedAt}
         />
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label={commentsOpen ? "Hide comments" : "Show comments"}
+          aria-pressed={commentsOpen}
+          data-selected={commentsOpen || undefined}
+          className={cn(commentsOpen && "bg-accent text-accent-foreground")}
+          onClick={onToggleComments}
+        >
+          <MessageSquare className="size-3.5" />
+        </Button>
         {!hideOutline && (
           <Button
             variant="outline"

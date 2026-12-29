@@ -20,6 +20,7 @@ import {
   type TaskRow,
 } from "@/db/schema";
 import { ApiError } from "@/lib/api";
+import { assertMemberWritable } from "@/lib/server/collaboration";
 import type {
   BoardColumn,
   BoardSummary,
@@ -488,15 +489,31 @@ export function assertProjectWritable(project: ProjectRow): void {
   }
 }
 
+/**
+ * Archived check plus the local viewer-role gate for premium mirrors. The
+ * premium API is the authority; this keeps the local database from accepting
+ * edits a shared-project viewer cannot push. `commentsOnly` lets comments
+ * through — viewers may comment.
+ */
+export async function assertProjectEditableByMember(
+  database: AppDatabase,
+  project: ProjectRow,
+  commentsOnly = false,
+): Promise<void> {
+  assertProjectWritable(project);
+  await assertMemberWritable(database, project.id, commentsOnly);
+}
+
 export async function assertBoardWritable(
   database: AppDatabase,
   boardId: string,
   ownerId: string,
+  options: { commentsOnly?: boolean } = {},
 ): Promise<BoardRow> {
   const board = await requireBoard(database, boardId, ownerId);
   if (board.projectId) {
     const project = await requireProject(database, board.projectId, ownerId);
-    assertProjectWritable(project);
+    await assertProjectEditableByMember(database, project, options.commentsOnly);
   }
   return board;
 }
@@ -505,9 +522,10 @@ export async function assertTaskWritable(
   database: AppDatabase,
   taskId: string,
   ownerId: string,
+  options: { commentsOnly?: boolean } = {},
 ): Promise<TaskRow> {
   const task = await requireTask(database, taskId, ownerId);
-  await assertBoardWritable(database, task.boardId, ownerId);
+  await assertBoardWritable(database, task.boardId, ownerId, options);
   return task;
 }
 
@@ -527,7 +545,16 @@ export async function assertCommentWritable(
   ownerId: string,
 ) {
   const comment = await requireComment(database, commentId, ownerId);
-  await assertTaskWritable(database, comment.taskId, ownerId);
+  // Comments are open to viewers: only the author/owner checks in the comment
+  // service restrict mutations here.
+  const options = { commentsOnly: true };
+  if (comment.taskId) {
+    await assertTaskWritable(database, comment.taskId, ownerId, options);
+  } else if (comment.whiteboardId) {
+    await assertBoardWritable(database, comment.whiteboardId, ownerId, options);
+  } else if (comment.noteId) {
+    await assertBoardWritable(database, comment.noteId, ownerId, options);
+  }
   return comment;
 }
 
@@ -674,12 +701,20 @@ export async function requireComment(database: AppDatabase, commentId: string, o
   const [row] = await database
     .select({ comment: comments })
     .from(comments)
-    .innerJoin(tasks, eq(comments.taskId, tasks.id))
-    .innerJoin(boards, eq(tasks.boardId, boards.id))
-    .where(and(eq(comments.id, commentId), eq(boards.ownerId, ownerId)))
+    .where(eq(comments.id, commentId))
     .limit(1);
   if (!row) throw new ApiError("Comment not found.", 404);
-  return row.comment;
+  const comment = row.comment;
+  if (comment.taskId) {
+    await requireTask(database, comment.taskId, ownerId);
+  } else if (comment.whiteboardId) {
+    await requireBoard(database, comment.whiteboardId, ownerId);
+  } else if (comment.noteId) {
+    await requireBoard(database, comment.noteId, ownerId);
+  } else {
+    throw new ApiError("Comment not found.", 404);
+  }
+  return comment;
 }
 
 export function isUniqueConstraintError(error: unknown): boolean {

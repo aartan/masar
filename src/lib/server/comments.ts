@@ -4,35 +4,125 @@ import { asc, eq } from "drizzle-orm";
 
 import { getDb, type AppDatabase } from "@/db";
 import { comments } from "@/db/schema";
+import { ApiError } from "@/lib/api";
+import {
+  DELETED_COMMENT_BODY,
+  commentPermissions,
+  isCommentProjectOwner,
+} from "@/lib/server/comment-permissions";
+import { getSyncUserIdentity } from "@/lib/server/desktop";
 import type { Comment } from "@/lib/types";
-import { assertCommentWritable, assertTaskWritable, requireTask } from "./queries";
+import {
+  assertBoardWritable,
+  assertCommentWritable,
+  assertTaskWritable,
+  requireTask,
+} from "./queries";
 import { serializeComment } from "./tasks";
 
+export { DELETED_COMMENT_BODY } from "./comment-permissions";
+
+/** Exactly one of the three comment targets. */
+export type CommentTarget =
+  | { taskId: string; whiteboardId?: never; noteId?: never }
+  | { taskId?: never; whiteboardId: string; noteId?: never }
+  | { taskId?: never; whiteboardId?: never; noteId: string };
+
+function targetFields(target: CommentTarget): {
+  taskId: string | null;
+  whiteboardId: string | null;
+  noteId: string | null;
+} {
+  if (target.taskId) return { taskId: target.taskId, whiteboardId: null, noteId: null };
+  if (target.whiteboardId) return { taskId: null, whiteboardId: target.whiteboardId, noteId: null };
+  return { taskId: null, whiteboardId: null, noteId: target.noteId! };
+}
+
+/**
+ * Resolve the target's board and verify the space type matches. Comments are
+ * only supported on whiteboards and notes; kanban discussions live on tasks.
+ */
+async function assertTargetWritable(
+  database: AppDatabase,
+  target: CommentTarget,
+  ownerId: string,
+): Promise<void> {
+  if (target.taskId) {
+    await assertTaskWritable(database, target.taskId, ownerId, { commentsOnly: true });
+    return;
+  }
+  const board = await assertBoardWritable(
+    database,
+    target.whiteboardId ?? target.noteId!,
+    ownerId,
+    {
+      commentsOnly: true,
+    },
+  );
+  const expectedType = target.whiteboardId ? "whiteboard" : "note";
+  if (board.type !== expectedType) {
+    throw new ApiError(
+      `Comments belong on ${expectedType === "whiteboard" ? "whiteboard" : "note"} spaces.`,
+      400,
+    );
+  }
+}
+
 export async function createComment(
-  taskId: string,
-  input: { body: string; author?: string },
+  target: CommentTarget,
+  input: { body: string; author?: string; parentId?: string },
   ownerId: string,
   database: AppDatabase = getDb(),
 ): Promise<Comment> {
-  await assertTaskWritable(database, taskId, ownerId);
+  await assertTargetWritable(database, target, ownerId);
+  if (input.parentId) {
+    const [parent] = await database
+      .select()
+      .from(comments)
+      .where(eq(comments.id, input.parentId))
+      .limit(1);
+    if (!parent) throw new ApiError("Parent comment not found.", 400);
+    const sameTarget =
+      (target.taskId && parent.taskId === target.taskId) ||
+      (target.whiteboardId && parent.whiteboardId === target.whiteboardId) ||
+      (target.noteId && parent.noteId === target.noteId);
+    if (!sameTarget) {
+      throw new ApiError("Replies must target the same content as their parent.", 400);
+    }
+  }
+
+  // Author identity is never taken from the request: sync mirrors stamp the
+  // premium account, the free local workspace keeps its legacy author string.
+  const identity = getSyncUserIdentity();
   const id = randomUUID();
   const now = new Date();
-  const author = input.author?.trim() || "You";
+  const authorId = identity?.id ?? null;
+  const author = identity?.name ?? input.author?.trim() ?? "You";
+  const fields = targetFields(target);
   await database.insert(comments).values({
     id,
-    taskId,
+    ...fields,
     author,
+    authorId,
+    parentId: input.parentId ?? null,
     body: input.body,
+    deleted: false,
     createdAt: now,
     updatedAt: now,
   });
-  return serializeComment({
-    id,
-    taskId,
-    author,
-    body: input.body,
-    createdAt: now,
-  });
+  return serializeComment(
+    {
+      id,
+      ...fields,
+      author,
+      authorId,
+      parentId: input.parentId ?? null,
+      body: input.body,
+      deleted: false,
+      createdAt: now,
+    },
+    { canEdit: true, canDelete: true },
+  );
 }
 
 export async function listComments(
@@ -46,14 +136,96 @@ export async function listComments(
     .from(comments)
     .where(eq(comments.taskId, taskId))
     .orderBy(asc(comments.createdAt));
-  return rows.map(serializeComment);
+  // Reads are scoped to the caller's own boards, so every listed comment sits
+  // in a project the workspace user owns or is a member of.
+  const owner = await isCommentProjectOwner(database, {
+    taskId,
+    whiteboardId: null,
+    noteId: null,
+  });
+  return rows.map((row) => serializeComment(row, commentPermissions(row, owner)));
+}
+
+export async function listBoardComments(
+  boardId: string,
+  type: "whiteboard" | "note",
+  ownerId: string,
+  database: AppDatabase = getDb(),
+): Promise<Comment[]> {
+  const board = await assertBoardWritable(database, boardId, ownerId, { commentsOnly: true });
+  if (board.type !== type) {
+    throw new ApiError(
+      `Comments belong on ${type === "whiteboard" ? "whiteboard" : "note"} spaces.`,
+      400,
+    );
+  }
+  const column = type === "whiteboard" ? comments.whiteboardId : comments.noteId;
+  const rows = await database
+    .select()
+    .from(comments)
+    .where(eq(column, boardId))
+    .orderBy(asc(comments.createdAt));
+  const owner = await isCommentProjectOwner(database, {
+    taskId: null,
+    whiteboardId: type === "whiteboard" ? boardId : null,
+    noteId: type === "note" ? boardId : null,
+  });
+  return rows.map((row) => serializeComment(row, commentPermissions(row, owner)));
+}
+
+export async function updateComment(
+  commentId: string,
+  input: { body: string },
+  ownerId: string,
+  database: AppDatabase = getDb(),
+): Promise<Comment> {
+  const comment = await assertCommentWritable(database, commentId, ownerId);
+  const { canEdit } = commentPermissions(comment, await isCommentProjectOwner(database, comment));
+  if (!canEdit) {
+    throw new ApiError("Only the author can edit this comment.", 403);
+  }
+  // Strictly later than creation so the `edited` flag is deterministic even
+  // for same-millisecond edits.
+  const now = new Date(Math.max(Date.now(), comment.createdAt.getTime() + 1));
+  await database
+    .update(comments)
+    .set({ body: input.body, updatedAt: now })
+    .where(eq(comments.id, commentId));
+  return serializeComment(
+    { ...comment, body: input.body, updatedAt: now },
+    { canEdit: true, canDelete: true },
+  );
 }
 
 export async function deleteComment(
   commentId: string,
   ownerId: string,
   database: AppDatabase = getDb(),
-): Promise<void> {
-  await assertCommentWritable(database, commentId, ownerId);
+): Promise<{ softDeleted: boolean; comment?: Comment }> {
+  const comment = await assertCommentWritable(database, commentId, ownerId);
+  const { canDelete } = commentPermissions(comment, await isCommentProjectOwner(database, comment));
+  if (!canDelete) {
+    throw new ApiError("Only the author or the project owner can delete this comment.", 403);
+  }
+  const [reply] = await database
+    .select({ id: comments.id })
+    .from(comments)
+    .where(eq(comments.parentId, commentId))
+    .limit(1);
+  if (reply) {
+    // Preserve the thread: replace the body with a placeholder and keep the
+    // row, its author identity and its timestamp.
+    const now = new Date();
+    await database
+      .update(comments)
+      .set({ body: DELETED_COMMENT_BODY, deleted: true, updatedAt: now })
+      .where(eq(comments.id, commentId));
+    const updatedRow = { ...comment, body: DELETED_COMMENT_BODY, deleted: true, updatedAt: now };
+    return {
+      softDeleted: true,
+      comment: serializeComment(updatedRow, commentPermissions(comment, true)),
+    };
+  }
   await database.delete(comments).where(eq(comments.id, commentId));
+  return { softDeleted: false };
 }

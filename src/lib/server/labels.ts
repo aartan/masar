@@ -7,9 +7,10 @@ import { labels, type LabelRow } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { Label } from "@/lib/types";
 import type { LabelCreateInput, LabelUpdateInput } from "@/lib/validation";
+import { assertProjectManagementAllowed } from "./collaboration";
 import {
   assertBoardWritable,
-  assertProjectWritable,
+  assertProjectEditableByMember,
   isUniqueConstraintError,
   requireLabel,
   requireProject,
@@ -30,7 +31,7 @@ async function assertLabelWritable(
 ): Promise<void> {
   if (label.projectId) {
     const project = await requireProject(database, label.projectId, ownerId);
-    assertProjectWritable(project);
+    await assertProjectEditableByMember(database, project);
   } else if (label.boardId) {
     await assertBoardWritable(database, label.boardId, ownerId);
   }
@@ -44,7 +45,8 @@ async function resolveScope(
 ): Promise<{ boardId: string | null; projectId: string | null }> {
   if (input.scope === "project") {
     const project = await requireProject(database, input.projectId, ownerId);
-    assertProjectWritable(project);
+    await assertProjectEditableByMember(database, project);
+    await assertProjectManagementAllowed(database, project.id);
     return { boardId: null, projectId: project.id };
   }
   if (input.scope === "board") {

@@ -309,7 +309,8 @@
   font-size: 0.72rem;
 }
 
-.masar-note .masar-note-outline button:focus-visible {
+.masar-note .masar-note-outline button:focus-visible,
+.masar-note [role="complementary"][aria-label="Note outline"] button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }

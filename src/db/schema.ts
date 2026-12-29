@@ -393,21 +393,6 @@ export const subtasks = sqliteTable(
   (table) => [index("subtasks_task_idx").on(table.taskId, table.position)],
 );
 
-export const comments = sqliteTable(
-  "comments",
-  {
-    id: text("id").primaryKey(),
-    taskId: text("task_id")
-      .notNull()
-      .references(() => tasks.id, { onDelete: "cascade" }),
-    author: text("author").notNull().default("You"),
-    body: text("body").notNull(),
-    createdAt: createdAt(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
-  },
-  (table) => [index("comments_task_idx").on(table.taskId, table.createdAt)],
-);
-
 /**
  * Premium stores an `/api/images/<imageId>` URL (bytes in R2); the free
  * workspace stores a data URL. Each row is its own `task_image` sync entity,
@@ -456,6 +441,38 @@ export const notes = sqliteTable("notes", {
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
 });
+
+/**
+ * A discussion entry on a task, whiteboard or note. Comments target exactly
+ * one parent kind. `authorId` carries the synced author account when known;
+ * legacy rows keep the free-text `author` string with a null `authorId`.
+ * `deleted` marks a soft-deleted parent whose replies are preserved; leaves
+ * are deleted outright.
+ */
+export const comments = sqliteTable(
+  "comments",
+  {
+    id: text("id").primaryKey(),
+    taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    whiteboardId: text("whiteboard_id").references(() => whiteboards.boardId, {
+      onDelete: "cascade",
+    }),
+    noteId: text("note_id").references(() => notes.boardId, { onDelete: "cascade" }),
+    author: text("author").notNull().default("You"),
+    authorId: text("author_id"),
+    parentId: text("parent_id"),
+    body: text("body").notNull(),
+    deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("comments_task_idx").on(table.taskId, table.createdAt),
+    index("comments_whiteboard_idx").on(table.whiteboardId, table.createdAt),
+    index("comments_note_idx").on(table.noteId, table.createdAt),
+    index("comments_parent_idx").on(table.parentId),
+  ],
+);
 
 /**
  * Metadata for R2 images; bytes never enter SQLite. Local cleanup
@@ -595,6 +612,47 @@ export const syncConflicts = sqliteTable(
 export const workspaceMeta = sqliteTable("workspace_meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
+  createdAt: createdAt(),
+});
+
+/**
+ * Local cache of a shared project's members (roles and display identities),
+ * refreshed from the premium API. Server-authoritative; this copy exists so
+ * gating and badges work offline. Never synced.
+ */
+export const projectMemberships = sqliteTable(
+  "project_memberships",
+  {
+    projectId: text("project_id").notNull(),
+    userId: text("user_id").notNull(),
+    role: text("role").notNull(),
+    name: text("name").notNull().default(""),
+    email: text("email").notNull().default(""),
+    joinedAt: integer("joined_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.userId] })],
+);
+
+/** Pending invitations addressed to the current workspace user. Never synced. */
+export const projectInvites = sqliteTable("project_invites", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull(),
+  projectName: text("project_name").notNull().default(""),
+  email: text("email").notNull().default(""),
+  role: text("role").notNull(),
+  inviterName: text("inviter_name").notNull().default(""),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+});
+
+/**
+ * Display metadata for shared projects whose entities have not replicated
+ * into the local workspace yet. Captured from the invitation at acceptance
+ * (the invite row is deleted afterwards) so the sidebar can show pending
+ * shared projects immediately, marked as synchronising. Never synced.
+ */
+export const sharedProjects = sqliteTable("shared_projects", {
+  projectId: text("project_id").primaryKey(),
+  name: text("name").notNull().default(""),
   createdAt: createdAt(),
 });
 

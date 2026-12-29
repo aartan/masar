@@ -13,6 +13,7 @@ import { PageSurface } from "@/components/layout/page-surface";
 import { useWorkspace } from "@/components/layout/workspace-provider";
 import { useTheme } from "@/components/theme-provider";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CommentsPanel } from "@/components/shared/comments-panel";
 import { ImageUploadDock } from "@/components/shared/image-upload-dock";
 import { Button } from "@/components/ui/button";
 import { NoteEditorSession } from "@/components/note/note-editor-session";
@@ -47,7 +48,22 @@ import { useOnline } from "@/lib/use-online";
 import type { ImageUploadItem } from "@/lib/use-image-uploads";
 import type { BoardSummary, NoteFormat } from "@/lib/types";
 
-export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
+export function NoteView({
+  board: initialBoard,
+  readOnly: readOnlyProp,
+  canComment,
+  targetCommentId = null,
+}: {
+  board: BoardSummary;
+  /** Viewer/unknown-permission gating resolved by the board page. */
+  readOnly?: boolean;
+  canComment?: boolean;
+  /**
+   * A notification comment target: opens the comments panel on arrival so
+   * the panel can scroll to and highlight the exact comment.
+   */
+  targetCommentId?: string | null;
+}) {
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
   const { projects, refresh, imageStorage } = useWorkspace();
@@ -57,12 +73,49 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     setPrevInitialBoard(initialBoard);
     setBoard(initialBoard);
   }
-  const readOnly = projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const archived = projects.find((project) => project.id === board.projectId)?.archived ?? false;
+  const readOnly = readOnlyProp ?? archived;
 
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [noteWidth, setNoteWidth] = useNoteWidth();
-  const [outlineOpen, setOutlineOpen] = React.useState(false);
+  // Comments and outline are mutually exclusive side panels. A single state
+  // keeps them from ever stacking over each other: opening one closes the
+  // other (the comments drawer renders after the editor in DOM order and
+  // would otherwise sit on top of the outline at the same z-index).
+  // A deep-link target opens the comments panel on arrival — including a
+  // fresh mount from elsewhere in the application.
+  const [panel, setPanel] = React.useState<"none" | "outline" | "comments">(
+    targetCommentId ? "comments" : "none",
+  );
+  const outlineOpen = panel === "outline";
+  const commentsOpen = panel === "comments";
+  const closeOutline = React.useCallback(
+    () => setPanel((current) => (current === "outline" ? "none" : current)),
+    [],
+  );
+  const toggleOutline = React.useCallback(
+    () => setPanel((current) => (current === "outline" ? "none" : "outline")),
+    [],
+  );
+  const toggleComments = React.useCallback(
+    () => setPanel((current) => (current === "comments" ? "none" : "comments")),
+    [],
+  );
+  const closeComments = React.useCallback(
+    () => setPanel((current) => (current === "comments" ? "none" : current)),
+    [],
+  );
+
+  // Notification click-through: arriving with a comment target opens the
+  // comments panel so its content can scroll to the comment. Prop-to-state
+  // sync happens during render (the target only changes when the URL does),
+  // so a manual close stays closed until a new target arrives.
+  const [prevTargetCommentId, setPrevTargetCommentId] = React.useState(targetCommentId);
+  if (prevTargetCommentId !== targetCommentId) {
+    setPrevTargetCommentId(targetCommentId);
+    if (targetCommentId) setPanel("comments");
+  }
   const online = useOnline();
 
   const [editor, setEditor] = React.useState<BlockNoteEditor | null>(null);
@@ -93,14 +146,17 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
     imageStorageAvailable: imageStorage,
   });
 
-  const applyRemoteMarkdown = React.useCallback((source: string) => {
-    editorRef.current = null;
-    setEditor(null);
-    setOutlineOpen(false);
-    setMarkdownSource(source);
-    setNoteIsEmpty(source === "");
-    setFormat("markdown");
-  }, []);
+  const applyRemoteMarkdown = React.useCallback(
+    (source: string) => {
+      editorRef.current = null;
+      setEditor(null);
+      closeOutline();
+      setMarkdownSource(source);
+      setNoteIsEmpty(source === "");
+      setFormat("markdown");
+    },
+    [closeOutline],
+  );
 
   const applyRemoteRich = React.useCallback((document: string) => {
     richOverrideRef.current = { document, updatedAt: null };
@@ -432,12 +488,12 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
       autosave.switchFormat("markdown", source);
       editorRef.current = null;
       setEditor(null);
-      setOutlineOpen(false);
+      closeOutline();
       setMarkdownSource(source);
       setNoteIsEmpty(source === "");
       setFormat("markdown");
     },
-    [autosave],
+    [autosave, closeOutline],
   );
 
   const requestSwitchToMarkdown = React.useCallback(() => {
@@ -542,53 +598,65 @@ export function NoteView({ board: initialBoard }: { board: BoardSummary }) {
           offline={!online}
           outlineOpen={outlineOpen}
           hideOutline={format === "markdown"}
-          onToggleOutline={() => setOutlineOpen((open) => !open)}
+          commentsOpen={commentsOpen}
+          onToggleOutline={toggleOutline}
+          onToggleComments={toggleComments}
           onRetry={autosave.retry}
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        {format === "markdown" ? (
-          <NoteMarkdownSurface
-            ref={markdownSurfaceRef}
-            source={markdownSource}
-            readOnly={readOnly}
-            noteWidth={noteWidth}
-            onNoteWidthChange={setNoteWidth}
-            onChange={handleMarkdownChange}
-            onSwitchToRich={switchToRichText}
-            onInsertImage={readOnly ? undefined : (file) => void insertMarkdownImage(file)}
-            autoFocusEmpty={noteIsEmpty}
-          />
-        ) : editor === null ? (
-          <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
-            {showLoading ? (
-              <div
-                className="grid h-full place-items-center text-muted-foreground"
-                role="status"
-                aria-live="polite"
-              >
-                <div className="flex items-center gap-2 text-[12.5px]">
-                  <span className="size-4 animate-pulse rounded-full bg-muted" />
-                  Loading note…
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {format === "markdown" ? (
+            <NoteMarkdownSurface
+              ref={markdownSurfaceRef}
+              source={markdownSource}
+              readOnly={readOnly}
+              noteWidth={noteWidth}
+              onNoteWidthChange={setNoteWidth}
+              onChange={handleMarkdownChange}
+              onSwitchToRich={switchToRichText}
+              onInsertImage={readOnly ? undefined : (file) => void insertMarkdownImage(file)}
+              autoFocusEmpty={noteIsEmpty}
+            />
+          ) : editor === null ? (
+            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+              {showLoading ? (
+                <div
+                  className="grid h-full place-items-center text-muted-foreground"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <div className="flex items-center gap-2 text-[12.5px]">
+                    <span className="size-4 animate-pulse rounded-full bg-muted" />
+                    Loading note…
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div className="h-full" aria-busy="true" />
-            )}
-          </div>
-        ) : (
-          <NoteEditorSession
-            editor={editor}
+              ) : (
+                <div className="h-full" aria-busy="true" />
+              )}
+            </div>
+          ) : (
+            <NoteEditorSession
+              editor={editor}
+              readOnly={readOnly}
+              theme={resolvedTheme === "dark" ? "dark" : "light"}
+              noteWidth={noteWidth}
+              onNoteWidthChange={setNoteWidth}
+              outlineOpen={outlineOpen}
+              onOutlineClose={closeOutline}
+              handleEditorChange={autosave.handleEditorChange}
+              onSwitchToMarkdown={requestSwitchToMarkdown}
+            />
+          )}
+          <CommentsPanel
+            boardId={board.id}
+            open={commentsOpen}
             readOnly={readOnly}
-            theme={resolvedTheme === "dark" ? "dark" : "light"}
-            noteWidth={noteWidth}
-            onNoteWidthChange={setNoteWidth}
-            outlineOpen={outlineOpen}
-            onOutlineClose={() => setOutlineOpen(false)}
-            handleEditorChange={autosave.handleEditorChange}
-            onSwitchToMarkdown={requestSwitchToMarkdown}
+            canComment={canComment ?? !archived}
+            onClose={closeComments}
+            targetCommentId={targetCommentId}
           />
-        )}
+        </div>
         <ImageUploadDock uploads={uploads} onRetry={handleUploadRetry} />
       </PageSurface>
       <ConfirmDialog

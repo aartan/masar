@@ -1,0 +1,108 @@
+import * as React from "react";
+
+import { api } from "@/lib/client-api";
+import type { CollaboratorRole } from "@/lib/server/premium-collaboration";
+import { useOnSyncComplete } from "@/lib/use-sync-refresh";
+
+export interface PendingSharedProject {
+  projectId: string;
+  name: string;
+}
+
+export interface SharedInvite {
+  id: string;
+  projectId: string;
+  projectName: string;
+  email: string;
+  role: string;
+  inviterName: string;
+  expiresAt: number | null;
+}
+
+export interface CollaborationStatus {
+  enabled: boolean;
+  sharedProjectIds: Set<string>;
+  /** Accepted memberships whose project has not replicated locally yet. */
+  pendingProjects: PendingSharedProject[];
+  /** Pending invitations addressed to this workspace user. */
+  invites: SharedInvite[];
+  /** The workspace user's cached role per shared project. */
+  roles: Map<string, CollaboratorRole>;
+  refresh: () => void;
+}
+
+/**
+ * Module-level store so every consumer (sidebar, banner, notification centre,
+ * project page) sees the same membership state: accepting an invitation in
+ * one place updates the sidebar immediately and hides the invitation
+ * everywhere. Refreshed on mount and after every sync cycle; callers refresh
+ * explicitly after acceptance or decline.
+ */
+const EMPTY: Omit<CollaborationStatus, "refresh"> = {
+  enabled: false,
+  sharedProjectIds: new Set<string>(),
+  pendingProjects: [],
+  invites: [],
+  roles: new Map<string, CollaboratorRole>(),
+};
+
+let current: Omit<CollaborationStatus, "refresh"> = EMPTY;
+const listeners = new Set<() => void>();
+let refreshPromise: Promise<void> | null = null;
+
+export function refreshSharedProjects(): Promise<void> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    const status = await api<{ enabled: boolean }>("/api/collaboration/status").catch(() => null);
+    const enabled = status?.enabled ?? false;
+    const [shared, invites] = await Promise.all([
+      api<{
+        projectIds: string[];
+        pendingProjects: PendingSharedProject[];
+        roles: Array<{ projectId: string; role: CollaboratorRole }>;
+      }>("/api/shared-projects").catch(() => null),
+      // The invite proxy requires a premium session; never call it in a
+      // workspace without collaboration enabled.
+      enabled ? api<{ invites: SharedInvite[] }>("/api/invites").catch(() => null) : null,
+    ]);
+    const nextSharedIds = new Set(shared?.projectIds ?? []);
+    current = {
+      enabled,
+      sharedProjectIds: nextSharedIds,
+      pendingProjects: shared?.pendingProjects ?? [],
+      roles: new Map((shared?.roles ?? []).map((entry) => [entry.projectId, entry.role])),
+      // A transient invite-fetch failure keeps the previous list rather than
+      // hiding the banner. Invitations for projects the user is already a
+      // member of are consumed: filter them locally so a lagging premium
+      // list cannot resurrect an accepted invitation.
+      invites: (invites?.invites ?? current.invites).filter(
+        (invite) => !nextSharedIds.has(invite.projectId),
+      ),
+    };
+    for (const listener of listeners) listener();
+  })()
+    .catch(() => undefined)
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
+}
+
+export function useSharedProjects(): CollaborationStatus {
+  const [snapshot, setSnapshot] = React.useState(current);
+
+  React.useEffect(() => {
+    const listener = () => setSnapshot(current);
+    listeners.add(listener);
+    void refreshSharedProjects();
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+
+  useOnSyncComplete(() => {
+    void refreshSharedProjects();
+  });
+
+  return { ...snapshot, refresh: () => void refreshSharedProjects() };
+}

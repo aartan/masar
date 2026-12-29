@@ -566,25 +566,32 @@ export async function applyRemoteChanges(
       });
 
     for (const change of deletions) {
-      if (await hasUnresolvedConflict(tx, change.entityType, change.entityId)) {
-        skipped.push({
-          entityType: change.entityType,
-          entityId: change.entityId,
-          reason: "Conflict awaiting resolution",
-        });
-        continue;
-      }
-      if (await keepLocalIfNewer(tx, change)) {
-        // The local row wins for now. Do not advance this entity's revision:
-        // the queued edit must keep the base it was actually created against.
-        // The push then either proves same-device continuity or becomes a real
-        // conflict instead of silently overwriting another device.
-        skipped.push({
-          entityType: change.entityType,
-          entityId: change.entityId,
-          reason: "Local change is newer",
-        });
-        continue;
+      // A revocation tombstone whose export was already handled must always
+      // apply: the export preserved the pending work, and skipping the
+      // tombstone would leave a permanent non-syncing zombie project behind.
+      const revocationHandled =
+        change.entityType === "project" && revokedProjectIds.includes(change.entityId);
+      if (!revocationHandled) {
+        if (await hasUnresolvedConflict(tx, change.entityType, change.entityId)) {
+          skipped.push({
+            entityType: change.entityType,
+            entityId: change.entityId,
+            reason: "Conflict awaiting resolution",
+          });
+          continue;
+        }
+        if (await keepLocalIfNewer(tx, change)) {
+          // The local row wins for now. Do not advance this entity's revision:
+          // the queued edit must keep the base it was actually created against.
+          // The push then either proves same-device continuity or becomes a real
+          // conflict instead of silently overwriting another device.
+          skipped.push({
+            entityType: change.entityType,
+            entityId: change.entityId,
+            reason: "Local change is newer",
+          });
+          continue;
+        }
       }
       await deleteEntity(tx, change);
       await deleteEntityRevision(tx, change);
@@ -980,7 +987,7 @@ export async function applyCloudConflict(
   }
 }
 
-/** Requeue the local conflicting snapshot against the latest cloud revision. */
+/** Requeue the local side of a conflict against the latest cloud revision. */
 export async function keepLocalConflict(conflictId: string, latestRevision: number): Promise<void> {
   if (!Number.isInteger(latestRevision) || latestRevision < 0) {
     throw new Error("latestRevision must be a non-negative integer.");
@@ -999,49 +1006,108 @@ export async function keepLocalConflict(conflictId: string, latestRevision: numb
     const localDeleted = Number(row.local_deleted) === 1;
     const localData = parseJsonObject(row.local_data);
     const localUpdatedAt = Number(row.local_updated_at);
+    const cloudData = parseJsonObject(row.cloud_data);
 
-    // Task identifiers: the longer code survives conflict resolution — a stale
-    // local snapshot must never shorten an extended code or drop the code.
-    let outboundData = localData;
-    let taskCodeUpdate: { taskId: string; code: string } | null = null;
-    if (entityType === "task" && !localDeleted) {
-      const cloudData = parseJsonObject(row.cloud_data);
-      const localCode = asNullableString(localData.code);
-      const cloudCode = asNullableString(cloudData.code);
-      const longer = longerTaskCode(localCode, cloudCode);
-      if (longer !== null && longer !== localCode) {
-        outboundData = { ...localData, code: longer };
-        taskCodeUpdate = { taskId: entityId, code: longer };
-      }
-    }
-    if (taskCodeUpdate) {
-      await tx.execute("update sync_state set applying = 1 where id = 1");
-      await tx.execute({
-        sql: "update tasks set code = ? where id = ?",
-        args: [taskCodeUpdate.code, taskCodeUpdate.taskId],
-      });
-    }
+    // Requeue the CURRENT local entity state, not the frozen conflict
+    // snapshot: an edit made after the conflict was recorded must survive
+    // "keep this device's version". The frozen snapshot is only the fallback
+    // for entities the current-state helper cannot snapshot.
+    const currentUpdatedAt = await localTimestamp(tx, entityType, entityId);
+    // Junction rows (task_label/task_dependency) have no `updated_at` column,
+    // so localTimestamp cannot see them: check their composite keys directly.
+    // A live junction must resolve toward a live row, never a tombstone.
+    const junctionExists =
+      currentUpdatedAt === null && (await junctionRowExists(tx, entityType, entityId));
+    const rowExists = currentUpdatedAt !== null || junctionExists;
 
+    await tx.execute("update sync_state set applying = 1 where id = 1");
     await tx.execute({
       sql: "delete from sync_changes where entity_type = ? and entity_id = ?",
       args: [entityType, entityId],
     });
-    await tx.execute({
-      sql: `insert into sync_changes
-              (entity_type, entity_id, deleted, data, updated_at, base_revision)
-            values (?, ?, ?, ?, ?, ?)`,
-      args: [
-        entityType,
-        entityId,
-        localDeleted ? 1 : 0,
-        stringifyJson(outboundData),
-        localUpdatedAt,
-        latestRevision,
-      ],
-    });
-    if (taskCodeUpdate) {
-      await tx.execute("update sync_state set applying = 0 where id = 1");
+
+    if (rowExists && entityType !== "task_label" && entityType !== "task_dependency") {
+      // Snapshot the live local row and force the base to the current server
+      // revision: the push then proves a sequential edit instead of re-
+      // conflicting on the stale base the row was created against.
+      await queueCurrentEntity(tx, entityType, entityId);
+      await tx.execute({
+        sql: "update sync_changes set base_revision = ? where entity_type = ? and entity_id = ?",
+        args: [latestRevision, entityType, entityId],
+      });
+
+      // Task identifiers: the longer code survives conflict resolution — a
+      // fresh local snapshot must never shorten an extended code.
+      if (entityType === "task") {
+        const codeRows = await tx.execute({
+          sql: "select code as value from tasks where id = ?",
+          args: [entityId],
+        });
+        const localCode = asNullableString(codeRows.rows[0]?.value);
+        const cloudCode = asNullableString(cloudData.code);
+        const longer = longerTaskCode(localCode, cloudCode);
+        if (longer !== null && longer !== localCode) {
+          await tx.execute({
+            sql: "update tasks set code = ? where id = ?",
+            args: [longer, entityId],
+          });
+          const queued = await tx.execute({
+            sql: "select data from sync_changes where entity_type = 'task' and entity_id = ? limit 1",
+            args: [entityId],
+          });
+          const queuedData = parseJsonObject(queued.rows[0]?.data);
+          queuedData.code = longer;
+          await tx.execute({
+            sql: "update sync_changes set data = ? where entity_type = 'task' and entity_id = ?",
+            args: [stringifyJson(queuedData), entityId],
+          });
+        }
+      }
+    } else if (!rowExists) {
+      // The row was deleted locally after the conflict was recorded (or the
+      // conflict was itself a deletion): queue a tombstone against the latest
+      // revision so the deletion, not a stale resurrection, wins.
+      await tx.execute({
+        sql: `insert into sync_changes
+                (entity_type, entity_id, deleted, data, updated_at, base_revision)
+              values (?, ?, 1, '{}', ?, ?)`,
+        args: [entityType, entityId, localDeleted ? localUpdatedAt : nowMs(), latestRevision],
+      });
+    } else {
+      // Frozen snapshot (task_label/task_dependency have no current-state
+      // helper; their natural keys are the snapshot's data).
+      let outboundData = localData;
+      let taskCodeUpdate: { taskId: string; code: string } | null = null;
+      if (entityType === "task" && !localDeleted) {
+        const localCode = asNullableString(localData.code);
+        const cloudCode = asNullableString(cloudData.code);
+        const longer = longerTaskCode(localCode, cloudCode);
+        if (longer !== null && longer !== localCode) {
+          outboundData = { ...localData, code: longer };
+          taskCodeUpdate = { taskId: entityId, code: longer };
+        }
+      }
+      if (taskCodeUpdate) {
+        await tx.execute({
+          sql: "update tasks set code = ? where id = ?",
+          args: [taskCodeUpdate.code, taskCodeUpdate.taskId],
+        });
+      }
+      await tx.execute({
+        sql: `insert into sync_changes
+                (entity_type, entity_id, deleted, data, updated_at, base_revision)
+              values (?, ?, ?, ?, ?, ?)`,
+        args: [
+          entityType,
+          entityId,
+          localDeleted ? 1 : 0,
+          stringifyJson(outboundData),
+          localUpdatedAt,
+          latestRevision,
+        ],
+      });
     }
+    await tx.execute("update sync_state set applying = 0 where id = 1");
     await tx.execute({
       sql: `insert into sync_entity_revisions (entity_type, entity_id, revision)
             values (?, ?, ?)
@@ -1158,6 +1224,43 @@ function dependencyRank(type: SyncEntityType): number {
   }
 }
 
+/**
+ * Whether a junction row (task_label / task_dependency) exists for the given
+ * composite entity id (`task_id:other_id`). Junction tables have no
+ * `updated_at`, so existence is checked on the composite primary key.
+ */
+async function junctionRowExists(
+  tx: Transaction,
+  entityType: SyncEntityType,
+  entityId: string,
+): Promise<boolean> {
+  if (entityType === "task_label") {
+    const separator = entityId.indexOf(":");
+    if (separator < 0) return false;
+    const taskId = entityId.slice(0, separator);
+    const labelId = entityId.slice(separator + 1);
+    if (!taskId || !labelId) return false;
+    const result = await tx.execute({
+      sql: "select 1 as found from task_labels where task_id = ? and label_id = ? limit 1",
+      args: [taskId, labelId],
+    });
+    return result.rows.length > 0;
+  }
+  if (entityType === "task_dependency") {
+    const separator = entityId.indexOf(":");
+    if (separator < 0) return false;
+    const taskId = entityId.slice(0, separator);
+    const dependsOnTaskId = entityId.slice(separator + 1);
+    if (!taskId || !dependsOnTaskId) return false;
+    const result = await tx.execute({
+      sql: "select 1 as found from task_dependencies where task_id = ? and depends_on_task_id = ? limit 1",
+      args: [taskId, dependsOnTaskId],
+    });
+    return result.rows.length > 0;
+  }
+  return false;
+}
+
 async function localTimestamp(
   tx: Transaction,
   entityType: SyncEntityType,
@@ -1213,7 +1316,12 @@ async function keepLocalIfNewer(tx: Transaction, change: RemoteSyncChange): Prom
 
   const local = await localTimestamp(tx, change.entityType, change.entityId);
   if (local === null) return false;
-  if (local <= remote) return false;
+  // Timestamps are the fallback only (a pending outbox row is checked first).
+  // Device and server clocks are not synchronised, so treat near-equal values
+  // as not-newer: a slightly ahead local clock must not manufacture phantom
+  // conflicts from an older remote row that is actually newer.
+  const CLOCK_SKEW_TOLERANCE_MS = 30_000;
+  if (local <= remote + CLOCK_SKEW_TOLERANCE_MS) return false;
   if (change.entityType === "task_label" || change.entityType === "task_dependency") return false;
 
   await queueCurrentEntity(tx, change.entityType, change.entityId);

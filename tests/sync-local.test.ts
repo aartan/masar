@@ -2,7 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { eq } from "drizzle-orm";
 
-import { boards, folders, labels, taskDependencies, tasks as tasksTable } from "@/db/schema";
+import {
+  boards,
+  folders,
+  labels,
+  taskDependencies,
+  taskLabels,
+  tasks as tasksTable,
+} from "@/db/schema";
 import { getClient, getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
@@ -15,6 +22,7 @@ import { createTask, reorderTasks } from "@/lib/server/tasks";
 import { createSubtask } from "@/lib/server/subtasks";
 import { createComment } from "@/lib/server/comments";
 import { deriveTaskCode } from "@/lib/server/task-codes";
+import { updateProject } from "@/lib/server/projects";
 import {
   acknowledgeChanges,
   applyCloudConflict,
@@ -1443,13 +1451,43 @@ describe("local sync outbox", () => {
     expect(Number(revision.rows[0]?.revision)).toBe(5);
   });
 
-  it("requeues the local conflict snapshot against the latest revision", async () => {
+  it("requeues the current local entity state against the latest revision", async () => {
     await prepareSync("remote-user-a");
     const { board } = await makeBoard("Keep mine");
     const now = Date.now();
     await recordSyncConflicts([
       {
         id: "conflict-2",
+        entityType: "board",
+        entityId: board.id,
+        incomingDeleted: false,
+        // The frozen snapshot may be older than the live row: the requeue must
+        // always carry the CURRENT entity state, never the stale snapshot.
+        incomingData: boardData(board, "My version", now - 10_000),
+        incomingUpdatedAt: new Date(now - 10_000).toISOString(),
+        winningDeleted: false,
+        winningData: boardData(board, "Cloud version", now + 1_000),
+        winningUpdatedAt: new Date(now + 1_000).toISOString(),
+        revision: 6,
+        createdAt: new Date(now + 1_000).toISOString(),
+      },
+    ]);
+
+    await keepLocalConflict("conflict-2", 7);
+    expect(await listSyncConflicts()).toHaveLength(0);
+    const pending = await listPendingChanges(0, 50);
+    const change = pending.find((item) => item.entityId === board.id);
+    expect(change?.data.name).toBe("Keep mine");
+    expect(change?.baseRevision).toBe(7);
+  });
+
+  it("keep local preserves edits made after the conflict was recorded", async () => {
+    await prepareSync("remote-user-a");
+    const { board } = await makeBoard("Keep mine");
+    const now = Date.now();
+    await recordSyncConflicts([
+      {
+        id: "conflict-3",
         entityType: "board",
         entityId: board.id,
         incomingDeleted: false,
@@ -1463,12 +1501,244 @@ describe("local sync outbox", () => {
       },
     ]);
 
-    await keepLocalConflict("conflict-2", 7);
+    // The user keeps editing while the conflict sits unresolved: the trigger
+    // queues a fresh outbox row newer than the conflict snapshot.
+    await updateBoard(board.id, { name: "Edited after the conflict" }, LOCAL_USER_ID, test.db);
+
+    await keepLocalConflict("conflict-3", 7);
     expect(await listSyncConflicts()).toHaveLength(0);
     const pending = await listPendingChanges(0, 50);
     const change = pending.find((item) => item.entityId === board.id);
-    expect(change?.data.name).toBe("My version");
+    expect(change?.data.name).toBe("Edited after the conflict");
     expect(change?.baseRevision).toBe(7);
+
+    const [row] = await test.db.select().from(boards).where(eq(boards.id, board.id));
+    expect(row?.name).toBe("Edited after the conflict");
+  });
+
+  it("tolerates small clock skew when comparing local and remote timestamps", async () => {
+    await prepareSync("remote-user-a");
+    const { board } = await makeBoard("Skewed");
+    // No pending outbox row (simulates an acked state): the timestamp
+    // comparison is the only guard.
+    await getClient().execute("delete from sync_changes");
+
+    // The local row's timestamp is ~10s ahead of the incoming remote change —
+    // within the tolerance, so the remote change must apply instead of
+    // manufacturing a phantom conflict from the skewed clock.
+    const remoteAt = Date.now() - 10_000;
+    const result = await applyRemoteChanges(2, [
+      {
+        entityType: "board",
+        entityId: board.id,
+        deleted: false,
+        data: boardData(board, "Remote newer", remoteAt),
+        updatedAt: new Date(remoteAt).toISOString(),
+        revision: 2,
+      },
+    ]);
+
+    expect(result.applied).toBe(1);
+    const [row] = await test.db.select().from(boards).where(eq(boards.id, board.id));
+    expect(row?.name).toBe("Remote newer");
+    const pending = await listPendingChanges(0, 50);
+    expect(pending.some((change) => change.entityId === board.id)).toBe(false);
+  });
+
+  it("R1: keeps a live task_label link when resolving keep-local", async () => {
+    await prepareSync("remote-user-a");
+    const board = await createBoard({ name: "Label edge" }, LOCAL_USER_ID, test.db);
+    const detail = await getBoardDetail(board.id, LOCAL_USER_ID, test.db);
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Labeled task" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const label = await createLabel(
+      LOCAL_USER_ID,
+      { scope: "board", boardId: board.id, name: "Tag" },
+      test.db,
+    );
+    await test.db.insert(taskLabels).values({ taskId: task.id, labelId: label.id });
+
+    const entityId = `${task.id}:${label.id}`;
+    const now = Date.now();
+    await recordSyncConflicts([
+      {
+        id: "tl-keep-local",
+        entityType: "task_label",
+        entityId,
+        incomingDeleted: false,
+        incomingData: { task_id: task.id, label_id: label.id },
+        incomingUpdatedAt: new Date(now).toISOString(),
+        winningDeleted: false,
+        winningData: { task_id: task.id, label_id: label.id },
+        winningUpdatedAt: new Date(now + 1000).toISOString(),
+        revision: 4,
+        createdAt: new Date(now + 1000).toISOString(),
+      },
+    ]);
+
+    await keepLocalConflict("tl-keep-local", 5);
+
+    const pending = await listPendingChanges(0, 50);
+    const change = pending.find(
+      (row) => row.entityType === "task_label" && row.entityId === entityId,
+    );
+    expect(change).toBeDefined();
+    expect(change?.deleted).toBe(false);
+    expect(change?.baseRevision).toBe(5);
+    const rows = await test.db.select().from(taskLabels).where(eq(taskLabels.taskId, task.id));
+    expect(rows).toHaveLength(1);
+    expect(await listSyncConflicts()).toHaveLength(0);
+  });
+
+  it("R1: keeps a live task_dependency link when resolving keep-local", async () => {
+    await prepareSync("remote-user-a");
+    const board = await createBoard({ name: "Dependency edge" }, LOCAL_USER_ID, test.db);
+    const detail = await getBoardDetail(board.id, LOCAL_USER_ID, test.db);
+    const first = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "First" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const second = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Second" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    await test.db.insert(taskDependencies).values({ taskId: second.id, dependsOnTaskId: first.id });
+
+    const entityId = `${second.id}:${first.id}`;
+    const now = Date.now();
+    await recordSyncConflicts([
+      {
+        id: "td-keep-local",
+        entityType: "task_dependency",
+        entityId,
+        incomingDeleted: false,
+        incomingData: { task_id: second.id, depends_on_task_id: first.id },
+        incomingUpdatedAt: new Date(now).toISOString(),
+        winningDeleted: false,
+        winningData: { task_id: second.id, depends_on_task_id: first.id },
+        winningUpdatedAt: new Date(now + 1000).toISOString(),
+        revision: 4,
+        createdAt: new Date(now + 1000).toISOString(),
+      },
+    ]);
+
+    await keepLocalConflict("td-keep-local", 5);
+
+    const pending = await listPendingChanges(0, 50);
+    const change = pending.find(
+      (row) => row.entityType === "task_dependency" && row.entityId === entityId,
+    );
+    expect(change).toBeDefined();
+    expect(change?.deleted).toBe(false);
+    const rows = await test.db
+      .select()
+      .from(taskDependencies)
+      .where(eq(taskDependencies.taskId, second.id));
+    expect(rows).toHaveLength(1);
+  });
+
+  it("R1: queues a tombstone when the conflicted junction row is already gone", async () => {
+    await prepareSync("remote-user-a");
+    const board = await createBoard({ name: "Deleted edge" }, LOCAL_USER_ID, test.db);
+    const detail = await getBoardDetail(board.id, LOCAL_USER_ID, test.db);
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Task" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const label = await createLabel(
+      LOCAL_USER_ID,
+      { scope: "board", boardId: board.id, name: "Tag" },
+      test.db,
+    );
+    const entityId = `${task.id}:${label.id}`;
+    const now = Date.now();
+    await recordSyncConflicts([
+      {
+        id: "tl-deleted-junction",
+        entityType: "task_label",
+        entityId,
+        incomingDeleted: true,
+        incomingData: { task_id: task.id, label_id: label.id },
+        incomingUpdatedAt: new Date(now).toISOString(),
+        winningDeleted: false,
+        winningData: { task_id: task.id, label_id: label.id },
+        winningUpdatedAt: new Date(now + 1000).toISOString(),
+        revision: 4,
+        createdAt: new Date(now + 1000).toISOString(),
+      },
+    ]);
+
+    await keepLocalConflict("tl-deleted-junction", 5);
+
+    const pending = await listPendingChanges(0, 50);
+    const change = pending.find(
+      (row) => row.entityType === "task_label" && row.entityId === entityId,
+    );
+    expect(change).toBeDefined();
+    expect(change?.deleted).toBe(true);
+    expect(change?.baseRevision).toBe(5);
+  });
+
+  it("applies a handled revocation tombstone despite a pending local edit", async () => {
+    await prepareSync("remote-user-a");
+    const { board } = await makeBoard("Shared work");
+    const projectId = board.projectId!;
+    const client = getClient();
+    await client.execute({
+      sql: `insert into project_memberships (project_id, user_id, role, name, email, joined_at)
+            values (?, ?, 'editor', 'Shared', 'shared@example.test', ?)`,
+      args: [projectId, "remote-user-a", Date.now()],
+    });
+    // A pending project-level edit (e.g. a rename the user made before the
+    // removal tombstones arrived).
+    await updateProject(projectId, { name: "Renamed locally" }, LOCAL_USER_ID, test.db);
+    const pendingBefore = await listPendingChanges(0, 50);
+    expect(
+      pendingBefore.some(
+        (change) => change.entityType === "project" && change.entityId === projectId,
+      ),
+    ).toBe(true);
+
+    const result = await applyRemoteChanges(3, [
+      {
+        entityType: "project",
+        entityId: projectId,
+        deleted: true,
+        data: {},
+        updatedAt: new Date(Date.now() + 5_000).toISOString(),
+        revision: 3,
+        sourceWorkspaceId: "other-workspace",
+      },
+    ]);
+
+    expect(result.revokedProjectIds).toContain(projectId);
+    // The project row must be gone: the export already preserved the pending
+    // work, so a skipped tombstone would leave a permanent zombie project.
+    const remaining = await client.execute({
+      sql: "select 1 as found from projects where id = ? limit 1",
+      args: [projectId],
+    });
+    expect(remaining.rows.length).toBe(0);
+    const memberships = await client.execute({
+      sql: "select 1 as found from project_memberships where project_id = ? limit 1",
+      args: [projectId],
+    });
+    expect(memberships.rows.length).toBe(0);
+    const exports = await client.execute({
+      sql: "select 1 as found from workspace_meta where key = ? limit 1",
+      args: [`removed_project_export:${projectId}`],
+    });
+    expect(exports.rows.length).toBe(1);
   });
 
   it("refuses to reuse a sync database for a different premium account", async () => {

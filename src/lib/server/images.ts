@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { ApiError } from "@/lib/api";
 import type { ImageKind } from "@/lib/constants";
 import { checkImageBytes } from "@/lib/image-file";
@@ -148,7 +150,23 @@ export function createImageStorageClient(config: ImageStorageConfig): ImageStora
       );
       form.append("kind", input.kind);
 
-      const response = await send("/v1/images", { method: "POST", body: form }, uploadTimeoutMs);
+      // Content-addressed idempotency key: an identical retry after a lost
+      // response replays the original upload instead of creating a second
+      // image (the API requires the header).
+      const idempotencyKey = createHash("sha256")
+        .update(`kind=${input.kind}\n`)
+        .update(input.bytes as Uint8Array)
+        .digest("hex");
+
+      const response = await send(
+        "/v1/images",
+        {
+          method: "POST",
+          body: form,
+          headers: { "Idempotency-Key": idempotencyKey },
+        },
+        uploadTimeoutMs,
+      );
       const payload = (await response.json()) as { image: RemoteImage };
       return payload.image;
     },

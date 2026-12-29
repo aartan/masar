@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, MessageSquare, X } from "lucide-react";
+import { Loader2, MessageSquare } from "lucide-react";
 
 import { CommentThreads } from "@/components/shared/comment-threads";
-import { Button } from "@/components/ui/button";
+import { SpaceSidePanel } from "@/components/shared/space-side-panel";
 import { api, errorMessage } from "@/lib/client-api";
 import { scrollElementIntoContainer } from "@/lib/scroll-into-container";
 import type { Comment } from "@/lib/types";
@@ -94,29 +94,21 @@ function CommentsPanelContent({
   }, [targetCommentId, comments]);
 
   return (
-    <div
-      className="absolute inset-y-3 right-3 z-20 flex w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border/70 bg-background/95 shadow-float backdrop-blur"
-      role="complementary"
-      aria-label="Comments"
-    >
-      <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
-        <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="text-[12px] font-medium">Comments</span>
-        {comments !== null && (
+    <SpaceSidePanel
+      title="Comments"
+      icon={<MessageSquare />}
+      ariaLabel="Comments"
+      closeLabel="Close comments"
+      open
+      onClose={onClose}
+      trailing={
+        comments !== null ? (
           <span className="rounded-full bg-muted px-1.5 py-px text-[10px] text-muted-foreground">
             {comments.length}
           </span>
-        )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto"
-          aria-label="Close comments"
-          onClick={onClose}
-        >
-          <X className="size-3.5" />
-        </Button>
-      </div>
+        ) : null
+      }
+    >
       <div ref={listRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 py-3">
         {comments === null && !loadError ? (
           <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-muted-foreground">
@@ -136,6 +128,6 @@ function CommentsPanelContent({
           />
         )}
       </div>
-    </div>
+    </SpaceSidePanel>
   );
 }

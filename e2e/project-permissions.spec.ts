@@ -26,9 +26,24 @@ test.describe("project permission enforcement", () => {
     await page.route("**/api/notifications", (route) =>
       route.fulfill({ json: { notifications: [] } }),
     );
+    // Every member may open the member list; management controls inside the
+    // dialog are owner-gated.
+    const members =
+      role === "owner"
+        ? [{ userId: "me", name: "Me Myself", email: "me@example.test", role: "owner" }]
+        : [
+            { userId: "alice", name: "Alice Owner", email: "alice@example.test", role: "owner" },
+            { userId: "me", name: "Me Myself", email: "me@example.test", role },
+          ];
+    await page.route(`**/api/projects/${projectId}/members`, (route) =>
+      route.fulfill({ json: { members, currentUserId: "me" } }),
+    );
   }
 
-  test("a viewer cannot rename, archive or manage a shared project", async ({ page, request }) => {
+  test("a viewer cannot rename, archive or manage a shared project but can leave it", async ({
+    page,
+    request,
+  }) => {
     const project = await createProject(request, uniqueName("Viewer project"));
     await createBoard(request, uniqueName("Viewer board"), { projectId: project.id });
 
@@ -36,10 +51,21 @@ test.describe("project permission enforcement", () => {
       await mockSharedProject(page, project.id, "viewer");
       await page.goto(`/projects/${project.id}`);
 
-      // No management controls: actions dropdown, collaborators, new space.
+      // No management controls: actions dropdown or new space. The member list
+      // stays reachable so a collaborator can see who they share with and
+      // leave the project.
       await expect(page.getByRole("button", { name: "Project actions" })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Collaborators" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /New space/ })).toHaveCount(0);
+
+      // The collaborators dialog is member-only: viewer sees the list and a
+      // Leave control, but no owner management.
+      await page.getByRole("button", { name: "Collaborators" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText("Alice Owner")).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Leave project" })).toBeVisible();
+      await expect(dialog.getByText("Invite by email")).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: /Remove/ })).toHaveCount(0);
+      await page.keyboard.press("Escape");
 
       // The sidebar context menu offers only "Open project".
       const sidebar = page.locator("aside#workspace-sidebar");
@@ -56,7 +82,10 @@ test.describe("project permission enforcement", () => {
     }
   });
 
-  test("an editor can create spaces but cannot rename or archive", async ({ page, request }) => {
+  test("an editor can create spaces and leave but cannot rename or archive", async ({
+    page,
+    request,
+  }) => {
     const project = await createProject(request, uniqueName("Editor project"));
     await createBoard(request, uniqueName("Editor board"), { projectId: project.id });
 
@@ -67,7 +96,16 @@ test.describe("project permission enforcement", () => {
       // Space creation stays available; project management does not.
       await expect(page.getByRole("button", { name: /New space/ })).toBeVisible();
       await expect(page.getByRole("button", { name: "Project actions" })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Collaborators" })).toHaveCount(0);
+
+      // The collaborators dialog is member-only: editor sees the list and a
+      // Leave control, but no owner management.
+      await page.getByRole("button", { name: "Collaborators" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText("Alice Owner")).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Leave project" })).toBeVisible();
+      await expect(dialog.getByText("Invite by email")).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: /Remove/ })).toHaveCount(0);
+      await page.keyboard.press("Escape");
 
       const sidebar = page.locator("aside#workspace-sidebar");
       await sidebar
@@ -83,7 +121,7 @@ test.describe("project permission enforcement", () => {
     }
   });
 
-  test("an owner keeps full project management", async ({ page, request }) => {
+  test("an owner keeps full project management and cannot leave", async ({ page, request }) => {
     const project = await createProject(request, uniqueName("Owner project"));
     await createBoard(request, uniqueName("Owner board"), { projectId: project.id });
 
@@ -98,6 +136,13 @@ test.describe("project permission enforcement", () => {
       await page.getByRole("button", { name: "Project actions" }).click();
       await expect(page.getByRole("menuitem", { name: "Project settings" })).toBeVisible();
       await expect(page.getByRole("menuitem", { name: "Archive project" })).toBeVisible();
+
+      // The owner has no leave control: ownership must transfer first.
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Collaborators" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText("Invite by email")).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Leave project" })).toHaveCount(0);
     } finally {
       await deleteProject(request, project.id);
     }

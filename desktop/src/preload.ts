@@ -78,4 +78,9 @@ contextBridge.exposeInMainWorld("masarDesktop", {
     ipcRenderer.on("masar:notification", handler);
     return () => ipcRenderer.removeListener("masar:notification", handler);
   },
+  onMembershipChanged: (listener: (event: { projectId: string | null }) => void) => {
+    const handler = (_event: unknown, payload: { projectId: string | null }) => listener(payload);
+    ipcRenderer.on("masar:membership-changed", handler);
+    return () => ipcRenderer.removeListener("masar:membership-changed", handler);
+  },
 });

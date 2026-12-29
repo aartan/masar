@@ -6,10 +6,12 @@ import { SpaceDescription } from "@/components/shared/space-description";
 import type { NoteSaveStatus } from "@/lib/note-save-loop";
 import type { BoardSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { readOnlyLabel, type ReadOnlyReason } from "@/lib/viewer-readonly";
 
 export function NoteHeader({
   board,
   readOnly,
+  readOnlyReason = "archived",
   status,
   lastSavedAt,
   offline,
@@ -23,6 +25,8 @@ export function NoteHeader({
 }: {
   board: BoardSummary;
   readOnly: boolean;
+  /** Why the note is read-only (archived vs viewer vs revoked); drives copy. */
+  readOnlyReason?: Exclude<ReadOnlyReason, null>;
   status: NoteSaveStatus;
   lastSavedAt: number | null;
   offline: boolean;
@@ -43,7 +47,7 @@ export function NoteHeader({
           <h1 className="truncate font-display text-[15px] font-semibold">{board.name}</h1>
           {readOnly && (
             <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-              Read-only (archived)
+              {readOnlyLabel(readOnlyReason)}
             </span>
           )}
         </div>

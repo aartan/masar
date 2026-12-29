@@ -196,16 +196,86 @@ test.describe("notification centre", () => {
       await expect(page.getByText("project invitations", { exact: false })).toHaveCount(0);
 
       await page.getByRole("button", { name: /Notifications/ }).click();
-      await expect(page.getByText(/invited you to/)).toBeVisible();
+      await expect(page.getByText(/invited you to collaborate on/)).toBeVisible();
 
       // Accept/decline flow lives in the centre.
-      await page.getByText(/invited you to/).click();
+      await page.getByText(/invited you to collaborate on/).click();
       const dialog = page.getByRole("dialog");
-      await expect(dialog.getByText(/invited you to join/)).toBeVisible();
+      await expect(dialog.getByText(/invited you to collaborate on/)).toBeVisible();
       await dialog.getByRole("button", { name: "Decline" }).click();
 
       // Declining consumes the invitation everywhere.
-      await expect(page.getByText(/invited you to/)).toHaveCount(0);
+      await expect(page.getByText(/invited you to collaborate on/)).toHaveCount(0);
+    } finally {
+      await deleteProject(request, project.id);
+    }
+  });
+
+  test("dismissed invitation notifications stay hidden across reloads without declining", async ({
+    page,
+    request,
+  }) => {
+    const project = await createProject(request, uniqueName("Dismiss invite project"));
+    const inviteRow = {
+      id: "inv-dismiss-1",
+      projectId: project.id,
+      projectName: project.name,
+      email: "alice@example.com",
+      role: "editor",
+      inviterName: "Alice",
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    let dismissed = false;
+    let declined = false;
+
+    await page.route("**/api/collaboration/status", (route) =>
+      route.fulfill({ json: { enabled: true } }),
+    );
+    await page.route("**/api/shared-projects", (route) =>
+      route.fulfill({ json: { projectIds: [], pendingProjects: [], roles: [] } }),
+    );
+    // The invitation stays pending (dismissal never accepts or declines it).
+    await page.route("**/api/invites", (route) =>
+      route.fulfill({ json: { invites: [inviteRow] } }),
+    );
+    await page.route("**/api/invites/*/decline", (route) => {
+      declined = true;
+      return route.fulfill({ json: { ok: true } });
+    });
+    await page.route("**/api/notifications", (route) =>
+      route.fulfill({
+        json: {
+          notifications: [],
+          dismissedInviteIds: dismissed ? ["inv-dismiss-1"] : [],
+        },
+      }),
+    );
+    await page.route("**/api/notifications/*/dismiss", (route) => {
+      dismissed = true;
+      return route.fulfill({ json: { ok: true } });
+    });
+
+    try {
+      await installDesktopBridge(page, { syncPhase: "idle" });
+      await page.goto("/");
+
+      await page.getByRole("button", { name: /Notifications/ }).click();
+      const row = page.locator('[class*="group/item"]', {
+        hasText: "invited you to collaborate on",
+      });
+      await expect(row).toBeVisible();
+      await row.hover();
+      await row.getByRole("button", { name: "Dismiss notification" }).click();
+      await expect(page.getByText(/invited you to collaborate on/)).toHaveCount(0);
+
+      // A fresh mount (application restart) and refetched invitation cache
+      // must not resurrect the dismissed invitation…
+      await page.reload();
+      await page.getByRole("button", { name: /Notifications/ }).click();
+      await expect(page.getByText(/invited you to collaborate on/)).toHaveCount(0);
+
+      // …and the invitation itself was never accepted or declined.
+      expect(declined).toBe(false);
     } finally {
       await deleteProject(request, project.id);
     }

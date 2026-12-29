@@ -38,6 +38,18 @@ export interface RemoteNotification {
   entityType: string | null;
   entityId: string | null;
   commentId: string | null;
+  /**
+   * Board containing the comment's target, resolved in the recipient's
+   * workspace. `null` for non-comment notifications, deleted boards and
+   * revoked members; absent on older servers.
+   */
+  boardName?: string | null;
+  /**
+   * Single-lined, truncated comment body. `null` for non-comment
+   * notifications, deleted comments and revoked members; absent on older
+   * servers.
+   */
+  commentPreview?: string | null;
   createdAt: string;
 }
 

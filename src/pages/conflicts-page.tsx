@@ -406,6 +406,11 @@ function ConflictCard({
           icon={Laptop}
           label="This device"
           timestamp={conflict.incomingUpdatedAt}
+          detail={
+            diff.note
+              ? `Keeping this device's version preserves its ${diff.note.localBlocks} blocks.`
+              : undefined
+          }
           busy={localBusy}
           disabled={anyBusy}
           onClick={() => onResolve(conflict, "local")}
@@ -416,6 +421,11 @@ function ConflictCard({
           icon={Cloud}
           label="Cloud"
           timestamp={conflict.winningUpdatedAt}
+          detail={
+            diff.note
+              ? `Keeping the cloud version preserves its ${diff.note.cloudBlocks} blocks.`
+              : undefined
+          }
           busy={cloudBusy}
           disabled={anyBusy}
           onClick={() => onResolve(conflict, "cloud")}
@@ -548,28 +558,75 @@ function NoteDiffView({
 }: {
   stats: NonNullable<ReturnType<typeof buildConflictDiff>["note"]>;
 }) {
+  const hasContent = stats.changes.length > 0 || stats.markdown !== null;
   return (
-    <div className="mt-3 grid gap-2 sm:grid-cols-3">
-      <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
-        <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-          Cloud blocks
-        </p>
-        <p className="mt-1 text-[18px] font-semibold tabular-nums">{stats.cloudBlocks}</p>
+    <div className="mt-3">
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
+          <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+            Cloud blocks
+          </p>
+          <p className="mt-1 text-[18px] font-semibold tabular-nums">{stats.cloudBlocks}</p>
+        </div>
+        <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
+          <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+            This device
+          </p>
+          <p className="mt-1 text-[18px] font-semibold tabular-nums">{stats.localBlocks}</p>
+        </div>
+        <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
+          <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+            Changes
+          </p>
+          <p className="mt-1 text-[12px] text-foreground/85">
+            {stats.added} added · {stats.removed} removed · {stats.modified} modified
+          </p>
+        </div>
       </div>
-      <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
-        <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-          This device
+      {hasContent ? (
+        <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-border/60 bg-background/70 px-3 py-2">
+          {stats.changes.map((change, index) =>
+            change.kind === "added" ? (
+              <p key={`added-${index}`} className="text-[11.5px] leading-relaxed text-success">
+                + {change.local || "New block"}
+              </p>
+            ) : change.kind === "removed" ? (
+              <p
+                key={`removed-${index}`}
+                className="text-[11.5px] leading-relaxed text-destructive line-through"
+              >
+                - {change.cloud || "Removed block"}
+              </p>
+            ) : (
+              <p
+                key={`modified-${index}`}
+                className="text-[11.5px] leading-relaxed text-foreground/85"
+              >
+                {change.cloud || "Empty"} <span className="text-muted-foreground">→</span>{" "}
+                {change.local || "Empty"}
+              </p>
+            ),
+          )}
+          {stats.markdown?.map((line, index) => (
+            <p
+              key={`markdown-${index}`}
+              className={
+                line.kind === "added"
+                  ? "font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words text-success"
+                  : "font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words text-destructive line-through"
+              }
+            >
+              {line.kind === "added" ? "+ " : "- "}
+              {line.text || " "}
+            </p>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-[11.5px] text-muted-foreground">
+          Block-level content differs between the two versions. Keep the version whose blocks you
+          want to preserve.
         </p>
-        <p className="mt-1 text-[18px] font-semibold tabular-nums">{stats.localBlocks}</p>
-      </div>
-      <div className="rounded-lg border border-border/60 bg-background/45 px-3 py-2.5">
-        <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-          Changes
-        </p>
-        <p className="mt-1 text-[12px] text-foreground/85">
-          {stats.added} added · {stats.removed} removed · {stats.modified} modified
-        </p>
-      </div>
+      )}
     </div>
   );
 }
@@ -578,6 +635,7 @@ function ResolutionAction({
   icon: Icon,
   label,
   timestamp,
+  detail,
   busy,
   disabled,
   onClick,
@@ -587,6 +645,8 @@ function ResolutionAction({
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   timestamp: string;
+  /** What this resolution preserves (rendered under the timestamp). */
+  detail?: string;
   busy: boolean;
   disabled: boolean;
   onClick: () => void;
@@ -600,6 +660,7 @@ function ResolutionAction({
         {label}
       </div>
       <p className="text-[10.5px] text-muted-foreground">{formatDateTime(timestamp)}</p>
+      {detail && <p className="text-[10.5px] text-muted-foreground">{detail}</p>}
       <Button
         variant={variant}
         size="sm"

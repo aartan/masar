@@ -943,8 +943,15 @@ export function SidebarContent({
               {!collapsed && (
                 <>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-medium">{user.name}</p>
-                    <p className="truncate text-[10px] text-muted-foreground">{syncLabel}</p>
+                    <p className="flex items-center gap-1.5 truncate text-[12px] font-medium">
+                      <span className="truncate">{user.name}</span>
+                      {sync?.phase === "error" && (
+                        <TriangleAlert
+                          className="size-3.5 shrink-0 text-warning"
+                          aria-label="Sync needs attention"
+                        />
+                      )}
+                    </p>
                   </div>
                   <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
                 </>
@@ -992,6 +999,13 @@ export function SidebarContent({
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
+              </DropdownMenuLabel>
+            )}
+            {sync && sync.rejectedChanges > 0 && (
+              <DropdownMenuLabel className="text-[10px] font-normal text-warning">
+                {sync.rejectedChanges === 1
+                  ? "1 change couldn't sync — your access to a shared project changed."
+                  : `${sync.rejectedChanges} changes couldn't sync — your access to a shared project changed.`}
               </DropdownMenuLabel>
             )}
             {sync && sync.phase !== "disconnected" && sync.phase !== "subscription_required" && (

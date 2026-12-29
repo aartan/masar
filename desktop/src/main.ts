@@ -238,6 +238,7 @@ function getSyncStatus(): SyncStatus {
       lastError: null,
       lastConflictCount: 0,
       skippedChanges: 0,
+      rejectedChanges: 0,
       initialSync: false,
       revokedProjectIds: [],
     };
@@ -676,6 +677,9 @@ function startRealtimeEvents(): void {
       if (event.type === "project_changed" || event.type === "membership_changed") {
         void syncEngine.syncNow("realtime");
       }
+      if (event.type === "membership_changed") {
+        broadcastMembershipChanged(event.projectId ?? null);
+      }
       broadcastNotification();
     },
     onDisconnect: (reason) => {
@@ -696,6 +700,17 @@ function stopRealtimeEvents(): void {
 function broadcastNotification(): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("masar:notification");
+  }
+}
+
+/**
+ * A membership change (invitation, role change, removal) reached this account:
+ * the renderer refreshes the project's membership cache so permission state in
+ * open views can never go stale waiting for the next pull.
+ */
+function broadcastMembershipChanged(projectId: string | null): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("masar:membership-changed", { projectId });
   }
 }
 

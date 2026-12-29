@@ -45,6 +45,7 @@ import { useImageUploads } from "@/lib/use-image-uploads";
 import { useOnline } from "@/lib/use-online";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { BoardSummary, WhiteboardScene } from "@/lib/types";
+import { readOnlyLabel, type ReadOnlyReason } from "@/lib/viewer-readonly";
 import { blobToDataUrl, hydrateSceneFiles } from "@/lib/whiteboard-image-hydration";
 import {
   forgetPendingScene,
@@ -152,12 +153,15 @@ function unsupportedUploadFiles(files: File[]): File[] {
 export function WhiteboardView({
   board: initialBoard,
   readOnly: readOnlyProp,
+  readOnlyReason: readOnlyReasonProp = null,
   canComment,
   targetCommentId = null,
 }: {
   board: BoardSummary;
   /** Viewer/unknown-permission gating resolved by the board page. */
   readOnly?: boolean;
+  /** Why the whiteboard is read-only (archived vs viewer vs revoked). */
+  readOnlyReason?: ReadOnlyReason;
   canComment?: boolean;
   /**
    * A notification comment target: opens the comments panel on arrival so
@@ -177,6 +181,9 @@ export function WhiteboardView({
   }
   const archived = projects.find((project) => project.id === board.projectId)?.archived ?? false;
   const readOnly = readOnlyProp ?? archived;
+  // The board page always passes the reason; standalone callers fall back to
+  // the previous archived wording.
+  const readOnlyReason: Exclude<ReadOnlyReason, null> = readOnlyReasonProp ?? "archived";
 
   /** Read through a ref so toggling the setting never reloads the scene. */
   const rememberViewportRef = React.useRef(board.rememberViewport === true);
@@ -919,7 +926,7 @@ export function WhiteboardView({
               <h1 className="truncate font-display text-[15px] font-semibold">{board.name}</h1>
               {readOnly && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                  Read-only (archived)
+                  {readOnlyLabel(readOnlyReason)}
                 </span>
               )}
             </div>

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { createLocalApp } from "@/server/app";
 import { getDb } from "@/db";
-import { workspaceMeta } from "@/db/schema";
+import { projectInvites, workspaceMeta } from "@/db/schema";
 import { getLocalUser } from "@/lib/server/desktop";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
@@ -57,6 +57,7 @@ beforeEach(async () => {
     remoteNotification("n-3"),
   ]);
   await test.db.delete(workspaceMeta);
+  await test.db.delete(projectInvites);
 });
 
 afterEach(() => {
@@ -163,5 +164,135 @@ describe("notification local state routes", () => {
     const state = await storedLocalState();
     expect(state.read).toEqual(["n-1"]);
     expect(state.dismissed).toEqual([]);
+  });
+
+  function inviteRow(id: string, projectId: string) {
+    return {
+      id,
+      projectId,
+      projectName: "Team Alpha",
+      email: "you@example.test",
+      role: "editor",
+      inviterName: "Alice",
+      expiresAt: new Date("2026-07-01T12:00:00.000Z"),
+    };
+  }
+
+  it("dismisses an invitation notification without accepting or declining the invitation", async () => {
+    await test.db.insert(projectInvites).values(inviteRow("inv-1", "project-1"));
+    listNotificationsMock.mockResolvedValue([
+      {
+        ...remoteNotification("n-1"),
+        id: "inv-notif-1",
+        type: "invite",
+        projectId: "project-1",
+        projectName: "Team Alpha",
+        entityType: null,
+        entityId: null,
+        commentId: null,
+      },
+    ]);
+
+    const dismiss = await request("/api/notifications/inv-notif-1/dismiss", {
+      method: "POST",
+      body: JSON.stringify({ inviteId: "inv-1" }),
+    });
+    expect(dismiss.status).toBe(200);
+
+    // The invitation itself is untouched: it stays pending.
+    const invites = await test.db.select().from(projectInvites);
+    expect(invites).toHaveLength(1);
+
+    // The notification is hidden and the invitation identity is dismissed.
+    const response = await request("/api/notifications");
+    const body = await json<{
+      notifications: Array<{ id: string }>;
+      dismissedInviteIds: string[];
+    }>(response);
+    expect(body.notifications).toEqual([]);
+    expect(body.dismissedInviteIds).toEqual(["inv-1"]);
+  });
+
+  it("keeps invitation dismissal across sync cycles, restarts and window churn", async () => {
+    await test.db.insert(projectInvites).values(inviteRow("inv-1", "project-1"));
+    listNotificationsMock.mockResolvedValue([
+      {
+        ...remoteNotification("n-1"),
+        id: "inv-notif-1",
+        type: "invite",
+        projectId: "project-1",
+        projectName: "Team Alpha",
+        entityType: null,
+        entityId: null,
+        commentId: null,
+      },
+    ]);
+    await request("/api/notifications/inv-notif-1/dismiss", {
+      method: "POST",
+      body: JSON.stringify({ inviteId: "inv-1" }),
+    });
+
+    // The remote window changes completely (newer notifications arrive): the
+    // plain notification id is pruned, but the invitation dismissal survives.
+    listNotificationsMock.mockResolvedValue([remoteNotification("n-9")]);
+    const after = await request("/api/notifications");
+    const body = await json<{ dismissedInviteIds: string[] }>(after);
+    expect(body.dismissedInviteIds).toEqual(["inv-1"]);
+    const state = await storedLocalState();
+    expect(state.dismissed).toEqual(["invite:inv-1"]);
+  });
+
+  it("hides a remote invitation row when only the invitation identity was dismissed", async () => {
+    await test.db.insert(projectInvites).values(inviteRow("inv-1", "project-1"));
+    listNotificationsMock.mockResolvedValue([
+      {
+        ...remoteNotification("n-1"),
+        id: "inv-notif-1",
+        type: "invite",
+        projectId: "project-1",
+        projectName: "Team Alpha",
+        entityType: null,
+        entityId: null,
+        commentId: null,
+      },
+    ]);
+
+    // The synthesized row is dismissed by its own id (invite:<inviteId>).
+    await request("/api/notifications/invite:inv-1/dismiss", {
+      method: "POST",
+      body: JSON.stringify({ inviteId: "inv-1" }),
+    });
+
+    const response = await request("/api/notifications");
+    const body = await json<{
+      notifications: Array<{ id: string; type: string }>;
+      dismissedInviteIds: string[];
+    }>(response);
+    expect(body.notifications).toEqual([]);
+    expect(body.dismissedInviteIds).toEqual(["inv-1"]);
+  });
+
+  it("still shows a brand-new invitation for the same project", async () => {
+    await test.db.insert(projectInvites).values(inviteRow("inv-2", "project-1"));
+    // A previous invitation for this project was dismissed long ago.
+    await test.db
+      .insert(workspaceMeta)
+      .values([{ key: "notifications:dismissed", value: JSON.stringify(["invite:inv-1"]) }]);
+    listNotificationsMock.mockResolvedValue([
+      {
+        ...remoteNotification("n-1"),
+        id: "inv-notif-2",
+        type: "invite",
+        projectId: "project-1",
+        projectName: "Team Alpha",
+        entityType: null,
+        entityId: null,
+        commentId: null,
+      },
+    ]);
+
+    const response = await request("/api/notifications");
+    const body = await json<{ notifications: Array<{ id: string }> }>(response);
+    expect(body.notifications.map((notification) => notification.id)).toEqual(["inv-notif-2"]);
   });
 });

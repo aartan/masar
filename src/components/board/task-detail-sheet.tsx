@@ -59,6 +59,7 @@ import type {
   TaskImage,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { readOnlyExplanation, type ReadOnlyReason } from "@/lib/viewer-readonly";
 
 export function TaskDetailSheet({
   task,
@@ -67,6 +68,7 @@ export function TaskDetailSheet({
   boardProjectId,
   open,
   readOnly = false,
+  readOnlyReason = "archived",
   canComment,
   onOpenChange,
   onTaskUpdated,
@@ -82,6 +84,8 @@ export function TaskDetailSheet({
   boardProjectId: string | null;
   open: boolean;
   readOnly?: boolean;
+  /** Why the sheet is read-only (archived vs viewer vs revoked); drives copy. */
+  readOnlyReason?: Exclude<ReadOnlyReason, null>;
   /** True when the current user may post comments despite read-only (viewers). */
   canComment?: boolean;
   onOpenChange: (open: boolean) => void;
@@ -675,7 +679,7 @@ export function TaskDetailSheet({
                 </div>
                 {readOnly && (
                   <p className="mt-3 rounded-lg border border-border/60 bg-muted/35 px-3 py-2 text-[11.5px] text-muted-foreground">
-                    Archived project — this task is read-only. Restore the project to make changes.
+                    {readOnlyExplanation(readOnlyReason)}
                   </p>
                 )}
                 <p className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-muted-foreground">

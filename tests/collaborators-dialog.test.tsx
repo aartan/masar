@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CollaboratorsDialog } from "@/components/project/collaborators-dialog";
@@ -75,7 +75,12 @@ describe("CollaboratorsDialog", () => {
     const inviteButton = screen.getByRole("button", { name: "Invite" });
     expect(isDisabled(inviteButton)).toBe(false);
 
+    // Removal asks for confirmation first: nothing is sent until confirmed.
     fireEvent.click(screen.getByRole("button", { name: "Remove Bob Builder" }));
+    const confirmDialog = await screen.findByRole("alertdialog");
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Remove" }));
+
     const removeButton = screen.getByRole("button", { name: "Remove Bob Builder" });
     expect(isDisabled(removeButton)).toBe(true);
     expect(isDisabled(inviteButton)).toBe(false);
@@ -86,6 +91,29 @@ describe("CollaboratorsDialog", () => {
     await waitFor(() => expect(screen.queryByText("Bob Builder")).toBeNull());
     // The initial fetch and the removal — no second member-list round-trip.
     expect(apiMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancelling the removal confirmation leaves the member untouched", async () => {
+    apiMock.mockResolvedValueOnce(membersPayload([OWNER, EDITOR], "me"));
+
+    render(
+      <CollaboratorsDialog
+        projectId="p1"
+        projectName="Shared"
+        open
+        onOpenChange={() => undefined}
+        onChanged={vi.fn()}
+      />,
+    );
+    await screen.findByText("Bob Builder");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bob Builder" }));
+    const confirmDialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.getByText("Bob Builder")).toBeTruthy();
+    expect(apiMock).toHaveBeenCalledTimes(1);
   });
 
   it("shows a pending state on leave and closes the dialog after success", async () => {
@@ -142,10 +170,52 @@ describe("CollaboratorsDialog", () => {
     );
     await screen.findByText("Bob Builder");
 
-    const removeButton = screen.getByRole("button", { name: "Remove Bob Builder" });
-    fireEvent.click(removeButton);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bob Builder" }));
+    const confirmDialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Remove" }));
 
+    const removeButton = screen.getByRole("button", { name: "Remove Bob Builder" });
     await waitFor(() => expect(isDisabled(removeButton)).toBe(false));
     expect(screen.getByText("Bob Builder")).toBeTruthy();
+  });
+
+  it("hides the leave control for the owner but not for collaborators", async () => {
+    apiMock.mockResolvedValueOnce(
+      membersPayload(
+        [
+          { ...OWNER, userId: "alice" },
+          { ...EDITOR, userId: "me", role: "editor" },
+        ],
+        "me",
+      ),
+    );
+
+    const { unmount } = render(
+      <CollaboratorsDialog
+        projectId="p1"
+        projectName="Shared"
+        open
+        onOpenChange={() => undefined}
+        onChanged={vi.fn()}
+      />,
+    );
+    await screen.findByText("Ada Lovelace");
+    expect(screen.getByRole("button", { name: /leave project/i })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove Ada Lovelace" })).toBeNull();
+    unmount();
+
+    // The owner never sees a leave control (they must transfer first).
+    apiMock.mockResolvedValueOnce(membersPayload([OWNER], "me"));
+    render(
+      <CollaboratorsDialog
+        projectId="p1"
+        projectName="Shared"
+        open
+        onOpenChange={() => undefined}
+        onChanged={vi.fn()}
+      />,
+    );
+    await screen.findByText("Ada Lovelace");
+    expect(screen.queryByRole("button", { name: /leave project/i })).toBeNull();
   });
 });

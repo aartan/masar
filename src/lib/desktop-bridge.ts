@@ -140,6 +140,12 @@ export interface MasarDesktopBridge {
   onSyncStatus(listener: (status: SyncStatus) => void): () => void;
   /** Fired when the premium API pushed a realtime collaboration event. */
   onNotification(listener: () => void): () => void;
+  /**
+   * Fired when this account's membership in a shared project changed (role
+   * change, invitation, removal). The renderer refreshes the project's
+   * membership cache so permission state never goes stale.
+   */
+  onMembershipChanged(listener: (event: { projectId: string | null }) => void): () => void;
 }
 
 declare global {

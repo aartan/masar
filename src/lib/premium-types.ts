@@ -72,6 +72,13 @@ export interface SyncStatus {
   lastConflictCount: number;
   skippedChanges: number;
   /**
+   * Changes rejected by the server in the most recent cycle because the
+   * workspace lost access to the entity's project (membership revoked or role
+   * demoted). The local rows stay in the database but were dropped from the
+   * outbox; the UI surfaces a warning so silent divergence never goes unseen.
+   */
+  rejectedChanges: number;
+  /**
    * True while the first sync of a freshly signed-in account has not yet
    * completed. Set by the sign-in flow when the account has (or may have)
    * remote data to download; cleared when a cycle completes, when the initial

@@ -175,9 +175,83 @@ describe("conflict diff", () => {
       added: 1,
       removed: 1,
       modified: 1,
+      changes: [
+        { kind: "added", local: "New" },
+        // The list block itself changed (its nested children differ); it has
+        // no readable inline text of its own, which is reported honestly.
+        { kind: "modified", cloud: "", local: "" },
+        { kind: "removed", cloud: "Old" },
+      ],
+      markdown: null,
     });
     expect(diff.summary).toBe("1 added · 1 removed · 1 modified");
     expect(diff.whiteboard).toBeNull();
+  });
+
+  it("captures the text of modified note blocks", () => {
+    const paragraph = (text: string) => ({
+      id: "p1",
+      type: "paragraph",
+      content: [{ type: "text", text }],
+    });
+    const diff = buildConflictDiff(
+      conflict({
+        entityType: "note",
+        incomingData: {
+          id: "board-1",
+          board_id: "board-1",
+          document: JSON.stringify([paragraph("New wording")]),
+        },
+        winningData: {
+          id: "board-1",
+          board_id: "board-1",
+          document: JSON.stringify([paragraph("Old wording")]),
+        },
+      }),
+      lookup,
+    );
+    expect(diff.note?.changes).toEqual([
+      { kind: "modified", cloud: "Old wording", local: "New wording" },
+    ]);
+    expect(diff.note?.markdown).toBeNull();
+  });
+
+  it("diffs markdown note sources line by line", () => {
+    const diff = buildConflictDiff(
+      conflict({
+        entityType: "note",
+        incomingData: {
+          id: "board-1",
+          board_id: "board-1",
+          format: "markdown",
+          document: "[]",
+          markdown: "line a\nline b\nline c",
+        },
+        winningData: {
+          id: "board-1",
+          board_id: "board-1",
+          format: "markdown",
+          document: "[]",
+          markdown: "line a\nline c",
+        },
+      }),
+      lookup,
+    );
+    expect(diff.note?.markdown).toEqual([{ kind: "added", text: "line b" }]);
+    expect(diff.note?.changes).toEqual([]);
+  });
+
+  it("reports empty block text without fabricating content", () => {
+    const empty = { id: "image", type: "image", props: { url: "https://example.test/x.png" } };
+    const diff = buildConflictDiff(
+      conflict({
+        entityType: "note",
+        incomingData: { id: "board-1", board_id: "board-1", document: JSON.stringify([empty]) },
+        winningData: { id: "board-1", board_id: "board-1", document: "[]" },
+      }),
+      lookup,
+    );
+    expect(diff.note?.changes).toEqual([{ kind: "added", local: "" }]);
   });
 
   it("reports only metadata changes when no field differs", () => {

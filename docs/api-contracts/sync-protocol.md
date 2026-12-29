@@ -189,16 +189,26 @@ Notification payload fields: `comment`/`reply` notifications carry
 `entityType`/`entityId` identifying the **content** the comment belongs to
 (`task`, `whiteboard` or `note`) and `commentId` identifying the exact comment
 row to highlight — the reply itself for replies, including nested replies.
-`projectId`/`projectName` identify the shared project. Clients resolve the
-destination from the target fields and the precise comment from `commentId`.
-Informational types (`removed`, `role_changed`, `owner_transferred`) carry no
-navigable target: clients mark them read without resolving a destination.
+`projectId`/`projectName` identify the shared project. `boardName` is the name
+of the board containing the target and `commentPreview` is the comment body
+single-lined and truncated to ~120 characters (`…` suffix); both are resolved
+against the **recipient's own workspace rows** and are `null` when the board
+or comment no longer exists there (deleted content, or access revoked after
+the notification was created) — clients must degrade gracefully when either
+field is missing (older servers omit them entirely). `actorName` falls back to
+"Deleted account" when the commenter's account is gone. Informational types
+(`removed`, `role_changed`, `owner_transferred`) carry no navigable target:
+clients mark them read without resolving a destination; `boardName` and
+`commentPreview` are `null` for them.
 
 Comment and reply recipients are resolved against `project_memberships`
 inside the apply transaction: a collaborator removed before the comment
 arrives receives nothing, and pending delivery never leaks to revoked
 members. Notification rows created while a member had access are kept —
-history persists, new delivery stops.
+history persists, new delivery stops. An `invite` notification row is retired
+server-side as soon as its invitation stops being pending (accepted,
+declined, cancelled or expired): a resolved invitation never reappears in the
+notification list.
 
 Replies may target any comment on the same content (`parent_id`), giving
 threads unbounded depth. The wire format imposes no depth limit; renderers

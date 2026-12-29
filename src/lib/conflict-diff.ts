@@ -30,12 +30,31 @@ export interface WhiteboardDiff {
   modified: number;
 }
 
+export interface NoteBlockChange {
+  kind: "added" | "removed" | "modified";
+  /** Text snippet of the cloud-side block (removed/modified). */
+  cloud?: string;
+  /** Text snippet of the local-side block (added/modified). */
+  local?: string;
+}
+
 export interface NoteDiff {
   cloudBlocks: number;
   localBlocks: number;
   added: number;
   removed: number;
   modified: number;
+  /**
+   * Per-block text snippets of what differs, capped. Empty snippets mean the
+   * block has no readable inline text (e.g. an empty paragraph or image
+   * block); callers render a placeholder rather than fabricating content.
+   */
+  changes: NoteBlockChange[];
+  /**
+   * Line diff of the markdown sources when both sides are markdown notes;
+   * null for rich notes or when the sources match.
+   */
+  markdown: TextDiffLine[] | null;
 }
 
 export interface ConflictDiff {
@@ -292,7 +311,28 @@ function buildWhiteboardDiff(conflict: SyncConflictView): WhiteboardDiff | null 
 }
 
 interface ParsedNoteBlocks {
-  blocks: Array<{ id?: unknown }>;
+  blocks: Array<{ id?: unknown; raw: Record<string, unknown>; text: string }>;
+}
+
+/** A block's own inline text (BlockNote `content[].text` joined). */
+function blockText(block: { content?: unknown }): string {
+  if (!Array.isArray(block.content)) return "";
+  const parts: string[] = [];
+  for (const item of block.content) {
+    if (item && typeof item === "object" && !Array.isArray(item)) {
+      const text = (item as { text?: unknown }).text;
+      if (typeof text === "string") parts.push(text);
+    }
+  }
+  return parts.join(" ");
+}
+
+/** Short single-line snippet of a block's text, never fabricating content. */
+function noteSnippet(text: string): string {
+  const single = text.replace(/\s+/g, " ").trim();
+  if (single.length === 0) return "";
+  if (single.length <= 60) return single;
+  return `${single.slice(0, 60)}…`;
 }
 
 function parseNoteDocumentBlocks(document: unknown): ParsedNoteBlocks | null {
@@ -304,7 +344,7 @@ function parseNoteDocumentBlocks(document: unknown): ParsedNoteBlocks | null {
     return null;
   }
   if (!Array.isArray(parsed)) return null;
-  const blocks: Array<{ id?: unknown }> = [];
+  const blocks: Array<{ id?: unknown; raw: Record<string, unknown>; text: string }> = [];
   const collect = (list: unknown[]) => {
     for (const block of list) {
       if (!block || typeof block !== "object" || Array.isArray(block)) continue;
@@ -313,8 +353,16 @@ function parseNoteDocumentBlocks(document: unknown): ParsedNoteBlocks | null {
         content?: unknown;
         children?: unknown;
       };
-      // Inline content (text, links) has no id and is not a block.
-      if (typeof id === "string") blocks.push(block as { id?: unknown });
+      // Inline content (text, links) has no id and is not a block. The raw
+      // block is kept for modification comparison (nested children matter);
+      // the text is a separate presentation concern.
+      if (typeof id === "string") {
+        blocks.push({
+          id,
+          raw: block as Record<string, unknown>,
+          text: blockText(block as { content?: unknown }),
+        });
+      }
       if (Array.isArray(content)) collect(content);
       if (Array.isArray(children)) collect(children);
     }
@@ -322,6 +370,9 @@ function parseNoteDocumentBlocks(document: unknown): ParsedNoteBlocks | null {
   collect(parsed);
   return { blocks };
 }
+
+const MAX_NOTE_CHANGES = 8;
+const MAX_NOTE_MARKDOWN_LINES = 12;
 
 function buildNoteDiff(conflict: SyncConflictView): NoteDiff | null {
   const cloud = parseNoteDocumentBlocks(conflict.winningData.document);
@@ -341,24 +392,49 @@ function buildNoteDiff(conflict: SyncConflictView): NoteDiff | null {
   );
   let added = 0;
   let modified = 0;
+  const changes: NoteBlockChange[] = [];
   for (const [id, block] of localById) {
     const previous = cloudById.get(id);
     if (!previous) {
       added += 1;
-    } else if (!sameValue(previous, block)) {
+      changes.push({ kind: "added", local: noteSnippet(block.text) });
+    } else if (!sameValue(previous.raw, block.raw)) {
       modified += 1;
+      changes.push({
+        kind: "modified",
+        cloud: noteSnippet(previous.text),
+        local: noteSnippet(block.text),
+      });
     }
   }
   let removed = 0;
-  for (const id of cloudById.keys()) {
-    if (!localById.has(id)) removed += 1;
+  for (const [id, block] of cloudById) {
+    if (!localById.has(id)) {
+      removed += 1;
+      changes.push({ kind: "removed", cloud: noteSnippet(block.text) });
+    }
   }
+
+  // Markdown notes carry their full source: an honest line diff is possible.
+  const cloudMarkdown =
+    typeof conflict.winningData.markdown === "string" ? conflict.winningData.markdown : null;
+  const localMarkdown =
+    typeof conflict.incomingData.markdown === "string" ? conflict.incomingData.markdown : null;
+  const markdown =
+    cloudMarkdown !== null && localMarkdown !== null && cloudMarkdown !== localMarkdown
+      ? diffText(cloudMarkdown, localMarkdown)
+          .filter((line) => line.kind !== "equal")
+          .slice(0, MAX_NOTE_MARKDOWN_LINES)
+      : null;
+
   return {
     cloudBlocks: cloudBlocks.length,
     localBlocks: localBlocks.length,
     added,
     removed,
     modified,
+    changes: changes.slice(0, MAX_NOTE_CHANGES),
+    markdown,
   };
 }
 

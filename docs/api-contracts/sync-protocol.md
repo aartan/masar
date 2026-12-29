@@ -173,14 +173,14 @@ Deleting an account that owns shared projects is rejected with 409
 
 ### Notification recipients
 
-| Event               | Recipient                                                                                                                                             |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `comment`           | The content's creator (`created_by`). Unknown creator (legacy or imported content) falls back to the project owner. The commenter is always excluded. |
-| `reply`             | The replied-to comment's author. When that author also created the content, only the reply notification is sent.                                      |
-| `invite`            | The invited account, when it already exists.                                                                                                          |
-| `role_changed`      | The member whose role changed.                                                                                                                        |
-| `removed`           | The removed member.                                                                                                                                   |
-| `owner_transferred` | The previous owner and the new owner.                                                                                                                 |
+| Event               | Recipient                                                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `comment`           | The content's creator (`created_by`), if still a project member. Unknown creator (legacy or imported content) falls back to the project owner. The commenter is always excluded. |
+| `reply`             | The replied-to comment's author, if still a project member. When that author also created the content, only the reply notification is sent.                                      |
+| `invite`            | The invited account, when it already exists.                                                                                                                                     |
+| `role_changed`      | The member whose role changed.                                                                                                                                                   |
+| `removed`           | The removed member.                                                                                                                                                              |
+| `owner_transferred` | The previous owner and the new owner.                                                                                                                                            |
 
 Notification payload fields: `comment`/`reply` notifications carry
 `entityType`/`entityId` identifying the **content** the comment belongs to
@@ -188,6 +188,19 @@ Notification payload fields: `comment`/`reply` notifications carry
 row to highlight — the reply itself for replies, including nested replies.
 `projectId`/`projectName` identify the shared project. Clients resolve the
 destination from the target fields and the precise comment from `commentId`.
+Informational types (`removed`, `role_changed`, `owner_transferred`) carry no
+navigable target: clients mark them read without resolving a destination.
+
+Comment and reply recipients are resolved against `project_memberships`
+inside the apply transaction: a collaborator removed before the comment
+arrives receives nothing, and pending delivery never leaks to revoked
+members. Notification rows created while a member had access are kept —
+history persists, new delivery stops.
+
+Replies may target any comment on the same content (`parent_id`), giving
+threads unbounded depth. The wire format imposes no depth limit; renderers
+may cap visual indentation, but must render rows at every depth (each row
+carries its own id for notification deep-links).
 
 Notifications are never broadcast to every project member. Dedupe keys derive
 from the event's natural identity (comment id, audit id), so retries and

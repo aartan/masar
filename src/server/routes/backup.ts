@@ -21,6 +21,7 @@ import {
 import { RestoreVerificationError, type RestoreEntityRevision } from "@/backup/restore";
 import { getClient } from "@/db";
 import { ApiError, handleRouteError, jsonOk } from "@/lib/api";
+import { withLocalWriteBlocked } from "../restore-guard";
 
 const ENTITY_TYPES = [
   "project",
@@ -122,7 +123,9 @@ backupRoutes.get("/backup/export", async (_c) => {
 backupRoutes.post("/backup/restore", async (c) => {
   try {
     const { backup, revisions } = await readBackupRequest(c.req.raw);
-    const result = await restoreWorkspaceWithRecovery(backup, { revisions });
+    const result = await withLocalWriteBlocked(() =>
+      restoreWorkspaceWithRecovery(backup, { revisions }),
+    );
     return jsonOk({
       summary: result.summary,
       mode: revisions ? "online" : "offline",
@@ -153,7 +156,7 @@ backupRoutes.get("/backup/recovery", async (_c) => {
 
 backupRoutes.post("/backup/recover", async (_c) => {
   try {
-    const result = await restorePreviousWorkspace();
+    const result = await withLocalWriteBlocked(() => restorePreviousWorkspace());
     return jsonOk({
       summary: result.summary,
       mode: process.env.MASAR_SYNC_SCOPE?.trim() ? "online" : "offline",

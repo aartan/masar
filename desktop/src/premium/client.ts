@@ -9,18 +9,22 @@ export class PremiumApiError extends Error {
   readonly status: number;
   readonly code: string | null;
   readonly fieldErrors: Record<string, string> | null;
+  /** Seconds the server asked the client to wait, when it sent `retry-after`. */
+  readonly retryAfterSeconds: number | null;
 
   constructor(
     message: string,
     status: number,
     code: string | null = null,
     fieldErrors: Record<string, string> | null = null,
+    retryAfterSeconds: number | null = null,
   ) {
     super(message);
     this.name = "PremiumApiError";
     this.status = status;
     this.code = code;
     this.fieldErrors = fieldErrors;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -107,6 +111,7 @@ export interface PullResponse {
   changes: Array<
     PushChange & {
       revision: number;
+      sourceWorkspaceId: string | null;
     }
   >;
 }
@@ -166,6 +171,20 @@ export function rateLimitMessage(retryAfter: string | null, now = Date.now()): s
   }
   const minutes = Math.max(1, Math.ceil(seconds / 60));
   return `Too many attempts. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+}
+
+/** Seconds until the client may retry, parsed from a `retry-after` header. */
+export function retryAfterSeconds(retryAfter: string | null, now = Date.now()): number | null {
+  const header = retryAfter?.trim() ?? "";
+  let seconds = Number.NaN;
+  if (/^\d+$/.test(header)) {
+    seconds = Number(header);
+  } else if (header) {
+    const at = Date.parse(header);
+    if (!Number.isNaN(at)) seconds = (at - now) / 1_000;
+  }
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  return Math.ceil(seconds);
 }
 
 export class PremiumApiClient {
@@ -231,10 +250,13 @@ export class PremiumApiClient {
       // Render/Cloudflare can send 429s with no JSON body, so don't rely on the
       // API's message here.
       if (response.status === 429) {
+        const retryAfter = response.headers.get("retry-after");
         throw new PremiumApiError(
-          rateLimitMessage(response.headers.get("retry-after")),
+          rateLimitMessage(retryAfter),
           429,
           body?.code ?? "rate_limited",
+          body?.fieldErrors ?? null,
+          retryAfterSeconds(retryAfter),
         );
       }
       const firstFieldError = body?.fieldErrors ? Object.values(body.fieldErrors)[0] : undefined;

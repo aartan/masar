@@ -1153,20 +1153,25 @@ function SortableProjectGroup({
   const renaming =
     renameControls.renaming?.type === "project" && renameControls.renaming.id === project.id;
 
+  // Viewers cannot create content in the project; only the owner may manage
+  // it (rename, archive). The cached membership role is missing for unshared
+  // local projects, which the workspace user owns by definition. The API
+  // still enforces every rule server-side.
+  const { roles } = useSharedProjects();
+  const role = roles.get(project.id);
+  const viewerRole = role === "viewer";
+  const canManageProject = role === undefined || role === "owner";
+
   React.useEffect(() => {
     if (wasRenamingRef.current && !renaming) labelRef.current?.focus();
     wasRenamingRef.current = renaming;
   }, [renaming]);
 
   function requestRename() {
+    if (!canManageProject) return;
     renameRequestedRef.current = true;
     renameControls.startRename("project", project.id);
   }
-
-  // Viewers cannot create content in the project; the create controls are
-  // hidden (the API still enforces the role server-side).
-  const { roles } = useSharedProjects();
-  const viewerRole = roles.get(project.id) === "viewer";
 
   const actions: SidebarMenuAction[] = [
     {
@@ -1191,19 +1196,23 @@ function SortableProjectGroup({
             onSelect: () => onCreateFolder(null),
           },
         ]),
-    {
-      key: "rename",
-      label: "Rename",
-      icon: Pencil,
-      separatorBefore: true,
-      onSelect: requestRename,
-    },
-    {
-      key: "archive",
-      label: "Archive",
-      icon: Archive,
-      onSelect: onArchive,
-    },
+    ...(canManageProject
+      ? [
+          {
+            key: "rename",
+            label: "Rename",
+            icon: Pencil,
+            separatorBefore: true,
+            onSelect: requestRename,
+          },
+          {
+            key: "archive",
+            label: "Archive",
+            icon: Archive,
+            onSelect: onArchive,
+          },
+        ]
+      : []),
   ];
 
   const projectActive = pathname === `/projects/${project.id}`;
@@ -1687,6 +1696,14 @@ function ArchivedSection({
   onDelete: (project: ProjectSummary) => void;
 }) {
   const [open, setOpen] = React.useState(false);
+  // Restore and delete are owner-only for shared projects (matching the
+  // server-side gate); unshared projects have no cached role and belong to
+  // the workspace user.
+  const { roles } = useSharedProjects();
+  const canManage = (project: ProjectSummary) => {
+    const role = roles.get(project.id);
+    return role === undefined || role === "owner";
+  };
   return (
     <div className="mt-3 border-t border-sidebar-border/60 pt-2">
       <button
@@ -1709,21 +1726,25 @@ function ArchivedSection({
                 icon: ExternalLink,
                 onSelect: () => onOpen(project),
               },
-              {
-                key: "restore",
-                label: "Restore",
-                icon: ArchiveRestore,
-                separatorBefore: true,
-                onSelect: () => onRestore(project),
-              },
-              {
-                key: "delete",
-                label: "Delete project",
-                icon: Trash2,
-                variant: "destructive",
-                separatorBefore: true,
-                onSelect: () => onDelete(project),
-              },
+              ...(canManage(project)
+                ? [
+                    {
+                      key: "restore",
+                      label: "Restore",
+                      icon: ArchiveRestore,
+                      separatorBefore: true,
+                      onSelect: () => onRestore(project),
+                    },
+                    {
+                      key: "delete",
+                      label: "Delete project",
+                      icon: Trash2,
+                      variant: "destructive" as const,
+                      separatorBefore: true,
+                      onSelect: () => onDelete(project),
+                    },
+                  ]
+                : []),
             ];
             return (
               <ContextMenu key={project.id}>

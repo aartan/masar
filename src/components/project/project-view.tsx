@@ -69,7 +69,12 @@ export function ProjectView({
   const navigate = useNavigate();
   const { enabled: collaborationEnabled, sharedProjectIds, roles } = useSharedProjects();
   const isShared = sharedProjectIds.has(initialData.project.id);
-  const isViewer = roles.get(initialData.project.id) === "viewer";
+  const role = roles.get(initialData.project.id);
+  const isViewer = role === "viewer";
+  // Project management (settings, archive, delete, collaborators) is
+  // owner-only for shared projects per the premium API contract. Unshared
+  // local projects are always owned by the workspace user.
+  const canManageProject = !isShared || role === "owner";
   const [collaboratorsOpen, setCollaboratorsOpen] = React.useState(false);
   const [createBoard, setCreateBoard] = React.useState<{
     open: boolean;
@@ -151,39 +156,43 @@ export function ProjectView({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              {collaborationEnabled && (
+              {collaborationEnabled && canManageProject && (
                 <Button variant="outline" size="sm" onClick={() => setCollaboratorsOpen(true)}>
                   <Users className="size-4" />
                   Collaborators
                 </Button>
               )}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon-sm" aria-label="Project actions">
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-[190px]">
-                  {!project.archived && (
-                    <>
-                      <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
-                        <Pencil />
-                        Project settings
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                    </>
-                  )}
-                  <DropdownMenuItem onClick={handleArchiveToggle}>
-                    {project.archived ? <ArchiveRestore /> : <Archive />}
-                    {project.archived ? "Restore project" : "Archive project"}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {canManageProject && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon-sm" aria-label="Project actions">
+                      <MoreHorizontal className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-[190px]">
+                    {!project.archived && (
+                      <>
+                        <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
+                          <Pencil />
+                          Project settings
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                      </>
+                    )}
+                    <DropdownMenuItem onClick={handleArchiveToggle}>
+                      {project.archived ? <ArchiveRestore /> : <Archive />}
+                      {project.archived ? "Restore project" : "Archive project"}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               {project.archived ? (
-                <Button variant="outline" size="sm" onClick={handleArchiveToggle}>
-                  <ArchiveRestore className="size-4" />
-                  Restore
-                </Button>
+                canManageProject ? (
+                  <Button variant="outline" size="sm" onClick={handleArchiveToggle}>
+                    <ArchiveRestore className="size-4" />
+                    Restore
+                  </Button>
+                ) : null
               ) : isViewer ? null : (
                 <div className="flex items-center">
                   <Button

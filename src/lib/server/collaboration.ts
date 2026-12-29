@@ -160,6 +160,22 @@ export async function assertMemberWritable(
   }
 }
 
+/**
+ * Project management (rename, archive, restore, delete, collaborator
+ * management) is owner-only for shared projects, mirroring the premium
+ * API's authoritative `mayMutate` contract so a member's rejected push can
+ * never corrupt local state first. Unshared local projects have no
+ * membership rows: the workspace user is the owner by definition.
+ */
+export async function assertProjectManagementAllowed(
+  database: AppDatabase,
+  projectId: string,
+): Promise<void> {
+  const role = await workspaceRole(database, projectId);
+  if (role === null || role === "owner") return;
+  throw new ApiError("Only the project owner can rename, archive or delete a shared project.", 403);
+}
+
 export async function refreshInvites(database: AppDatabase): Promise<CachedInvite[]> {
   const client = collaborationClientFromEnv();
   if (!client) throw new ApiError("Sign in to see project invitations.", 401);

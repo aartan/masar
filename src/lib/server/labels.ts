@@ -7,6 +7,7 @@ import { labels, type LabelRow } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { Label } from "@/lib/types";
 import type { LabelCreateInput, LabelUpdateInput } from "@/lib/validation";
+import { assertProjectManagementAllowed } from "./collaboration";
 import {
   assertBoardWritable,
   assertProjectEditableByMember,
@@ -45,6 +46,7 @@ async function resolveScope(
   if (input.scope === "project") {
     const project = await requireProject(database, input.projectId, ownerId);
     await assertProjectEditableByMember(database, project);
+    await assertProjectManagementAllowed(database, project.id);
     return { boardId: null, projectId: project.id };
   }
   if (input.scope === "board") {

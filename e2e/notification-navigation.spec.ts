@@ -196,6 +196,158 @@ test.describe("notification navigation", () => {
     }
   });
 
+  test("normal task opening never re-scrolls to a consumed comment target", async ({
+    page,
+    request,
+  }) => {
+    const project = await createProject(request, uniqueName("Reopen project"));
+    const board = await createBoard(request, uniqueName("Reopen board"), {
+      projectId: project.id,
+    });
+    const detail = await getBoardDetail(request, board.id);
+    const task = await createTask(request, board.id, {
+      columnId: detail.columns[0]!.id,
+      title: uniqueName("Reopen task"),
+    });
+    const created = await request.post(`/api/tasks/${task.id}/comments`, {
+      data: { body: "Deep-linked comment" },
+    });
+    const commentId = (await created.json()).comment.id as string;
+
+    try {
+      await mockCollaboration(page, project.id);
+      await mockNotifications(page, [
+        {
+          id: "notif-5",
+          type: "comment",
+          actorName: "Alice",
+          projectId: project.id,
+          projectName: project.name,
+          entityType: "task",
+          entityId: task.id,
+          commentId,
+          createdAt: new Date().toISOString(),
+          read: false,
+        },
+      ]);
+      await installDesktopBridge(page, { syncPhase: "idle" });
+      await page.goto(`/boards/${board.id}`);
+
+      // Deep-link: the sheet opens with the comment highlighted.
+      await page.getByRole("button", { name: /Notifications/ }).click();
+      await page.getByText(/commented on your task in/).click();
+      await expect(page.locator(".comment-target-highlight")).toBeVisible();
+
+      // Close the sheet and reopen the same task normally: the consumed
+      // target must be cleared — no highlight, no scroll.
+      await page.getByRole("button", { name: "Close task details" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.locator(`[data-task-id="${task.id}"]`).click();
+      await expect(page.getByRole("dialog").getByText(task.title)).toBeVisible();
+      await expect(page.locator(".comment-target-highlight")).toHaveCount(0);
+    } finally {
+      await deleteProject(request, project.id);
+    }
+  });
+
+  test("note comment notifications open the comments panel when navigating from elsewhere", async ({
+    page,
+    request,
+  }) => {
+    const project = await createProject(request, uniqueName("Note elsewhere project"));
+    const note = await createBoard(request, uniqueName("Note elsewhere"), {
+      projectId: project.id,
+      type: "note",
+    });
+    const created = await request.post(`/api/boards/${note.id}/comments`, {
+      data: { body: "Note thread comment" },
+    });
+    const commentId = (await created.json()).comment.id as string;
+
+    try {
+      await mockCollaboration(page, project.id);
+      await mockNotifications(page, [
+        {
+          id: "notif-6",
+          type: "comment",
+          actorName: "Alice",
+          projectId: project.id,
+          projectName: project.name,
+          entityType: "note",
+          entityId: note.id,
+          commentId,
+          createdAt: new Date().toISOString(),
+          read: false,
+        },
+      ]);
+      await installDesktopBridge(page, { syncPhase: "idle" });
+      // Start somewhere else entirely: the panel must open on arrival.
+      await page.goto("/");
+
+      await page.getByRole("button", { name: /Notifications/ }).click();
+      await page.getByText(/commented on your space in/).click();
+
+      await expect(page).toHaveURL(new RegExp(`/boards/${note.id}\\?comment=${commentId}`));
+      const panel = page.getByRole("complementary", { name: "Comments" });
+      await expect(panel).toBeVisible();
+      await expect(panel.getByText("Note thread comment")).toBeVisible();
+      await expect(
+        panel.locator(`[data-comment-id="${commentId}"] .comment-target-highlight`),
+      ).toBeVisible();
+    } finally {
+      await deleteProject(request, project.id);
+    }
+  });
+
+  test("whiteboard comment notifications open the comments panel when navigating from elsewhere", async ({
+    page,
+    request,
+  }) => {
+    const project = await createProject(request, uniqueName("WB elsewhere project"));
+    const whiteboard = await createBoard(request, uniqueName("WB elsewhere"), {
+      projectId: project.id,
+      type: "whiteboard",
+    });
+    const created = await request.post(`/api/boards/${whiteboard.id}/comments`, {
+      data: { body: "Whiteboard thread comment" },
+    });
+    const commentId = (await created.json()).comment.id as string;
+
+    try {
+      await mockCollaboration(page, project.id);
+      await mockNotifications(page, [
+        {
+          id: "notif-7",
+          type: "comment",
+          actorName: "Alice",
+          projectId: project.id,
+          projectName: project.name,
+          entityType: "whiteboard",
+          entityId: whiteboard.id,
+          commentId,
+          createdAt: new Date().toISOString(),
+          read: false,
+        },
+      ]);
+      await installDesktopBridge(page, { syncPhase: "idle" });
+      // Start somewhere else entirely: the panel must open on arrival.
+      await page.goto("/");
+
+      await page.getByRole("button", { name: /Notifications/ }).click();
+      await page.getByText(/commented on your space in/).click();
+
+      await expect(page).toHaveURL(new RegExp(`/boards/${whiteboard.id}\\?comment=${commentId}`));
+      const panel = page.getByRole("complementary", { name: "Comments" });
+      await expect(panel).toBeVisible();
+      await expect(panel.getByText("Whiteboard thread comment")).toBeVisible();
+      await expect(
+        panel.locator(`[data-comment-id="${commentId}"] .comment-target-highlight`),
+      ).toBeVisible();
+    } finally {
+      await deleteProject(request, project.id);
+    }
+  });
+
   test("falls back to the project page when the task is not local yet", async ({
     page,
     request,

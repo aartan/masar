@@ -83,7 +83,11 @@ export function NoteView({
   // keeps them from ever stacking over each other: opening one closes the
   // other (the comments drawer renders after the editor in DOM order and
   // would otherwise sit on top of the outline at the same z-index).
-  const [panel, setPanel] = React.useState<"none" | "outline" | "comments">("none");
+  // A deep-link target opens the comments panel on arrival — including a
+  // fresh mount from elsewhere in the application.
+  const [panel, setPanel] = React.useState<"none" | "outline" | "comments">(
+    targetCommentId ? "comments" : "none",
+  );
   const outlineOpen = panel === "outline";
   const commentsOpen = panel === "comments";
   const closeOutline = React.useCallback(

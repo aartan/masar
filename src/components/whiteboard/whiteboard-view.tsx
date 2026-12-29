@@ -190,7 +190,9 @@ export function WhiteboardView({
   const [status, setStatus] = React.useState<SaveStatus>({ phase: "idle" });
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const [commentsOpen, setCommentsOpen] = React.useState(false);
+  // A deep-link target opens the comments panel on arrival — including a
+  // fresh mount from elsewhere in the application.
+  const [commentsOpen, setCommentsOpen] = React.useState(targetCommentId != null);
   // Notification click-through: arriving with a comment target opens the
   // comments panel so its content can scroll to the comment. Prop-to-state
   // sync happens during render (the target only changes when the URL does),

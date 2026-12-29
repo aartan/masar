@@ -24,6 +24,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { api, errorMessage } from "@/lib/client-api";
 import { dayGroupLabel, formatRelative } from "@/lib/dates";
 import { planNotificationRoute } from "@/lib/notification-navigation";
+import { resolveWithRetry } from "@/lib/resolve-with-retry";
 import { useSharedProjects } from "@/lib/use-shared-projects";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import { cn } from "@/lib/utils";
@@ -172,8 +173,11 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     }
 
     // Resolve the target in the recipient's own workspace before navigating.
-    // Targets that have not finished synchronising (or were deleted/revoked)
-    // fall back through the ladder instead of landing on "Space not found".
+    // The realtime notification broadcast can arrive before the mirror's next
+    // sync cycle applies the content, so resolution retries briefly against
+    // the local API (bounded, client-side only). Targets that still fail to
+    // resolve — never synchronised, deleted, or revoked — fall back through
+    // the ladder instead of landing on "Space not found".
     const isSpaceComment =
       (notification.type === "comment" || notification.type === "reply") &&
       notification.entityId != null;
@@ -181,38 +185,35 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     let boardId: string | null = null;
     let taskId: string | null = null;
 
+    const [taskBoard, spaceExists, projectExists] = await Promise.all([
+      notification.entityType === "task"
+        ? resolveWithRetry(() =>
+            api<{ boardId: string }>(`/api/tasks/${notification.entityId}/board`),
+          )
+        : Promise.resolve(null),
+      notification.entityType === "whiteboard" || notification.entityType === "note"
+        ? resolveWithRetry(() => api(`/api/boards/${notification.entityId}`))
+        : Promise.resolve(null),
+      notification.projectId
+        ? resolveWithRetry(() => api(`/api/projects/${notification.projectId}`))
+        : Promise.resolve(null),
+    ]);
+
     if (isSpaceComment) {
-      if (notification.entityType === "task") {
-        try {
-          const result = await api<{ boardId: string }>(
-            `/api/tasks/${notification.entityId}/board`,
-          );
-          boardId = result.boardId;
-          taskId = notification.entityId;
-          spaceAvailable = true;
-        } catch {
-          // The task is not in the local workspace (yet, or anymore).
-        }
-      } else if (notification.entityType === "whiteboard" || notification.entityType === "note") {
+      if (notification.entityType === "task" && taskBoard) {
+        boardId = taskBoard.boardId;
+        taskId = notification.entityId;
+        spaceAvailable = true;
+      } else if (
+        (notification.entityType === "whiteboard" || notification.entityType === "note") &&
+        spaceExists
+      ) {
         boardId = notification.entityId;
-        try {
-          await api(`/api/boards/${notification.entityId}`);
-          spaceAvailable = true;
-        } catch {
-          // The space is not in the local workspace (yet, or anymore).
-        }
+        spaceAvailable = true;
       }
     }
 
-    let projectAvailable = false;
-    if (notification.projectId) {
-      try {
-        await api(`/api/projects/${notification.projectId}`);
-        projectAvailable = true;
-      } catch {
-        // The project is not in the local workspace (yet, or anymore).
-      }
-    }
+    const projectAvailable = projectExists != null;
 
     const route = planNotificationRoute({
       hasSpaceTarget: isSpaceComment,

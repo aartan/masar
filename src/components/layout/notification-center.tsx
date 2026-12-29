@@ -40,6 +40,8 @@ interface Notification {
   commentId: string | null;
   createdAt: string;
   read: boolean;
+  /** Synthesised from the local invitation cache (not a remote row). */
+  synthetic?: boolean;
 }
 
 function notificationCopy(notification: Notification): string {
@@ -142,6 +144,12 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     return bridge.onNotification(() => load());
   }, [load]);
 
+  // Informational notifications carry no destination: the recipient is not a
+  // member anymore (removed), or the event concerns membership/ownership
+  // itself. Clicking marks them read — never navigate, never resolve a
+  // project, never show an "unavailable" warning.
+  const INFORMATIONAL_TYPES = new Set(["removed", "role_changed", "owner_transferred"]);
+
   async function openNotification(notification: Notification) {
     // Navigation proceeds immediately: leave the menu behind so the
     // destination is immediately visible and interactive.
@@ -155,6 +163,10 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
       current.map((entry) => (entry.id === notification.id ? { ...entry, read: true } : entry)),
     );
     setUnread((value) => Math.max(0, value - 1));
+
+    if (INFORMATIONAL_TYPES.has(notification.type)) {
+      return;
+    }
 
     // Invitations never navigate: both entry points drive the same accept
     // workflow. The premium notification carries the project id (not the
@@ -284,8 +296,10 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   }
 
   async function dismissAllRead() {
+    // Invitation rows resolve by accepting or declining — never by bulk
+    // dismissal.
     const readIds = notifications
-      .filter((notification) => notification.read)
+      .filter((notification) => notification.read && notification.type !== "invite")
       .map((entry) => entry.id);
     if (readIds.length === 0) return;
     setBusy(true);
@@ -310,14 +324,14 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     setPromptBusy(true);
     try {
       await api(`/api/invites/${invitePrompt.inviteId}/${action}`, { method: "POST" });
+      // Both outcomes consume the invitation: refresh the shared store so the
+      // synthesized invite row (and any cached invite) disappears everywhere.
       if (action === "accept") {
-        // Same post-accept refresh as the banner: the sidebar shows the
-        // project as synchronising immediately.
-        refresh();
         toast.success("Invitation accepted — syncing project…", {
           description: "The shared project will appear once it finishes downloading.",
         });
       }
+      refresh();
       setNotifications((current) =>
         current.filter(
           (notification) =>
@@ -334,46 +348,93 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     }
   }
 
+  // Pending invitations are notifications too: the premium list is capped
+  // (50 rows), so an invitation without a matching remote row still appears
+  // in the centre. Invitation rows are never dismissible — they resolve by
+  // accepting or declining.
+  const synthesizedInvites = React.useMemo(() => {
+    const covered = new Set(
+      notifications
+        .filter((notification) => notification.type === "invite" && notification.projectId)
+        .map((notification) => notification.projectId),
+    );
+    return invites.filter((invite) => !covered.has(invite.projectId));
+  }, [notifications, invites]);
+
+  const visibleNotifications = React.useMemo<Notification[]>(
+    () => [
+      ...synthesizedInvites.map((invite) => ({
+        id: `invite:${invite.id}`,
+        type: "invite",
+        actorName: invite.inviterName,
+        projectId: invite.projectId,
+        projectName: invite.projectName,
+        entityType: null,
+        entityId: null,
+        commentId: null,
+        createdAt: new Date().toISOString(),
+        read: false,
+        synthetic: true,
+      })),
+      ...notifications,
+    ],
+    [synthesizedInvites, notifications],
+  );
+
+  const effectiveUnread = unread + synthesizedInvites.length;
+
   const groups = React.useMemo(() => {
     const byLabel = new Map<string, Notification[]>();
-    for (const notification of notifications) {
+    for (const notification of visibleNotifications) {
       const label = dayGroupLabel(notification.createdAt);
       const entries = byLabel.get(label) ?? [];
       entries.push(notification);
       byLabel.set(label, entries);
     }
     return [...byLabel.entries()];
-  }, [notifications]);
+  }, [visibleNotifications]);
 
   if (!enabled) return null;
 
-  const readCount = notifications.filter((notification) => notification.read).length;
+  const readCount = visibleNotifications.filter(
+    (notification) => notification.read && notification.type !== "invite",
+  ).length;
 
   return (
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size={collapsed ? "icon" : "sm"}
+          <button
+            type="button"
             className={cn(
-              "relative",
-              collapsed ? "size-9" : "h-9 justify-start gap-2 px-2 text-[13px]",
+              "relative flex w-full items-center gap-2 rounded-lg text-left transition-colors hover:bg-sidebar-accent/60",
+              collapsed ? "justify-center px-0 py-2" : "px-2 py-1.5",
             )}
-            aria-label={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}
-            title={collapsed ? `Notifications (${unread} unread)` : undefined}
+            aria-label={
+              effectiveUnread > 0 ? `Notifications (${effectiveUnread} unread)` : "Notifications"
+            }
+            title={collapsed ? `Notifications (${effectiveUnread} unread)` : undefined}
           >
-            <Bell className="size-4" />
-            {!collapsed && <span>Notifications</span>}
-            {unread > 0 &&
-              (collapsed ? (
-                <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
-              ) : (
-                <span className="ml-auto rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground">
-                  {unread > 9 ? "9+" : unread}
-                </span>
-              ))}
-          </Button>
+            <span
+              className={cn(
+                "grid shrink-0 place-items-center rounded-full bg-primary/10 text-primary",
+                collapsed ? "size-9" : "size-7",
+              )}
+            >
+              <Bell className="size-3.5" />
+            </span>
+            {!collapsed && (
+              <span className="min-w-0 flex-1 truncate text-[12px] font-medium">Notifications</span>
+            )}
+            {!collapsed && effectiveUnread > 0 && (
+              <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground tabular-nums">
+                {effectiveUnread > 9 ? "9+" : effectiveUnread}
+              </span>
+            )}
+            {collapsed && effectiveUnread > 0 && (
+              <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
+            )}
+          </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           side={collapsed ? "right" : "top"}
@@ -382,8 +443,10 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
         >
           <div className="flex items-center justify-between gap-2 px-3 py-2">
             <DropdownMenuLabel className="px-0 py-0 text-[13px]">Notifications</DropdownMenuLabel>
-            <div className="flex items-center gap-1">
-              {unread > 0 && (
+            {/* -mr-2 compensates the trailing button's internal padding so its
+                content aligns with the header's 12px inset (2.3). */}
+            <div className="flex items-center gap-1 -mr-2">
+              {effectiveUnread > 0 && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -411,7 +474,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
           </div>
           <DropdownMenuSeparator />
           <div className="scrollbar-thin max-h-96 overflow-y-auto pb-1">
-            {notifications.length === 0 ? (
+            {visibleNotifications.length === 0 ? (
               <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
                 No notifications yet.
               </p>
@@ -447,19 +510,21 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
                           <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
                         )}
                       </button>
-                      <button
-                        type="button"
-                        aria-label="Dismiss notification"
-                        disabled={dismissingId === notification.id}
-                        onClick={() => void dismissNotification(notification)}
-                        className="mt-2.5 mr-2 grid size-6 shrink-0 place-items-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      >
-                        {dismissingId === notification.id ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <X className="size-3.5" />
-                        )}
-                      </button>
+                      {notification.type !== "invite" && (
+                        <button
+                          type="button"
+                          aria-label="Dismiss notification"
+                          disabled={dismissingId === notification.id}
+                          onClick={() => void dismissNotification(notification)}
+                          className="mt-2.5 mr-2 grid size-6 shrink-0 place-items-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                          {dismissingId === notification.id ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <X className="size-3.5" />
+                          )}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

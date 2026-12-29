@@ -96,4 +96,118 @@ test.describe("notification centre", () => {
       await deleteProject(request, project.id);
     }
   });
+
+  test("informational notifications mark read without navigating or warning", async ({
+    page,
+    request,
+  }) => {
+    const project = await createProject(request, uniqueName("Removed project"));
+
+    await page.route("**/api/collaboration/status", (route) =>
+      route.fulfill({ json: { enabled: true } }),
+    );
+    await page.route("**/api/shared-projects", (route) =>
+      route.fulfill({ json: { projectIds: [], pendingProjects: [], roles: [] } }),
+    );
+    await page.route("**/api/invites", (route) => route.fulfill({ json: { invites: [] } }));
+    await page.route("**/api/notifications", (route) =>
+      route.fulfill({
+        json: {
+          notifications: [
+            {
+              id: "removed-1",
+              type: "removed",
+              actorName: "Alice",
+              projectId: project.id,
+              projectName: project.name,
+              entityType: null,
+              entityId: null,
+              commentId: null,
+              createdAt: new Date().toISOString(),
+              read: false,
+            },
+          ],
+        },
+      }),
+    );
+    const readCalls: string[] = [];
+    await page.route("**/api/notifications/*/read", (route) => {
+      readCalls.push(route.request().url());
+      return route.fulfill({ json: { ok: true } });
+    });
+
+    try {
+      await installDesktopBridge(page, { syncPhase: "idle" });
+      await page.goto("/");
+
+      await page.getByRole("button", { name: /Notifications/ }).click();
+      await page.getByText(/You were removed from/).click();
+
+      // Marked read, stayed put, no unavailable-content warning.
+      expect(readCalls.some((url) => url.includes("/notifications/removed-1/read"))).toBe(true);
+      await expect(page).toHaveURL("/");
+      await expect(page.getByText("This content is no longer available")).toHaveCount(0);
+      await expect(page.getByText(/still synchronising/)).toHaveCount(0);
+    } finally {
+      await deleteProject(request, project.id);
+    }
+  });
+
+  test("pending invitations live in the notification centre and resolve there", async ({
+    page,
+    request,
+  }) => {
+    const project = await createProject(request, uniqueName("Invite project"));
+    let declined = false;
+    const inviteRow = {
+      id: "inv-1",
+      projectId: project.id,
+      projectName: project.name,
+      email: "alice@example.com",
+      role: "editor",
+      inviterName: "Alice",
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+
+    await page.route("**/api/collaboration/status", (route) =>
+      route.fulfill({ json: { enabled: true } }),
+    );
+    await page.route("**/api/shared-projects", (route) =>
+      route.fulfill({ json: { projectIds: [], pendingProjects: [], roles: [] } }),
+    );
+    await page.route("**/api/invites", (route) =>
+      route.fulfill({ json: { invites: declined ? [] : [inviteRow] } }),
+    );
+    await page.route("**/api/invites/*/decline", (route) => {
+      declined = true;
+      return route.fulfill({ json: { ok: true } });
+    });
+    // No remote notification row: the invite is synthesized from the cache.
+    await page.route("**/api/notifications", (route) =>
+      route.fulfill({ json: { notifications: [] } }),
+    );
+
+    try {
+      await installDesktopBridge(page, { syncPhase: "idle" });
+      await page.goto("/");
+
+      // The old overview banner is gone: invitations surface only in the
+      // notification centre.
+      await expect(page.getByText("project invitations", { exact: false })).toHaveCount(0);
+
+      await page.getByRole("button", { name: /Notifications/ }).click();
+      await expect(page.getByText(/invited you to/)).toBeVisible();
+
+      // Accept/decline flow lives in the centre.
+      await page.getByText(/invited you to/).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText(/invited you to join/)).toBeVisible();
+      await dialog.getByRole("button", { name: "Decline" }).click();
+
+      // Declining consumes the invitation everywhere.
+      await expect(page.getByText(/invited you to/)).toHaveCount(0);
+    } finally {
+      await deleteProject(request, project.id);
+    }
+  });
 });

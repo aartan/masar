@@ -16,6 +16,7 @@ import { projectRoutes } from "./routes/projects";
 import { syncRoutes } from "./routes/sync";
 import { taskRoutes } from "./routes/tasks";
 import { workspaceRoutes } from "./routes/workspace";
+import { isBlockedWrite } from "./restore-guard";
 
 export interface LocalAppOptions {
   /** Absolute directory containing the built SPA. Omit during Vite development. */
@@ -34,6 +35,21 @@ export function createLocalApp(options: LocalAppOptions = {}): Hono {
       onError: (c) => c.json({ error: "The request is too large." }, 413),
     }),
   );
+
+  // While a workspace restore is replacing the local database, user-facing
+  // edits are refused so they cannot be silently wiped by the replacement.
+  app.use("*", async (c, next) => {
+    if (isBlockedWrite(c.req.method, new URL(c.req.url).pathname)) {
+      return c.json(
+        {
+          error: "The workspace is being restored. Edits are temporarily unavailable.",
+          code: "restore_in_progress",
+        },
+        503,
+      );
+    }
+    await next();
+  });
 
   const indexHtml = options.staticDir
     ? readFileSync(path.join(options.staticDir, "index.html"), "utf8")

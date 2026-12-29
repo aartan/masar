@@ -74,7 +74,10 @@ ignores); the engine records these before acknowledging so an ambiguous retry
 cannot leave local causality stale. Older servers omit `acceptedChanges`.
 `rejectedChanges` lists changes the server refused because the workspace lost
 access to the entity's project (`{ entityType, entityId, code:
-"access_revoked" }`); the desktop must not retry them.
+"access_revoked" }`); the desktop must not retry them. When the push cannot
+acquire its workspace locks within the server's lock budget it answers `503`
+with code `sync_in_progress` (like `replication_in_progress`): clients treat
+it as an expected intermediate state and retry on the next cycle.
 
 The server resolves changes causally, never by comparing client clocks:
 same-device higher sequence, matching base revision, or brand-new entity
@@ -236,6 +239,11 @@ restore transaction so retries replay the original result and snapshot id.
 | POST   | `/v1/images`          | multipart: `file`, `kind` (`general` \| …) | `{ image: { id } }` |
 | GET    | `/v1/images/:imageId` | `variant` query                            | image bytes         |
 | DELETE | `/v1/images/:imageId` | —                                          | —                   |
+
+Uploads require an `Idempotency-Key` header (≤200 chars): an identical retry
+after a lost response replays the stored result and returns the same image id
+instead of creating a second image. The desktop derives the key from the
+uploaded bytes and kind, so automatic retries are naturally idempotent.
 
 `masar://<imageId>` references inside whiteboard scenes are a desktop renderer
 convention only; they never appear in this wire format.

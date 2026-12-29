@@ -47,6 +47,8 @@ export class SyncEngine {
   private debounce: NodeJS.Timeout | null = null;
   private rerunTimer: NodeJS.Timeout | null = null;
   private rerunRequested = false;
+  /** Earliest wall-clock time the next cycle may start (honors `retry-after`). */
+  private nextAllowedAt = 0;
 
   constructor(private readonly options: SyncEngineOptions) {}
 
@@ -72,6 +74,15 @@ export class SyncEngine {
   }
 
   disconnect(): void {
+    // Account-scoped state must not survive sign-out: a newly authenticated
+    // account's first sync cycle must not inherit the previous account's
+    // rate-limit backoff deadline or a pending deferred rerun.
+    this.nextAllowedAt = 0;
+    if (this.rerunTimer) {
+      clearTimeout(this.rerunTimer);
+      this.rerunTimer = null;
+    }
+    this.rerunRequested = false;
     this.update({ ...INITIAL_STATUS });
   }
 
@@ -119,6 +130,13 @@ export class SyncEngine {
     // While account deletion or a workspace restore pauses sync there is no
     // client. Do not start a cycle or reset the last meaningful status.
     if (!this.options.getClient()) return Promise.resolve(this.status);
+    // Honor the server's backoff: a rate-limited client waits until the
+    // advertised time instead of re-hitting the API every minute.
+    const waitMs = this.nextAllowedAt - Date.now();
+    if (waitMs > 0) {
+      this.scheduleBackoffRerun(waitMs);
+      return Promise.resolve(this.status);
+    }
     if (this.inFlight) {
       // Do not lose a local-change notification that arrives during a long
       // request. Run one more cycle as soon as this one drains.
@@ -137,6 +155,18 @@ export class SyncEngine {
       }
     });
     return this.inFlight;
+  }
+
+  /** Schedule one deferred cycle after the server's requested delay. */
+  private scheduleBackoffRerun(waitMs: number): void {
+    if (this.rerunTimer) clearTimeout(this.rerunTimer);
+    this.rerunTimer = setTimeout(() => {
+      this.rerunTimer = null;
+      if (this.options.getClient() && Date.now() >= this.nextAllowedAt) {
+        void this.syncNow("retry-after");
+      }
+    }, waitMs + 500);
+    this.rerunTimer.unref?.();
   }
 
   idle(): Promise<void> {
@@ -235,13 +265,27 @@ export class SyncEngine {
           });
           return this.status;
         }
-        // Expected intermediate states: the server is mid-replication or a
-        // previous request with the same idempotency key is still in flight.
-        // These are progress, never failures — surfacing them as "Sync needs
-        // attention" would mislead the user about a healthy sync.
-        if (error.code === "replication_in_progress" || error.code === "request_in_progress") {
+        // Expected intermediate states: the server is mid-replication, a
+        // previous request with the same idempotency key is still in flight,
+        // or the workspace locks are contended. These are progress, never
+        // failures — surfacing them as "Sync needs attention" would mislead
+        // the user about a healthy sync.
+        if (
+          error.code === "replication_in_progress" ||
+          error.code === "request_in_progress" ||
+          error.code === "sync_in_progress"
+        ) {
           this.update({ phase: "syncing", lastError: null });
           this.options.log(`[sync] transient (${error.code}); retrying next cycle`);
+          return this.status;
+        }
+        // The server asked for a delay: wait until the advertised time instead
+        // of hammering the API at the fixed interval.
+        if (error.retryAfterSeconds != null && error.retryAfterSeconds > 0) {
+          this.nextAllowedAt = Date.now() + error.retryAfterSeconds * 1_000;
+          this.scheduleBackoffRerun(error.retryAfterSeconds * 1_000);
+          this.update({ phase: "error", lastError: error.message });
+          this.options.log(`[sync] rate limited; retrying in ${error.retryAfterSeconds}s`);
           return this.status;
         }
         // A network timeout can simply mean the server is busy (the first

@@ -280,4 +280,40 @@ test.describe("notification centre", () => {
       await deleteProject(request, project.id);
     }
   });
+
+  test("the bell renders with the sidebar before collaboration status resolves", async ({
+    page,
+  }) => {
+    // A slow collaboration status must never delay the notification entry:
+    // its visibility is the synchronous startup auth flag.
+    await page.route("**/api/collaboration/status", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await route.fulfill({ json: { enabled: true } });
+    });
+    await page.route("**/api/shared-projects", (route) =>
+      route.fulfill({ json: { projectIds: [], pendingProjects: [], roles: [] } }),
+    );
+    await page.route("**/api/invites", (route) => route.fulfill({ json: { invites: [] } }));
+    await page.route("**/api/notifications", (route) =>
+      route.fulfill({ json: { notifications: [] } }),
+    );
+
+    await installDesktopBridge(page, { syncPhase: "idle" });
+    await page.goto("/");
+
+    // The bell is visible immediately, alongside the rest of the sidebar.
+    await expect(page.getByRole("button", { name: /Notifications/ })).toBeVisible({
+      timeout: 1_000,
+    });
+  });
+
+  test("unauthenticated workspaces render the sidebar without the notification entry", async ({
+    page,
+  }) => {
+    await installDesktopBridge(page, { syncPhase: "idle", authenticated: false });
+    await page.goto("/");
+
+    await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Notifications/ })).toHaveCount(0);
+  });
 });

@@ -224,7 +224,7 @@ export function TaskDependenciesSection({
               autoFocus
               value={query}
               onChange={(event) => void searchCandidates(event.target.value)}
-              placeholder="Search tasks by title…"
+              placeholder="Search tasks by title or ID…"
               aria-label="Search tasks to depend on"
               className="h-8 bg-card/60 pl-8 text-[12.5px]"
             />

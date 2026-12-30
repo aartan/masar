@@ -35,11 +35,13 @@ const initialBoardSorts = ipcRenderer.sendSync("masar:get-board-sorts") as Recor
   string,
   BoardSortPreference
 >;
+const initialAuthenticated = ipcRenderer.sendSync("masar:get-auth") as boolean;
 
 contextBridge.exposeInMainWorld("masarDesktop", {
   initialTheme,
   initialSidebarState,
   initialBoardSorts,
+  initialAuthenticated,
   platform: process.platform,
   setTheme: (theme: ThemePreference) => invoke<ThemePreference>("masar:set-theme", theme),
   setSidebarState: (patch: SidebarStatePatch) => invoke<void>("masar:set-sidebar-state", patch),

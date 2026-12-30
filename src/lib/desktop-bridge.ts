@@ -87,6 +87,13 @@ export interface BackupRecoverResult {
 export interface MasarDesktopBridge {
   /** Synchronous startup value so the correct theme paints immediately. */
   initialTheme: ThemePreference;
+  /**
+   * Synchronous startup value: whether a premium session (stored credentials)
+   * existed when the window loaded. Lets the sidebar render deterministically
+   * — the notification entry appears for signed-in accounts without waiting
+   * for any async collaboration or status fetch.
+   */
+  initialAuthenticated: boolean;
   /** Synchronous startup value so the sidebar restores its state without a flash. */
   initialSidebarState: SidebarState;
   /** Synchronous startup value so boards restore their sort preferences without a flash. */

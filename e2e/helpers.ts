@@ -198,10 +198,12 @@ export async function installDesktopBridge(
     /** Boot status for the first sync of a freshly signed-in account. */
     initialSync?: boolean;
     lastError?: string | null;
+    /** Synchronous startup auth flag the sidebar reads before first render. */
+    authenticated?: boolean;
   } = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ premiumStatus, disconnected, syncPhase, initialSync, lastError }) => {
+    ({ premiumStatus, disconnected, syncPhase, initialSync, lastError, authenticated }) => {
       const syncStatus = (
         phase: string,
         initialSyncFlag = false,
@@ -250,6 +252,7 @@ export async function installDesktopBridge(
       };
       testWindow.masarDesktop = {
         initialTheme: "system",
+        initialAuthenticated: authenticated ?? true,
         initialSidebarState: {
           collapsedProjects: [],
           collapsedFolders: [],
@@ -329,6 +332,7 @@ export async function installDesktopBridge(
       syncPhase: options.syncPhase ?? "idle",
       initialSync: options.initialSync ?? false,
       lastError: options.lastError ?? null,
+      authenticated: options.authenticated ?? true,
     },
   );
 }

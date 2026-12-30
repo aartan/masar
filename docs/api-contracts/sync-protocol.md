@@ -183,6 +183,7 @@ Deleting an account that owns shared projects is rejected with 409
 | `invite`            | The invited account, when it already exists.                                                                                                                                     |
 | `role_changed`      | The member whose role changed.                                                                                                                                                   |
 | `removed`           | The removed member.                                                                                                                                                              |
+| `left`              | The member who removed themselves (voluntary leave).                                                                                                                             |
 | `owner_transferred` | The previous owner and the new owner.                                                                                                                                            |
 
 Notification payload fields: `comment`/`reply` notifications carry
@@ -197,7 +198,7 @@ or comment no longer exists there (deleted content, or access revoked after
 the notification was created) — clients must degrade gracefully when either
 field is missing (older servers omit them entirely). `actorName` falls back to
 "Deleted account" when the commenter's account is gone. Informational types
-(`removed`, `role_changed`, `owner_transferred`) carry no navigable target:
+(`removed`, `left`, `role_changed`, `owner_transferred`) carry no navigable target:
 clients mark them read without resolving a destination; `boardName` and
 `commentPreview` are `null` for them.
 

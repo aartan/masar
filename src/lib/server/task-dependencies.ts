@@ -3,6 +3,7 @@ import { and, asc, eq, ne, not, inArray, or, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, projects, taskDependencies, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
+import { normalizeTaskCode } from "@/lib/server/task-codes";
 import type { TaskDependencyCandidate, TaskDependencyInfo } from "@/lib/types";
 import { assertTaskWritable, requireProject, requireTask } from "./queries";
 
@@ -172,6 +173,11 @@ export async function listDependencyCandidates(
   await requireTask(database, taskId, ownerId);
 
   const pattern = `%${normalized.replace(/[\\%_]/g, "\\$&")}%`;
+  // Task identifiers match the global search: the stored code tolerates the
+  // `MAS-` prefix, case and hyphen/space variations, and an exact raw task id
+  // always resolves.
+  const codeTerm = normalizeTaskCode(normalized);
+  const codePattern = `%${codeTerm.replace(/[\\%_]/g, "\\$&")}%`;
   const existingTargets = database
     .select({ id: taskDependencies.dependsOnTaskId })
     .from(taskDependencies)
@@ -201,6 +207,8 @@ export async function listDependencyCandidates(
         or(
           sql`lower(${tasks.title}) like lower(${pattern}) escape '\\'`,
           sql`lower(coalesce(${tasks.description}, '')) like lower(${pattern}) escape '\\'`,
+          codeTerm.length > 0 ? sql`${tasks.code} like ${codePattern} escape '\\'` : undefined,
+          sql`lower(${tasks.id}) = lower(${normalized})`,
         ),
       ),
     )

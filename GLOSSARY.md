@@ -77,6 +77,11 @@ skill). Deliberately free of implementation details.
   (exactly one; full access and membership management), **editor** (full
   read/write on content), **viewer** (read-only; may comment). Roles apply to
   everything inside the project; there are no per-entity permissions.
+- **Access gate** — the derived, UX-only read/write posture the desktop shows
+  for a workspace user on a project or space: combines local rules (an
+  archived project) with the cached premium Role and revocation state. Never
+  authoritative — the premium API enforces every rule — and an unresolved
+  Role always gates as read-only, never as owner.
 - **Invitation** — a pending, expiring, email-keyed offer to join a shared
   project with a proposed role. Claimable only by the matching authenticated
   account with an active subscription; acceptance creates membership.

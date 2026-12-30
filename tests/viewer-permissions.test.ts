@@ -8,7 +8,7 @@ import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { acceptInvite, resolveProjectRole, workspaceRole } from "@/lib/server/collaboration";
 import type { CollaborationClient, RemoteMember } from "@/lib/server/premium-collaboration";
 import { createProject } from "@/lib/server/projects";
-import { boardReadOnly } from "@/lib/viewer-readonly";
+import { boardReadOnly, canManageProject } from "@/lib/viewer-readonly";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
 const ME = "premium-user-123";
@@ -192,6 +192,21 @@ describe("boardReadOnly", () => {
 
   it("keeps archived projects read-only regardless of role", () => {
     expect(boardReadOnly({ archived: true, role: "editor", resolved: true })).toBe(true);
+  });
+});
+
+describe("canManageProject", () => {
+  it("grants management only to a settled owner or a resolved unshared project", () => {
+    expect(canManageProject("owner", true)).toBe(true);
+    expect(canManageProject("editor", true)).toBe(false);
+    expect(canManageProject("viewer", true)).toBe(false);
+    expect(canManageProject(null, true)).toBe(true);
+  });
+
+  it("never grants management while the role is unresolved", () => {
+    expect(canManageProject(null, false)).toBe(false);
+    expect(canManageProject(undefined, false)).toBe(false);
+    expect(canManageProject(undefined, true)).toBe(false);
   });
 });
 

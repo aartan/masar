@@ -105,6 +105,7 @@ import {
 } from "@/lib/use-sidebar-navigation";
 import { useSyncStatus } from "@/lib/use-sync-status";
 import { useSharedProjects } from "@/lib/use-shared-projects";
+import { canManageProject } from "@/lib/viewer-readonly";
 import type { BoardSummary, FolderSummary, ProjectSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -1169,12 +1170,17 @@ function SortableProjectGroup({
 
   // Viewers cannot create content in the project; only the owner may manage
   // it (rename, archive). The cached membership role is missing for unshared
-  // local projects, which the workspace user owns by definition. The API
-  // still enforces every rule server-side.
-  const { roles } = useSharedProjects();
+  // local projects, which the workspace user owns by definition — but only
+  // once the shared-project store has settled. An unresolved role never
+  // implicitly grants owner permissions. The API still enforces every rule
+  // server-side.
+  const { roles, sharedProjectIds, loaded } = useSharedProjects();
   const role = roles.get(project.id);
   const viewerRole = role === "viewer";
-  const canManageProject = role === undefined || role === "owner";
+  const canManage = canManageProject(
+    role ?? null,
+    loaded && (role !== undefined || !sharedProjectIds.has(project.id)),
+  );
 
   React.useEffect(() => {
     if (wasRenamingRef.current && !renaming) labelRef.current?.focus();
@@ -1182,7 +1188,7 @@ function SortableProjectGroup({
   }, [renaming]);
 
   function requestRename() {
-    if (!canManageProject) return;
+    if (!canManage) return;
     renameRequestedRef.current = true;
     renameControls.startRename("project", project.id);
   }
@@ -1210,7 +1216,7 @@ function SortableProjectGroup({
             onSelect: () => onCreateFolder(null),
           },
         ]),
-    ...(canManageProject
+    ...(canManage
       ? [
           {
             key: "rename",
@@ -1712,11 +1718,14 @@ function ArchivedSection({
   const [open, setOpen] = React.useState(false);
   // Restore and delete are owner-only for shared projects (matching the
   // server-side gate); unshared projects have no cached role and belong to
-  // the workspace user.
-  const { roles } = useSharedProjects();
+  // the workspace user — granted only once the store has settled.
+  const { roles, sharedProjectIds, loaded } = useSharedProjects();
   const canManage = (project: ProjectSummary) => {
     const role = roles.get(project.id);
-    return role === undefined || role === "owner";
+    return canManageProject(
+      role ?? null,
+      loaded && (role !== undefined || !sharedProjectIds.has(project.id)),
+    );
   };
   return (
     <div className="mt-3 border-t border-sidebar-border/60 pt-2">

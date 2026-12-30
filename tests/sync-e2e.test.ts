@@ -17,7 +17,7 @@ import { createProject } from "@/lib/server/projects";
 import { createTask, updateTask } from "@/lib/server/tasks";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
 import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
-import { keepLocalConflict, listSyncConflicts } from "@/sync/local";
+import { keepLocalConflict, listSyncConflicts } from "@/sync/conflicts";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
 /**

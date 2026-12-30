@@ -14,7 +14,7 @@ import { createColumn } from "@/lib/server/columns";
 import { workspaceRole } from "@/lib/server/collaboration";
 import { createProject } from "@/lib/server/projects";
 import { createTask, updateTask } from "@/lib/server/tasks";
-import { applyRemoteChanges } from "@/sync/local";
+import { applyRemoteChanges } from "@/sync/apply";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
 const ME = "premium-user-123";

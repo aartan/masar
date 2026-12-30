@@ -17,11 +17,13 @@ protocol looks the way it does.
   write around the triggers: any new table that syncs needs outbox capture.
 - **The sync engine runs in Electron main** (`desktop/src/premium/sync-engine.ts`)
   and talks only to the loopback API (`/api/sync/*`: state, pending, prepare,
-  apply, ack) via `localRequest`. The local API is the only writer to SQLite.
+  apply, ack) through the typed `LocalSyncClient`
+  (`desktop/src/premium/local-sync.ts`). The local API is the only writer to
+  SQLite.
 - **Remote client** (`desktop/src/premium/client.ts`) talks to `masar-api`:
   `GET/POST /v1/sync/changes`, `/v1/sync/conflicts*`, `/v1/sync/restore*`.
 - **Entities:** project, folder, board, column, task, label, task_label,
-  subtask, comment, whiteboard, note, task_image (`src/sync/local.ts`).
+  subtask, comment, whiteboard, note, task_image (`src/sync/contract.ts`).
 
 ## Invariants — do not break these
 
@@ -51,8 +53,10 @@ protocol looks the way it does.
 ## Workflow for sync changes
 
 1. State the invariants your change touches and how it preserves each one.
-2. Follow the existing layering: SQLite/triggers → `src/sync/local.ts` →
-   `/api/sync` routes → `sync-engine.ts` → `PremiumApiClient` → `masar-api`.
+2. Follow the existing layering: SQLite/triggers → `src/sync/` modules
+   (`contract.ts` types and validation, `outbox.ts`, `apply.ts`,
+   `conflicts.ts`, `bootstrap.ts`) → `/api/sync` routes → `sync-engine.ts`
+   (via `local-sync.ts`) → `PremiumApiClient` → `masar-api`.
 3. Mirror any change here against the sibling `masar-api` repo
    (`../masar-api`) — the desktop and API must agree on the wire contract.
    If they drift, both tests and production sync break.

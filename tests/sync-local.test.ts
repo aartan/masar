@@ -23,17 +23,14 @@ import { createSubtask } from "@/lib/server/subtasks";
 import { createComment } from "@/lib/server/comments";
 import { deriveTaskCode } from "@/lib/server/task-codes";
 import { updateProject } from "@/lib/server/projects";
+import { applyRemoteChanges } from "@/sync/apply";
 import {
-  acknowledgeChanges,
   applyCloudConflict,
-  applyRemoteChanges,
-  getSyncState,
   keepLocalConflict,
-  listPendingChanges,
   listSyncConflicts,
-  prepareSync,
   recordSyncConflicts,
-} from "@/sync/local";
+} from "@/sync/conflicts";
+import { acknowledgeChanges, getSyncState, listPendingChanges, prepareSync } from "@/sync/outbox";
 import type { BoardSummary } from "@/lib/types";
 import { pngDataUrl } from "./helpers/image-fixtures";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";

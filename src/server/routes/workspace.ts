@@ -5,7 +5,8 @@ import { getDb } from "@/db";
 import { handleRouteError, jsonOk } from "@/lib/api";
 import { requireApiUser } from "@/lib/server/auth";
 import { imageStorageEnabled } from "@/lib/server/images";
-import { getSyncState, listPendingChanges } from "@/sync/local";
+import { pendingChangesQuerySchema } from "@/sync/contract";
+import { getSyncState, listPendingChanges } from "@/sync/outbox";
 
 export const workspaceRoutes = new Hono();
 
@@ -62,15 +63,8 @@ workspaceRoutes.get("/sync/state", async (_c) => {
 
 workspaceRoutes.get("/sync/pending", async (c) => {
   try {
-    const after = Number(c.req.query("after") ?? 0);
-    const limit = Number(c.req.query("limit") ?? 200);
-    if (!Number.isInteger(after) || after < 0) {
-      return jsonOk({ error: "after must be a non-negative integer" }, 400);
-    }
-    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
-      return jsonOk({ error: "limit must be between 1 and 1000" }, 400);
-    }
-    return jsonOk({ changes: await listPendingChanges(after, limit) });
+    const query = pendingChangesQuerySchema.parse(c.req.query());
+    return jsonOk({ changes: await listPendingChanges(query.after, query.limit) });
   } catch (error) {
     return handleRouteError(error);
   }

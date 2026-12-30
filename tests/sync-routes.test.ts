@@ -9,7 +9,7 @@ import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard, getBoardDetail } from "@/lib/server/boards";
 import { createTask } from "@/lib/server/tasks";
 import { deriveTaskCode } from "@/lib/server/task-codes";
-import { listPendingChanges } from "@/sync/local";
+import { listPendingChanges } from "@/sync/outbox";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
 let test: TestDatabase;

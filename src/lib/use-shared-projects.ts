@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { api } from "@/lib/client-api";
+import { coalesceLatest } from "@/lib/coalesce-latest";
 import type { CollaboratorRole } from "@/lib/server/premium-collaboration";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 
@@ -54,7 +55,6 @@ const EMPTY: Omit<CollaborationStatus, "refresh"> = {
 
 let current: Omit<CollaborationStatus, "refresh"> = EMPTY;
 const listeners = new Set<() => void>();
-let refreshPromise: Promise<void> | null = null;
 
 /** The workspace user's currently cached shared project ids (module store). */
 export function currentSharedProjectIds(): Set<string> {
@@ -62,47 +62,48 @@ export function currentSharedProjectIds(): Set<string> {
 }
 
 export function refreshSharedProjects(): Promise<void> {
-  if (refreshPromise) return refreshPromise;
-  refreshPromise = (async () => {
-    const status = await api<{ enabled: boolean }>("/api/collaboration/status").catch(() => null);
-    const enabled = status?.enabled ?? false;
-    const [shared, invites] = await Promise.all([
-      api<{
-        projectIds: string[];
-        pendingProjects: PendingSharedProject[];
-        roles: Array<{ projectId: string; role: CollaboratorRole }>;
-      }>("/api/shared-projects").catch(() => null),
-      // The invite proxy requires a premium session; never call it in a
-      // workspace without collaboration enabled.
-      enabled ? api<{ invites: SharedInvite[] }>("/api/invites").catch(() => null) : null,
-    ]);
-    const nextSharedIds = shared ? new Set(shared.projectIds) : current.sharedProjectIds;
-    current = {
-      enabled,
-      loaded: shared !== null || current.loaded,
-      sharedProjectIds: nextSharedIds,
-      pendingProjects: shared?.pendingProjects ?? [],
-      // A transient fetch failure keeps the previous roles and shared ids:
-      // wiping them would reopen owner actions for viewers and must never
-      // happen on a failed refresh. First load failure stays unresolved.
-      roles: shared
-        ? new Map((shared.roles ?? []).map((entry) => [entry.projectId, entry.role]))
-        : current.roles,
-      // A transient invite-fetch failure keeps the previous list rather than
-      // hiding the banner. Invitations for projects the user is already a
-      // member of are consumed: filter them locally so a lagging premium
-      // list cannot resurrect an accepted invitation.
-      invites: (invites?.invites ?? current.invites).filter(
-        (invite) => !nextSharedIds.has(invite.projectId),
-      ),
-    };
-    for (const listener of listeners) listener();
-  })()
-    .catch(() => undefined)
-    .finally(() => {
-      refreshPromise = null;
-    });
-  return refreshPromise;
+  return coalesceLatest("shared-projects", async () => {
+    try {
+      const status = await api<{ enabled: boolean }>("/api/collaboration/status").catch(() => null);
+      const enabled = status?.enabled ?? false;
+      const [shared, invites] = await Promise.all([
+        api<{
+          projectIds: string[];
+          pendingProjects: PendingSharedProject[];
+          roles: Array<{ projectId: string; role: CollaboratorRole }>;
+        }>("/api/shared-projects").catch(() => null),
+        // The invite proxy requires a premium session; never call it in a
+        // workspace without collaboration enabled.
+        enabled ? api<{ invites: SharedInvite[] }>("/api/invites").catch(() => null) : null,
+      ]);
+      const nextSharedIds = shared ? new Set(shared.projectIds) : current.sharedProjectIds;
+      current = {
+        enabled,
+        loaded: shared !== null || current.loaded,
+        sharedProjectIds: nextSharedIds,
+        pendingProjects: shared?.pendingProjects ?? [],
+        // A transient fetch failure keeps the previous roles and shared ids:
+        // wiping them would reopen owner actions for viewers and must never
+        // happen on a failed refresh. First load failure stays unresolved.
+        roles: shared
+          ? new Map((shared.roles ?? []).map((entry) => [entry.projectId, entry.role]))
+          : current.roles,
+        // A transient invite-fetch failure keeps the previous list rather than
+        // hiding the banner. Invitations for projects the user is already a
+        // member of are consumed: filter them locally so a lagging premium
+        // list cannot resurrect an accepted invitation.
+        invites: (invites?.invites ?? current.invites).filter(
+          (invite) => !nextSharedIds.has(invite.projectId),
+        ),
+      };
+      for (const listener of listeners) listener();
+    } catch {
+      // The individual fetches above already degrade to the previous cached
+      // state; nothing else can throw. This guarantee keeps the refresh
+      // promise from ever rejecting, for the first caller and for callers
+      // chained onto a trailing rerun alike.
+    }
+  });
 }
 
 export function useSharedProjects(): CollaborationStatus {

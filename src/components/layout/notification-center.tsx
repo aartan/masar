@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { api, errorMessage } from "@/lib/client-api";
+import { coalesceLatest } from "@/lib/coalesce-latest";
 import { formatRelative } from "@/lib/dates";
 import {
   composeVisibleNotifications,
@@ -99,53 +100,41 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   } | null>(null);
   const [promptBusy, setPromptBusy] = React.useState(false);
 
-  const loadInFlightRef = React.useRef<Promise<void> | null>(null);
-  const loadRerunRef = React.useRef(false);
-
   // Event-driven refreshes can overlap (SSE broadcast + sync completion
   // arrive within milliseconds of each other). Coalesce them into one
-  // in-flight request: triggers that arrive during a fetch only set the
-  // rerun flag, and the fetch loop runs one trailing pass so the final
-  // state always reflects the latest event without parallel requests.
+  // in-flight request; triggers that arrive during a fetch schedule exactly
+  // one trailing pass, so the final state always reflects the latest event
+  // without parallel requests. The registry keeps the latest callback, so a
+  // trailing rerun uses the freshest closure.
   const load = React.useCallback(() => {
     if (!enabled) return;
-    if (loadInFlightRef.current) {
-      loadRerunRef.current = true;
-      return;
-    }
-    const run = (async () => {
-      do {
-        loadRerunRef.current = false;
-        try {
-          const result = await api<{
-            notifications: NotificationRow[];
-            dismissedInviteIds?: string[];
-          }>("/api/notifications");
-          setNotifications(result.notifications);
-          setDismissedInviteIds(new Set(result.dismissedInviteIds ?? []));
-          setUnread(result.notifications.filter((notification) => !notification.read).length);
-          // Membership-affecting notifications are the durable record of a
-          // permission change (SSE has no replay): refresh the affected
-          // project's membership cache once per notification.
-          for (const notification of result.notifications) {
-            if (
-              (notification.type === "role_changed" ||
-                notification.type === "removed" ||
-                notification.type === "owner_transferred") &&
-              notification.projectId
-            ) {
-              refreshMembershipForNotification(notification.id, notification.projectId);
-            }
+    return coalesceLatest("notifications", async () => {
+      try {
+        const result = await api<{
+          notifications: NotificationRow[];
+          dismissedInviteIds?: string[];
+        }>("/api/notifications");
+        setNotifications(result.notifications);
+        setDismissedInviteIds(new Set(result.dismissedInviteIds ?? []));
+        setUnread(result.notifications.filter((notification) => !notification.read).length);
+        // Membership-affecting notifications are the durable record of a
+        // permission change (SSE has no replay): refresh the affected
+        // project's membership cache once per notification.
+        for (const notification of result.notifications) {
+          if (
+            (notification.type === "role_changed" ||
+              notification.type === "removed" ||
+              notification.type === "owner_transferred") &&
+            notification.projectId
+          ) {
+            refreshMembershipForNotification(notification.id, notification.projectId);
           }
-        } catch {
-          setNotifications([]);
-          setUnread(0);
         }
-      } while (loadRerunRef.current);
-    })().finally(() => {
-      loadInFlightRef.current = null;
+      } catch {
+        setNotifications([]);
+        setUnread(0);
+      }
     });
-    loadInFlightRef.current = run;
   }, [enabled]);
 
   React.useEffect(() => {

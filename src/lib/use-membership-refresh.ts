@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { api } from "@/lib/client-api";
+import { coalesceLatest } from "@/lib/coalesce-latest";
 import type { CollaboratorRole } from "@/lib/viewer-readonly";
 import { currentSharedProjectIds, refreshSharedProjects } from "@/lib/use-shared-projects";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
@@ -9,9 +10,6 @@ export interface MembershipRefreshResult {
   role: CollaboratorRole | null;
   resolved: boolean;
 }
-
-const refreshPromises = new Map<string, Promise<MembershipRefreshResult>>();
-const refreshRerun = new Set<string>();
 
 /**
  * Refresh one project's membership cache from the premium API (authoritative)
@@ -24,26 +22,14 @@ const refreshRerun = new Set<string>();
  * authority.
  */
 export function refreshProjectMembership(projectId: string): Promise<MembershipRefreshResult> {
-  const existing = refreshPromises.get(projectId);
-  if (existing) {
-    refreshRerun.add(projectId);
-    return existing;
-  }
-  const run = (async () => {
+  return coalesceLatest(`project-membership:${projectId}`, async () => {
     const result = await api<MembershipRefreshResult>(
       `/api/projects/${projectId}/members/refresh`,
       { method: "POST" },
     ).catch(() => ({ role: null as CollaboratorRole | null, resolved: false }));
     void refreshSharedProjects();
     return result;
-  })().finally(() => {
-    refreshPromises.delete(projectId);
-    if (refreshRerun.delete(projectId)) {
-      void refreshProjectMembership(projectId);
-    }
   });
-  refreshPromises.set(projectId, run);
-  return run;
 }
 
 const MEMBERSHIP_REFRESH_MIN_INTERVAL_MS = 30_000;

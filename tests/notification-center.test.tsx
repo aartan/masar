@@ -27,10 +27,10 @@ vi.mock("@/lib/use-membership-refresh", () => ({
   refreshMembershipForNotification: vi.fn(),
 }));
 
-function remoteRow(id: string) {
+function remoteRow(id: string, type = "comment") {
   return {
     id,
-    type: "comment",
+    type,
     actorName: "Alice",
     projectId: "p1",
     projectName: "Shared",
@@ -63,6 +63,11 @@ beforeEach(() => {
     ],
     refresh: vi.fn(),
   });
+  // The desktop bridge's synchronous startup auth flag: an authenticated
+  // workspace. Tests that need an unauthenticated workspace override it.
+  (window as unknown as { masarDesktop?: unknown }).masarDesktop = {
+    initialAuthenticated: true,
+  };
   apiMock.mockImplementation(async (path: string) => {
     if (path === "/api/notifications") {
       return { notifications: [remoteRow("n-1")], dismissedInviteIds: [] };
@@ -131,5 +136,107 @@ describe("NotificationCenter", () => {
         }),
       ),
     );
+  });
+
+  it("says 'You left' for a voluntary leave and 'You were removed' for a removal", async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") {
+        return {
+          notifications: [remoteRow("n-left", "left"), remoteRow("n-removed", "removed")],
+          dismissedInviteIds: [],
+        };
+      }
+      return { ok: true };
+    });
+    useSharedProjectsMock.mockReturnValue({
+      enabled: true,
+      loaded: true,
+      sharedProjectIds: new Set(["p1"]),
+      invites: [],
+      refresh: vi.fn(),
+    });
+    renderCenter();
+
+    const trigger = await screen.findByTitle("Notifications (2 unread)");
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+    expect(await screen.findByText("You left Shared")).toBeDefined();
+    expect(screen.getByText("You were removed from Shared")).toBeDefined();
+  });
+
+  it("marks a voluntary-leave notification read without navigating", async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") {
+        return { notifications: [remoteRow("n-left", "left")], dismissedInviteIds: [] };
+      }
+      return { ok: true };
+    });
+    useSharedProjectsMock.mockReturnValue({
+      enabled: true,
+      loaded: true,
+      sharedProjectIds: new Set(["p1"]),
+      invites: [],
+      refresh: vi.fn(),
+    });
+    renderCenter();
+
+    const trigger = await screen.findByTitle("Notifications (1 unread)");
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByText("You left Shared"));
+
+    await waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith(
+        "/api/notifications/n-left/read",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+  });
+
+  it("renders the bell before collaboration state resolves, without fetching notifications", () => {
+    // The shared-project store is still unresolved (first load in flight): the
+    // bell must already be in the initial render, and no notification fetch
+    // may fire while collaboration is unknown.
+    useSharedProjectsMock.mockReturnValue({
+      enabled: false,
+      loaded: false,
+      sharedProjectIds: new Set<string>(),
+      invites: [],
+      refresh: vi.fn(),
+    });
+    renderCenter();
+
+    expect(screen.getByTitle("Notifications (0 unread)")).toBeDefined();
+    expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the bell for authenticated accounts without collaboration", async () => {
+    useSharedProjectsMock.mockReturnValue({
+      enabled: false,
+      loaded: true,
+      sharedProjectIds: new Set<string>(),
+      invites: [],
+      refresh: vi.fn(),
+    });
+    renderCenter();
+
+    expect(await screen.findByTitle("Notifications (0 unread)")).toBeDefined();
+    expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it("hides the bell for unauthenticated workspaces", () => {
+    (window as unknown as { masarDesktop?: unknown }).masarDesktop = {
+      initialAuthenticated: false,
+    };
+    // Unauthenticated workspaces have collaboration disabled: no fetching.
+    useSharedProjectsMock.mockReturnValue({
+      enabled: false,
+      loaded: true,
+      sharedProjectIds: new Set<string>(),
+      invites: [],
+      refresh: vi.fn(),
+    });
+    const { container } = renderCenter();
+    expect(container.innerHTML).toBe("");
+    expect(apiMock).not.toHaveBeenCalled();
   });
 });

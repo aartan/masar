@@ -299,6 +299,61 @@ describe("task dependencies service", () => {
       expect(await listDependencyCandidates(tasks[0]!.id, "", owner.id, test.db)).toEqual([]);
       expect(await listDependencyCandidates(tasks[0]!.id, "  ", owner.id, test.db)).toEqual([]);
     });
+
+    it("finds a candidate by its formatted task code", async () => {
+      const { tasks } = await makeBoardWithTasks(["Alpha", "Unrelated"]);
+      const target = await getTaskDetail(tasks[0]!.id, owner.id, test.db);
+      const code = target.code!;
+      expect(code).toMatch(/^MAS-/);
+
+      const results = await listDependencyCandidates(tasks[1]!.id, code, owner.id, test.db);
+      expect(results).toHaveLength(1);
+      expect(results[0]!.taskId).toBe(tasks[0]!.id);
+    });
+
+    it("finds a candidate by a bare lowercase task code", async () => {
+      const { tasks } = await makeBoardWithTasks(["Alpha", "Unrelated"]);
+      const target = await getTaskDetail(tasks[0]!.id, owner.id, test.db);
+      const bare = target.code!.slice("MAS-".length).toLowerCase();
+
+      const results = await listDependencyCandidates(tasks[1]!.id, bare, owner.id, test.db);
+      expect(results).toHaveLength(1);
+      expect(results[0]!.taskId).toBe(tasks[0]!.id);
+    });
+
+    it("finds a candidate by its raw task id", async () => {
+      const { tasks } = await makeBoardWithTasks(["Alpha", "Unrelated"]);
+      const results = await listDependencyCandidates(tasks[1]!.id, tasks[0]!.id, owner.id, test.db);
+      expect(results).toHaveLength(1);
+      expect(results[0]!.taskId).toBe(tasks[0]!.id);
+    });
+
+    it("returns no results for an unknown task code", async () => {
+      const { tasks } = await makeBoardWithTasks(["Alpha", "Unrelated"]);
+      const results = await listDependencyCandidates(tasks[1]!.id, "MAS-ZZZZZZ", owner.id, test.db);
+      expect(results).toEqual([]);
+    });
+
+    it("still excludes self, existing targets and cycle-forming tasks when searching by code", async () => {
+      const { tasks } = await makeBoardWithTasks(["Alpha", "Beta"]);
+      const alpha = await getTaskDetail(tasks[0]!.id, owner.id, test.db);
+      const beta = await getTaskDetail(tasks[1]!.id, owner.id, test.db);
+      // Beta depends on Alpha.
+      await createTaskDependency(tasks[1]!.id, tasks[0]!.id, owner.id, test.db);
+
+      // Searching by Alpha's code from Beta excludes the existing target.
+      expect(await listDependencyCandidates(tasks[1]!.id, alpha.code!, owner.id, test.db)).toEqual(
+        [],
+      );
+      // Searching by its own code excludes self.
+      expect(await listDependencyCandidates(tasks[1]!.id, beta.code!, owner.id, test.db)).toEqual(
+        [],
+      );
+      // Searching by Beta's code from Alpha would close a cycle.
+      expect(await listDependencyCandidates(tasks[0]!.id, beta.code!, owner.id, test.db)).toEqual(
+        [],
+      );
+    });
   });
 
   describe("read model", () => {

@@ -57,6 +57,8 @@ function notificationCopy(notification: NotificationRow): string {
       return `Your role in ${notification.projectName ?? "a shared project"} changed`;
     case "removed":
       return `You were removed from ${notification.projectName ?? "a shared project"}`;
+    case "left":
+      return `You left ${notification.projectName ?? "a shared project"}`;
     case "owner_transferred":
       return `${notification.projectName ?? "A shared project"} changed ownership`;
     default:
@@ -124,6 +126,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
           if (
             (notification.type === "role_changed" ||
               notification.type === "removed" ||
+              notification.type === "left" ||
               notification.type === "owner_transferred") &&
             notification.projectId
           ) {
@@ -155,7 +158,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   // member anymore (removed), or the event concerns membership/ownership
   // itself. Clicking marks them read — never navigate, never resolve a
   // project, never show an "unavailable" warning.
-  const INFORMATIONAL_TYPES = new Set(["removed", "role_changed", "owner_transferred"]);
+  const INFORMATIONAL_TYPES = new Set(["removed", "left", "role_changed", "owner_transferred"]);
 
   async function openNotification(notification: NotificationRow) {
     // Navigation proceeds immediately: leave the menu behind so the
@@ -406,7 +409,11 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     [visibleNotifications],
   );
 
-  if (!enabled) return null;
+  // Visibility is the synchronous startup authentication state from the
+  // desktop bridge, so the bell renders with the sidebar's first frame —
+  // never gated on async collaboration status. Notification fetching stays
+  // gated on `enabled` inside `load`.
+  if (!window.masarDesktop?.initialAuthenticated) return null;
 
   const readCount = visibleNotifications.filter(
     (notification) => notification.read && notification.type !== "invite",

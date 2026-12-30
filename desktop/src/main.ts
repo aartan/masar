@@ -1414,6 +1414,13 @@ function registerIpc(): void {
     event.returnValue = readBoardSorts();
   });
 
+  // Synchronous so the sidebar can decide (before first render) whether to
+  // show the notification entry for the signed-in account. Login and logout
+  // both reload the window, so the preload always reads the fresh session.
+  ipcMain.on("masar:get-auth", (event) => {
+    event.returnValue = Boolean(session);
+  });
+
   ipcMain.handle("masar:set-theme", (_event, value: unknown) => {
     if (value !== "light" && value !== "dark" && value !== "system") {
       throw new Error("Invalid theme preference.");

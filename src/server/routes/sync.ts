@@ -1,103 +1,24 @@
 import { Hono } from "hono";
-import { z } from "zod";
 
 import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/api";
 import { getLocalUser } from "@/lib/server/desktop";
-import { importLocalWorkspace } from "@/sync/import-local";
 import {
-  acknowledgeChanges,
+  ackSchema,
+  applyCloudConflictSchema,
+  applySchema,
+  keepLocalConflictSchema,
+  prepareSchema,
+  recordConflictsSchema,
+} from "@/sync/contract";
+import { importLocalWorkspace } from "@/sync/import-local";
+import { applyRemoteChanges } from "@/sync/apply";
+import {
   applyCloudConflict,
-  applyRemoteChanges,
-  getSyncState,
   keepLocalConflict,
   listSyncConflicts,
-  prepareSync,
   recordSyncConflicts,
-} from "@/sync/local";
-
-const ENTITY_TYPES = [
-  "project",
-  "folder",
-  "board",
-  "column",
-  "task",
-  "label",
-  "task_label",
-  "task_dependency",
-  "subtask",
-  "comment",
-  "whiteboard",
-  "note",
-  "task_image",
-] as const;
-
-const remoteChangeSchema = z.object({
-  entityType: z.enum(ENTITY_TYPES),
-  entityId: z.string().min(1).max(120),
-  deleted: z.boolean(),
-  data: z.record(z.string(), z.unknown()).default({}),
-  updatedAt: z.string().datetime({ offset: true }),
-  revision: z.number().int().nonnegative().optional(),
-  sourceWorkspaceId: z.string().min(1).max(120).nullable().optional(),
-});
-
-const applySchema = z.object({
-  nextRevision: z.number().int().nonnegative(),
-  changes: z.array(remoteChangeSchema).max(2000),
-});
-
-const prepareSchema = z.object({
-  remoteUserId: z.string().min(1).max(120),
-  resetCursor: z.boolean().optional().default(false),
-});
-
-const ackSchema = z.object({
-  throughId: z.number().int().nonnegative(),
-  accepted: z
-    .array(
-      z.object({
-        entityType: z.enum(ENTITY_TYPES),
-        entityId: z.string().min(1).max(120),
-        revision: z.number().int().nonnegative(),
-      }),
-    )
-    .max(2_000)
-    .optional()
-    .default([]),
-});
-
-const remoteConflictSchema = z.object({
-  id: z.string().min(1).max(120),
-  entityType: z.enum(ENTITY_TYPES),
-  entityId: z.string().min(1).max(120),
-  incomingDeleted: z.boolean(),
-  incomingData: z.record(z.string(), z.unknown()).default({}),
-  incomingUpdatedAt: z.string().datetime({ offset: true }),
-  winningDeleted: z.boolean(),
-  winningData: z.record(z.string(), z.unknown()).default({}),
-  winningUpdatedAt: z.string().datetime({ offset: true }),
-  revision: z.number().int().nonnegative(),
-  createdAt: z.string().datetime({ offset: true }),
-});
-
-const recordConflictsSchema = z.object({
-  conflicts: z.array(remoteConflictSchema).max(2_000),
-});
-
-const latestEntitySchema = z.object({
-  deleted: z.boolean(),
-  data: z.record(z.string(), z.unknown()).default({}),
-  updatedAt: z.string().datetime({ offset: true }),
-  revision: z.number().int().nonnegative(),
-});
-
-const applyCloudConflictSchema = z.object({
-  current: latestEntitySchema.nullable().optional(),
-});
-
-const keepLocalConflictSchema = z.object({
-  revision: z.number().int().nonnegative(),
-});
+} from "@/sync/conflicts";
+import { acknowledgeChanges, getSyncState, prepareSync } from "@/sync/outbox";
 
 /**
  * The Electron main process starts the local API with `MASAR_SYNC_SCOPE` set to

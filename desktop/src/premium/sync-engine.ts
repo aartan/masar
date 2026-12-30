@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
 
 import type { SyncStatus } from "../../../src/lib/premium-types";
-import type { LocalSyncChange, SyncStateView } from "../../../src/sync/local";
+import type {
+  AcceptedSyncChange,
+  LocalSyncChange,
+  RemoteConflict,
+  RemoteSyncChange,
+  SyncStateView,
+} from "../../../src/sync/contract";
+import { LocalSyncClient } from "./local-sync";
 import {
   PremiumApiError,
   type BillingStatusResponse,
@@ -10,12 +17,18 @@ import {
   type RemoteConflictView,
 } from "./client";
 
-interface LocalApplyResponse {
-  applied: number;
-  skipped: Array<{ entityType: string; entityId: string; reason: string }>;
-  lastRevision: number;
-  revokedProjectIds?: string[];
-}
+/**
+ * Desktop sync-cycle policies — local implementation detail, not part of the
+ * loopback contract. Provenance: the remote wire contract caps pushes at ≤50
+ * batches of ≤200 changes and pulls at 1–1000 rows per page
+ * (`docs/api-contracts/sync-protocol.md`); page/chunk choices below keep the
+ * engine inside those bounds.
+ */
+const PUSH_PAGE_LIMIT = 200;
+const PUSH_BATCHES_PER_CYCLE = 50;
+const PULL_PAGES_PER_CYCLE = 100;
+const CONFLICT_DETAIL_CHUNK = 20;
+const CONFLICT_RECORD_CHUNK = 50;
 
 interface SyncEngineOptions {
   getClient(): PremiumApiClient | null;
@@ -180,6 +193,11 @@ export class SyncEngine {
     this.options.onStatus(this.status);
   }
 
+  /** The loopback origin can change on workspace switch: resolve per call. */
+  private get localSync(): LocalSyncClient {
+    return new LocalSyncClient(this.options.getLocalOrigin());
+  }
+
   private async run(reason: string, isRetry = false): Promise<SyncStatus> {
     const client = this.options.getClient();
     if (!client) {
@@ -221,7 +239,7 @@ export class SyncEngine {
         pull.skipped > 0
           ? await this.pushAll(client, localState.deviceId)
           : { conflicts: 0, pushed: 0, rejected: 0 };
-      const state = await this.localRequest<{ state: SyncStateView }>("GET", "/api/sync/state");
+      const state = await this.localSync.syncState();
 
       // The initial sync of a freshly signed-in account must not report idle
       // until the download actually reached the server's tip. A cycle can be
@@ -231,9 +249,9 @@ export class SyncEngine {
 
       this.update({
         phase: initialSyncPending ? "syncing" : "idle",
-        pendingChanges: state.state.pendingChanges,
-        lastSyncedAt: state.state.lastSyncedAt ?? new Date().toISOString(),
-        lastConflictCount: state.state.conflictCount,
+        pendingChanges: state.pendingChanges,
+        lastSyncedAt: state.lastSyncedAt ?? new Date().toISOString(),
+        lastConflictCount: state.conflictCount,
         skippedChanges: pull.skipped,
         rejectedChanges: firstPush.rejected + secondPush.rejected,
         lastError: null,
@@ -243,7 +261,7 @@ export class SyncEngine {
       this.options.log(
         initialSyncPending
           ? `[sync] initial download incomplete (${pull.applied} applied so far); continuing next cycle`
-          : `[sync] completed: pushed=${firstPush.pushed + secondPush.pushed} pulled=${pull.applied} conflicts=${state.state.conflictCount} skipped=${pull.skipped}`,
+          : `[sync] completed: pushed=${firstPush.pushed + secondPush.pushed} pulled=${pull.applied} conflicts=${state.conflictCount} skipped=${pull.skipped}`,
       );
       return this.status;
     } catch (error) {
@@ -308,13 +326,8 @@ export class SyncEngine {
     }
   }
 
-  private async prepare(remoteUserId: string): Promise<SyncStateView> {
-    const response = await this.localRequest<{ state: SyncStateView }>(
-      "POST",
-      "/api/sync/prepare",
-      { remoteUserId },
-    );
-    return response.state;
+  private async prepare(remoteUserId: string, resetCursor = false): Promise<SyncStateView> {
+    return this.localSync.prepareSyncState(remoteUserId, resetCursor);
   }
 
   private async pushAll(
@@ -326,22 +339,19 @@ export class SyncEngine {
     let rejected = 0;
     let lastId = 0;
 
-    for (let batch = 0; batch < 50; batch += 1) {
-      const data = await this.localRequest<{ changes: LocalSyncChange[] }>(
-        "GET",
-        `/api/sync/pending?after=${lastId}&limit=200`,
-      );
-      if (data.changes.length === 0) break;
+    for (let batch = 0; batch < PUSH_BATCHES_PER_CYCLE; batch += 1) {
+      const changes = await this.localSync.pendingChanges(lastId, PUSH_PAGE_LIMIT);
+      if (changes.length === 0) break;
 
-      const first = data.changes[0]!;
-      const last = data.changes[data.changes.length - 1]!;
+      const first = changes[0]!;
+      const last = changes[changes.length - 1]!;
 
       // A sync can overlap local edits. Two snapshots of the same entity that
       // were queued during the previous request must not be pushed together:
       // only the newest snapshot is meaningful, and sending both makes the
       // second one look concurrent to the server.
       const newestByEntity = new Map<string, LocalSyncChange>();
-      for (const change of data.changes) {
+      for (const change of changes) {
         const key = `${change.entityType}\u0000${change.entityId}`;
         const current = newestByEntity.get(key);
         if (!current || change.id > current.id) newestByEntity.set(key, change);
@@ -393,15 +403,17 @@ export class SyncEngine {
         // reorder can produce up to a full batch of conflicts, and sending
         // hundreds in one request would exceed the local route limit.
         const conflicts: RemoteConflictView[] = [];
-        for (let offset = 0; offset < response.conflicts.length; offset += 20) {
-          const chunk = response.conflicts.slice(offset, offset + 20);
+        for (let offset = 0; offset < response.conflicts.length; offset += CONFLICT_DETAIL_CHUNK) {
+          const chunk = response.conflicts.slice(offset, offset + CONFLICT_DETAIL_CHUNK);
           const details = await Promise.all(chunk.map((conflict) => client.conflict(conflict.id)));
           conflicts.push(...details.map((detail) => detail.conflict));
         }
-        for (let offset = 0; offset < conflicts.length; offset += 50) {
-          await this.localRequest("POST", "/api/sync/conflicts/record", {
-            conflicts: conflicts.slice(offset, offset + 50),
-          });
+        for (let offset = 0; offset < conflicts.length; offset += CONFLICT_RECORD_CHUNK) {
+          // The premium client's conflict view is a superset of the loopback
+          // contract's snapshot; the route's zod schema re-validates.
+          await this.localSync.recordConflicts(
+            conflicts.slice(offset, offset + CONFLICT_RECORD_CHUNK) as unknown as RemoteConflict[],
+          );
         }
       }
 
@@ -410,10 +422,11 @@ export class SyncEngine {
       // user resolves them. Record both accepted and ignored revisions in the
       // same local transaction so an edit made before the next pull already
       // carries the correct base revision.
-      await this.localRequest("POST", "/api/sync/ack", {
-        throughId: last.id,
-        accepted: response.resolvedChanges ?? response.acceptedChanges ?? [],
-      });
+      // The server returns wire entity types; the ack route re-validates them.
+      await this.localSync.acknowledge(
+        last.id,
+        (response.resolvedChanges ?? response.acceptedChanges ?? []) as AcceptedSyncChange[],
+      );
       lastId = last.id;
     }
 
@@ -436,26 +449,21 @@ export class SyncEngine {
     let completed = false;
     const revokedProjectIds = new Set<string>();
 
-    for (let page = 0; page < 100; page += 1) {
+    for (let page = 0; page < PULL_PAGES_PER_CYCLE; page += 1) {
       let response = await client.pullChanges(cursor);
       if (response.workspaceRevision < cursor) {
         this.options.log("[sync] remote revision moved backwards; restarting cursor");
-        await this.localRequest("POST", "/api/sync/prepare", {
-          remoteUserId,
-          resetCursor: true,
-        });
+        await this.prepare(remoteUserId, true);
         cursor = 0;
         response = await client.pullChanges(0);
       }
 
       if (response.changes.length > 0) {
-        const appliedResult = await this.localRequest<LocalApplyResponse>(
-          "POST",
-          "/api/sync/apply",
-          {
-            nextRevision: response.nextRevision,
-            changes: response.changes,
-          },
+        // Pull rows are a superset of the loopback change shape (base
+        // revision/client sequence stay engine-side); the route re-validates.
+        const appliedResult = await this.localSync.applyChanges(
+          response.nextRevision,
+          response.changes as unknown as RemoteSyncChange[],
         );
         applied += appliedResult.applied;
         skipped += appliedResult.skipped.length;
@@ -463,10 +471,7 @@ export class SyncEngine {
           revokedProjectIds.add(projectId);
         }
       } else {
-        await this.localRequest("POST", "/api/sync/apply", {
-          nextRevision: response.nextRevision,
-          changes: [],
-        });
+        await this.localSync.applyChanges(response.nextRevision, []);
       }
 
       cursor = response.nextRevision;
@@ -477,38 +482,10 @@ export class SyncEngine {
     return { applied, skipped, completed, revokedProjectIds: [...revokedProjectIds] };
   }
 
-  private async localRequest<T = unknown>(
-    method: string,
-    path: string,
-    body?: unknown,
-  ): Promise<T> {
-    const origin = this.options.getLocalOrigin();
-    const response = await fetch(`${origin}${path}`, {
-      method,
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(30_000),
-    });
-    let payload: unknown = null;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = null;
-    }
-    if (!response.ok) {
-      const message =
-        payload && typeof payload === "object" && "error" in payload
-          ? String((payload as { error: unknown }).error)
-          : `Local sync request failed (${response.status}).`;
-      throw new Error(message);
-    }
-    return payload as T;
-  }
-
   private async safePendingCount(): Promise<number> {
     try {
-      const state = await this.localRequest<{ state: SyncStateView }>("GET", "/api/sync/state");
-      return state.state.pendingChanges;
+      const state = await this.localSync.syncState();
+      return state.pendingChanges;
     } catch {
       return this.status.pendingChanges;
     }

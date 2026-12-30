@@ -11,9 +11,7 @@ import { api } from "@/lib/client-api";
 import { useApiResource } from "@/lib/use-api-resource";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
-import { useSharedProjects } from "@/lib/use-shared-projects";
-import { useRevokedAccess } from "@/lib/use-revoked-access";
-import { boardReadOnly, readOnlyReasonFor, type CollaboratorRole } from "@/lib/viewer-readonly";
+import { useProjectAccess } from "@/lib/use-project-access";
 import type { BoardDetail } from "@/lib/types";
 
 // Excalidraw is heavy; load the whiteboard view only when a whiteboard board
@@ -46,69 +44,15 @@ export function BoardPage() {
   );
   const [refreshToken, setRefreshToken] = React.useState(0);
   const showSkeleton = useDelayedLoading(loading);
-  const [viewerRole, setViewerRole] = React.useState<CollaboratorRole | null>(null);
-  const [roleResolved, setRoleResolved] = React.useState(false);
-  const [roleRefreshToken, setRoleRefreshToken] = React.useState(0);
 
   // Revocation of the board's project must gate the open view immediately:
   // editing freezes, the notice blocks the view and acknowledgement returns
-  // to the overview.
+  // to the overview. Role resolution, the archived rule and the revocation
+  // gate live behind one interface — the Access gate.
   const projectId = data?.board.projectId;
-  const revoked = useRevokedAccess(projectId);
+  const access = useProjectAccess(projectId);
+  const revoked = access.revoked;
   const [revokedNoticed, setRevokedNoticed] = React.useState(false);
-
-  // Shared projects derive their role from the shared-projects store, which is
-  // authoritatively refreshed on realtime membership events and every sync
-  // completion. A removed member has no role entry (undefined) and therefore
-  // stays read-only; the store update arrives without waiting for a second
-  // sync cycle. Unshared local projects fall back to the role endpoint.
-  const { sharedProjectIds, roles } = useSharedProjects();
-  const isSharedProject = projectId != null && sharedProjectIds.has(projectId);
-  // Once a project has been shared this session, removal must not flip it
-  // back to the "unshared local project" fallback (which would treat the
-  // stale cached editor role as editable). Revoked members stay read-only.
-  // Render-phase state sync, same pattern as the prev-prop syncs below.
-  const [everShared, setEverShared] = React.useState(false);
-  if (isSharedProject && !everShared) setEverShared(true);
-  const treatAsShared = isSharedProject || everShared;
-  const storeRole = projectId != null ? roles.get(projectId) : undefined;
-  const effectiveViewerRole: CollaboratorRole | null = treatAsShared
-    ? (storeRole ?? null)
-    : viewerRole;
-  const effectiveRoleResolved = treatAsShared
-    ? projectId != null && roles.has(projectId)
-    : roleResolved;
-
-  // Shared-project viewers see the space read-only but may still comment.
-  // Unknown permission state (null while unresolved) renders read-only. For
-  // shared projects this endpoint only serves as the pre-store fallback.
-  React.useEffect(() => {
-    const projectId = data?.board.projectId;
-    if (!projectId || sharedProjectIds.has(projectId)) return;
-    let cancelled = false;
-    api<{ role: string | null; resolved: boolean }>(`/api/projects/${projectId}/role`)
-      .then((result) => {
-        if (!cancelled) {
-          setViewerRole((result.role as CollaboratorRole | null) ?? null);
-          setRoleResolved(result.resolved);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setViewerRole(null);
-          setRoleResolved(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [data?.board.projectId, roleRefreshToken, sharedProjectIds]);
-
-  useOnSyncComplete(() => {
-    // Membership may have changed (acceptance, role change, revocation): the
-    // read-only state must never go stale.
-    setRoleRefreshToken((value) => value + 1);
-  });
 
   useOnSyncComplete(() => {
     void refresh().then((result) => {
@@ -156,22 +100,9 @@ export function BoardPage() {
         : undefined;
     const requestedComment = searchParams.get("comment") ?? undefined;
     const initialCommentId = requestedComment || undefined;
-    const archived =
-      projects.find((project) => project.id === data.board.projectId)?.archived ?? false;
-    const readOnly =
-      revoked ||
-      boardReadOnly({
-        archived,
-        role: effectiveViewerRole,
-        resolved: effectiveRoleResolved,
-      });
-    const readOnlyReasonValue = readOnlyReasonFor({
-      archived,
-      role: effectiveViewerRole,
-      resolved: effectiveRoleResolved,
-      revoked,
-    });
-    const canComment = !archived && !revoked;
+    const readOnly = access.readOnly;
+    const readOnlyReasonValue = access.reason;
+    const canComment = access.canComment;
 
     if (data.board.type === "whiteboard") {
       content = (

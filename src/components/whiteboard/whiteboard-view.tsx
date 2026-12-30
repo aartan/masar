@@ -152,17 +152,17 @@ function unsupportedUploadFiles(files: File[]): File[] {
 
 export function WhiteboardView({
   board: initialBoard,
-  readOnly: readOnlyProp,
-  readOnlyReason: readOnlyReasonProp = null,
+  readOnly,
+  readOnlyReason,
   canComment,
   targetCommentId = null,
 }: {
   board: BoardSummary;
-  /** Viewer/unknown-permission gating resolved by the board page. */
-  readOnly?: boolean;
-  /** Why the whiteboard is read-only (archived vs viewer vs revoked). */
-  readOnlyReason?: ReadOnlyReason;
-  canComment?: boolean;
+  /** Access-gate resolved by the board page (archived/viewer/revoked/unknown). */
+  readOnly: boolean;
+  /** Why the whiteboard is read-only; drives the badge and explanation copy. */
+  readOnlyReason: ReadOnlyReason;
+  canComment: boolean;
   /**
    * A notification comment target: opens the comments panel on arrival so
    * the panel can scroll to and highlight the exact comment.
@@ -171,7 +171,7 @@ export function WhiteboardView({
 }) {
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
-  const { projects, refresh, imageStorage } = useWorkspace();
+  const { refresh, imageStorage } = useWorkspace();
   const online = useOnline();
   const [board, setBoard] = React.useState(initialBoard);
   const [prevInitialBoard, setPrevInitialBoard] = React.useState(initialBoard);
@@ -179,11 +179,6 @@ export function WhiteboardView({
     setPrevInitialBoard(initialBoard);
     setBoard(initialBoard);
   }
-  const archived = projects.find((project) => project.id === board.projectId)?.archived ?? false;
-  const readOnly = readOnlyProp ?? archived;
-  // The board page always passes the reason; standalone callers fall back to
-  // the previous archived wording.
-  const readOnlyReason: Exclude<ReadOnlyReason, null> = readOnlyReasonProp ?? "archived";
 
   /** Read through a ref so toggling the setting never reloads the scene. */
   const rememberViewportRef = React.useRef(board.rememberViewport === true);
@@ -926,7 +921,8 @@ export function WhiteboardView({
               <h1 className="truncate font-display text-[15px] font-semibold">{board.name}</h1>
               {readOnly && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                  {readOnlyLabel(readOnlyReason)}
+                  {/* The Access gate never pairs read-only with a null reason. */}
+                  {readOnlyLabel(readOnlyReason ?? "unknown")}
                 </span>
               )}
             </div>
@@ -1035,7 +1031,7 @@ export function WhiteboardView({
             open={commentsOpen}
             targetCommentId={targetCommentId}
             readOnly={readOnly}
-            canComment={canComment ?? !archived}
+            canComment={canComment}
             onClose={() => setCommentsOpen(false)}
           />
         </div>

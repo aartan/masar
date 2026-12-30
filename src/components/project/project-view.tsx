@@ -57,6 +57,7 @@ import { buildProjectHierarchy } from "@/lib/folder-tree";
 import type { FolderSummary, ProjectDetail } from "@/lib/types";
 import { useCollapsedFolders } from "@/lib/use-collapsed-folders";
 import { useSharedProjects } from "@/lib/use-shared-projects";
+import { canManageProject } from "@/lib/viewer-readonly";
 import { cn } from "@/lib/utils";
 
 export function ProjectView({
@@ -67,14 +68,17 @@ export function ProjectView({
   onChanged?: () => void;
 }) {
   const navigate = useNavigate();
-  const { enabled: collaborationEnabled, sharedProjectIds, roles } = useSharedProjects();
+  const { enabled: collaborationEnabled, sharedProjectIds, roles, loaded } = useSharedProjects();
   const isShared = sharedProjectIds.has(initialData.project.id);
   const role = roles.get(initialData.project.id);
   const isViewer = role === "viewer";
   // Project management (settings, archive, delete, collaborators) is
   // owner-only for shared projects per the premium API contract. Unshared
-  // local projects are always owned by the workspace user.
-  const canManageProject = !isShared || role === "owner";
+  // local projects are always owned by the workspace user — but only once
+  // the shared-project store has settled; an unresolved store never
+  // implicitly grants owner permissions.
+  const roleResolved = loaded && (role !== undefined || !isShared);
+  const canManage = canManageProject(role ?? null, roleResolved);
   const [collaboratorsOpen, setCollaboratorsOpen] = React.useState(false);
   const [createBoard, setCreateBoard] = React.useState<{
     open: boolean;
@@ -156,13 +160,13 @@ export function ProjectView({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              {collaborationEnabled && (canManageProject || isShared) && (
+              {collaborationEnabled && (canManage || isShared) && (
                 <Button variant="outline" size="sm" onClick={() => setCollaboratorsOpen(true)}>
                   <Users className="size-4" />
                   Collaborators
                 </Button>
               )}
-              {canManageProject && (
+              {canManage && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="icon-sm" aria-label="Project actions">
@@ -187,7 +191,7 @@ export function ProjectView({
                 </DropdownMenu>
               )}
               {project.archived ? (
-                canManageProject ? (
+                canManage ? (
                   <Button variant="outline" size="sm" onClick={handleArchiveToggle}>
                     <ArchiveRestore className="size-4" />
                     Restore

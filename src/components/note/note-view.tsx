@@ -51,17 +51,17 @@ import type { ReadOnlyReason } from "@/lib/viewer-readonly";
 
 export function NoteView({
   board: initialBoard,
-  readOnly: readOnlyProp,
-  readOnlyReason: readOnlyReasonProp = null,
+  readOnly,
+  readOnlyReason,
   canComment,
   targetCommentId = null,
 }: {
   board: BoardSummary;
-  /** Viewer/unknown-permission gating resolved by the board page. */
-  readOnly?: boolean;
-  /** Why the note is read-only (archived vs viewer vs revoked); drives copy. */
-  readOnlyReason?: ReadOnlyReason;
-  canComment?: boolean;
+  /** Access-gate resolved by the board page (archived/viewer/revoked/unknown). */
+  readOnly: boolean;
+  /** Why the note is read-only; drives the badge and explanation copy. */
+  readOnlyReason: ReadOnlyReason;
+  canComment: boolean;
   /**
    * A notification comment target: opens the comments panel on arrival so
    * the panel can scroll to and highlight the exact comment.
@@ -70,18 +70,13 @@ export function NoteView({
 }) {
   const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
-  const { projects, refresh, imageStorage } = useWorkspace();
+  const { refresh, imageStorage } = useWorkspace();
   const [board, setBoard] = React.useState(initialBoard);
   const [prevInitialBoard, setPrevInitialBoard] = React.useState(initialBoard);
   if (prevInitialBoard !== initialBoard) {
     setPrevInitialBoard(initialBoard);
     setBoard(initialBoard);
   }
-  const archived = projects.find((project) => project.id === board.projectId)?.archived ?? false;
-  const readOnly = readOnlyProp ?? archived;
-  // The board page always passes the reason; standalone callers fall back to
-  // the previous archived wording.
-  const readOnlyReason: Exclude<ReadOnlyReason, null> = readOnlyReasonProp ?? "archived";
 
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
@@ -600,7 +595,10 @@ export function NoteView({
         <NoteHeader
           board={board}
           readOnly={readOnly}
-          readOnlyReason={readOnlyReason}
+          // The Access gate never pairs a read-only space with a null
+          // reason; the fallback satisfies the header's narrower type and
+          // is only rendered when readOnly.
+          readOnlyReason={readOnlyReason ?? "unknown"}
           status={autosave.status}
           lastSavedAt={autosave.lastSavedAt}
           offline={!online}
@@ -660,7 +658,7 @@ export function NoteView({
             boardId={board.id}
             open={commentsOpen}
             readOnly={readOnly}
-            canComment={canComment ?? !archived}
+            canComment={canComment}
             onClose={closeComments}
             targetCommentId={targetCommentId}
           />

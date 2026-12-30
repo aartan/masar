@@ -66,3 +66,21 @@ export function readOnlyExplanation(reason: Exclude<ReadOnlyReason, null>): stri
       return "This task is read-only.";
   }
 }
+
+/**
+ * Whether project-management actions should be offered (rename, archive,
+ * restore, delete, collaborator management). Owner-only for shared projects;
+ * a resolved unshared project (`role` null) is owned by definition. An
+ * unresolved Role never implicitly grants owner permissions. UX only — the
+ * premium API enforces the same rule server-side. Part of the Access gate:
+ * callers normalise their role source into `(role, resolved)` and share this
+ * one predicate instead of re-deriving "unshared = owned".
+ */
+export function canManageProject(
+  role: CollaboratorRole | null | undefined,
+  resolved: boolean,
+): boolean {
+  if (role === "owner") return true;
+  if (!resolved) return false;
+  return role === null;
+}

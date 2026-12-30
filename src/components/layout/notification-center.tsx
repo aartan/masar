@@ -22,7 +22,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { api, errorMessage } from "@/lib/client-api";
-import { dayGroupLabel, formatRelative } from "@/lib/dates";
+import { formatRelative } from "@/lib/dates";
+import {
+  composeVisibleNotifications,
+  groupNotificationsByDay,
+  type NotificationRow,
+} from "@/lib/notification-list";
 import { planNotificationRoute } from "@/lib/notification-navigation";
 import { resolveWithRetry } from "@/lib/resolve-with-retry";
 import { refreshMembershipForNotification } from "@/lib/use-membership-refresh";
@@ -30,28 +35,7 @@ import { useSharedProjects } from "@/lib/use-shared-projects";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import { cn } from "@/lib/utils";
 
-interface Notification {
-  id: string;
-  type: string;
-  actorName: string | null;
-  projectId: string | null;
-  projectName: string | null;
-  entityType: string | null;
-  entityId: string | null;
-  commentId: string | null;
-  /** Board containing the comment's target (null when unknown/deleted). */
-  boardName: string | null;
-  /** Single-lined comment body preview (null when unknown/deleted). */
-  commentPreview: string | null;
-  /** Invitation id for invite rows (synthesised or resolved locally). */
-  inviteId?: string | null;
-  createdAt: string;
-  read: boolean;
-  /** Synthesised from the local invitation cache (not a remote row). */
-  synthetic?: boolean;
-}
-
-function notificationCopy(notification: Notification): string {
+function notificationCopy(notification: NotificationRow): string {
   switch (notification.type) {
     case "comment": {
       const target = notification.entityType === "task" ? "task" : "space";
@@ -79,7 +63,7 @@ function notificationCopy(notification: Notification): string {
   }
 }
 
-function notificationIcon(notification: Notification) {
+function notificationIcon(notification: NotificationRow) {
   switch (notification.type) {
     case "comment":
     case "reply":
@@ -100,7 +84,7 @@ function notificationIcon(notification: Notification) {
 export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   const navigate = useNavigate();
   const { enabled, sharedProjectIds, invites, refresh } = useSharedProjects();
-  const [notifications, setNotifications] = React.useState<Notification[]>([]);
+  const [notifications, setNotifications] = React.useState<NotificationRow[]>([]);
   const [dismissedInviteIds, setDismissedInviteIds] = React.useState<Set<string>>(new Set());
   const [unread, setUnread] = React.useState(0);
   const [open, setOpen] = React.useState(false);
@@ -134,7 +118,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
         loadRerunRef.current = false;
         try {
           const result = await api<{
-            notifications: Notification[];
+            notifications: NotificationRow[];
             dismissedInviteIds?: string[];
           }>("/api/notifications");
           setNotifications(result.notifications);
@@ -184,7 +168,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   // project, never show an "unavailable" warning.
   const INFORMATIONAL_TYPES = new Set(["removed", "role_changed", "owner_transferred"]);
 
-  async function openNotification(notification: Notification) {
+  async function openNotification(notification: NotificationRow) {
     // Navigation proceeds immediately: leave the menu behind so the
     // destination is immediately visible and interactive.
     setOpen(false);
@@ -327,7 +311,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     }
   }
 
-  async function dismissNotification(notification: Notification) {
+  async function dismissNotification(notification: NotificationRow) {
     setDismissingId(notification.id);
     try {
       // Dismissing an invitation notification must never accept or decline the
@@ -417,56 +401,21 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
   }
 
   // Pending invitations are notifications too: the premium list is capped
-  // (50 rows), so an invitation without a matching remote row still appears
+  // (100 rows), so an invitation without a matching remote row still appears
   // in the centre. Dismissed invitations stay hidden — dismissing the
   // notification never accepts or declines the invite, and new invitations
   // (new invite ids) still appear.
-  const synthesizedInvites = React.useMemo(() => {
-    const covered = new Set(
-      notifications
-        .filter((notification) => notification.type === "invite" && notification.projectId)
-        .map((notification) => notification.projectId),
-    );
-    return invites.filter(
-      (invite) => !covered.has(invite.projectId) && !dismissedInviteIds.has(invite.id),
-    );
-  }, [notifications, invites, dismissedInviteIds]);
-
-  const visibleNotifications = React.useMemo<Notification[]>(
-    () => [
-      ...synthesizedInvites.map((invite) => ({
-        id: `invite:${invite.id}`,
-        type: "invite",
-        actorName: invite.inviterName,
-        projectId: invite.projectId,
-        projectName: invite.projectName,
-        entityType: null,
-        entityId: null,
-        commentId: null,
-        boardName: null,
-        commentPreview: null,
-        inviteId: invite.id,
-        createdAt: new Date().toISOString(),
-        read: false,
-        synthetic: true,
-      })),
-      ...notifications,
-    ],
-    [synthesizedInvites, notifications],
+  const visibleNotifications = React.useMemo(
+    () => composeVisibleNotifications(notifications, invites, dismissedInviteIds),
+    [notifications, invites, dismissedInviteIds],
   );
 
-  const effectiveUnread = unread + synthesizedInvites.length;
+  const effectiveUnread = unread + visibleNotifications.filter((entry) => entry.synthetic).length;
 
-  const groups = React.useMemo(() => {
-    const byLabel = new Map<string, Notification[]>();
-    for (const notification of visibleNotifications) {
-      const label = dayGroupLabel(notification.createdAt);
-      const entries = byLabel.get(label) ?? [];
-      entries.push(notification);
-      byLabel.set(label, entries);
-    }
-    return [...byLabel.entries()];
-  }, [visibleNotifications]);
+  const groups = React.useMemo(
+    () => groupNotificationsByDay(visibleNotifications),
+    [visibleNotifications],
+  );
 
   if (!enabled) return null;
 

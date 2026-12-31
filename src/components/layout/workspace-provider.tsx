@@ -1,13 +1,16 @@
 import * as React from "react";
 
 import { api } from "@/lib/client-api";
+import type { ClientProfile } from "@/lib/client-profile";
 import { useMembershipEvents } from "@/lib/use-membership-refresh";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import type { BoardSummary, FolderSummary, ProjectSummary } from "@/lib/types";
 
-interface WorkspaceUser {
+export interface WorkspaceUser {
+  id: string;
   name: string;
   email: string;
+  imageUrl: string | null;
   imageStorage: boolean;
 }
 
@@ -30,11 +33,15 @@ interface WorkspaceContextValue {
    */
   moveBoards(projectId: string, folderId: string | null, boardIds: string[]): Promise<void>;
   moveFolder(folderId: string, parentId: string | null, index: number): Promise<void>;
+  /** Apply the profile returned by a successful upload or removal immediately. */
+  applyProfile(profile: Pick<ClientProfile, "id" | "name" | "email" | "imageUrl">): void;
 }
 
 const FALLBACK_USER: WorkspaceUser = {
+  id: "local-user",
   name: "Local workspace",
   email: "local@masar.app",
+  imageUrl: null,
   imageStorage: false,
 };
 
@@ -49,6 +56,41 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const requestRef = React.useRef(0);
+  const identityRequestRef = React.useRef(0);
+
+  const applyProfile = React.useCallback(
+    (profile: Pick<ClientProfile, "id" | "name" | "email" | "imageUrl">) => {
+      identityRequestRef.current += 1;
+      setUser((current) =>
+        current.id === profile.id
+          ? {
+              ...current,
+              name: profile.name,
+              email: profile.email,
+              imageUrl: profile.imageUrl,
+            }
+          : current,
+      );
+    },
+    [],
+  );
+
+  const refreshCurrentUser = React.useCallback(async () => {
+    const request = ++identityRequestRef.current;
+    try {
+      const me = await api<{ user: WorkspaceUser }>("/api/me");
+      if (request !== identityRequestRef.current) return;
+      setUser({
+        id: me.user.id,
+        name: me.user.name,
+        email: me.user.email,
+        imageUrl: me.user.imageUrl ?? null,
+        imageStorage: me.user.imageStorage === true,
+      });
+    } catch {
+      // Profile freshness is best-effort; keep the last known identity offline.
+    }
+  }, []);
 
   const refresh = React.useCallback(async () => {
     const request = ++requestRef.current;
@@ -164,6 +206,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     let active = true;
+    const identityRequest = ++identityRequestRef.current;
     void (async () => {
       try {
         const [me, projectData, folderData, boardData, syncData] = await Promise.all([
@@ -176,11 +219,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           })),
         ]);
         if (!active) return;
-        setUser({
-          name: me.user.name,
-          email: me.user.email,
-          imageStorage: me.user.imageStorage === true,
-        });
+        if (identityRequest === identityRequestRef.current) {
+          setUser({
+            id: me.user.id,
+            name: me.user.name,
+            email: me.user.email,
+            imageUrl: me.user.imageUrl ?? null,
+            imageStorage: me.user.imageStorage === true,
+          });
+        }
         setProjects(projectData.projects);
         setFolders(folderData.folders);
         setBoards(boardData.boards);
@@ -207,7 +254,18 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   // Membership/permission freshness: realtime membership events and throttled
   // sync-completion refreshes keep the role cache aligned with the premium API.
-  useMembershipEvents();
+  const membershipHandlers = React.useMemo(
+    () => ({
+      onProfileChanged: (userId: string) => {
+        if (userId === user.id) void refreshCurrentUser();
+      },
+      onSyncComplete: () => {
+        void refreshCurrentUser();
+      },
+    }),
+    [refreshCurrentUser, user.id],
+  );
+  useMembershipEvents(membershipHandlers);
 
   const value = React.useMemo(
     () => ({
@@ -224,6 +282,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       reorderProjects,
       moveBoards,
       moveFolder,
+      applyProfile,
     }),
     [
       projects,
@@ -238,6 +297,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       reorderProjects,
       moveBoards,
       moveFolder,
+      applyProfile,
     ],
   );
 

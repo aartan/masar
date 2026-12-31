@@ -11,6 +11,13 @@ export interface MembershipRefreshResult {
   resolved: boolean;
 }
 
+export interface MembershipEventHandlers {
+  /** Called for every non-empty profile_changed event (including the current user). */
+  onProfileChanged?: (userId: string) => void;
+  /** Called after the throttled sync-completion healing pass is due. */
+  onSyncComplete?: () => void;
+}
+
 /**
  * Refresh one project's membership cache from the premium API (authoritative)
  * and republish the shared-project store. Coalesced per project so parallel
@@ -62,7 +69,12 @@ export function refreshMembershipForNotification(notificationId: string, project
  *   list triggers the same targeted refresh (durable record of the change).
  * Mount once at the layout level.
  */
-export function useMembershipEvents(): void {
+export function useMembershipEvents(handlers: MembershipEventHandlers = {}): void {
+  const handlersRef = React.useRef(handlers);
+  React.useEffect(() => {
+    handlersRef.current = handlers;
+  }, [handlers]);
+
   React.useEffect(() => {
     const bridge = window.masarDesktop;
     if (!bridge?.onMembershipChanged) return;
@@ -74,6 +86,7 @@ export function useMembershipEvents(): void {
     // all. Rare event; each refresh is coalesced per project.
     const offProfile = bridge.onProfileChanged?.((event) => {
       if (!event.userId) return;
+      handlersRef.current.onProfileChanged?.(event.userId);
       for (const projectId of currentSharedProjectIds()) {
         void refreshProjectMembership(projectId);
       }
@@ -89,6 +102,7 @@ export function useMembershipEvents(): void {
     const now = Date.now();
     if (now - lastFullRefresh.current < MEMBERSHIP_REFRESH_MIN_INTERVAL_MS) return;
     lastFullRefresh.current = now;
+    handlersRef.current.onSyncComplete?.();
     for (const projectId of currentSharedProjectIds()) {
       void refreshProjectMembership(projectId);
     }

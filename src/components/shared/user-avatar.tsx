@@ -33,7 +33,15 @@ export function UserAvatar({
   const label = deleted ? "Deleted user" : name?.trim() || "Unknown user";
   const color = !deleted && userId ? avatarColorForUserId(userId) : null;
   return (
-    <Avatar role="img" aria-label={label} title={label} className={cn("size-5", className)}>
+    <Avatar
+      // Radix keeps its loaded state across image removals; remount when the
+      // source changes so replaced pictures load and removals reveal initials.
+      key={deleted ? "deleted" : (imageUrl ?? "fallback")}
+      role="img"
+      aria-label={label}
+      title={label}
+      className={cn("size-5", className)}
+    >
       {!deleted && imageUrl ? <AvatarImage src={imageUrl} alt="" /> : null}
       <AvatarFallback
         className={cn(

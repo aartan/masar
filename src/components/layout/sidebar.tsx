@@ -62,9 +62,11 @@ import {
   type SidebarMenuAction,
 } from "@/components/layout/sidebar-menu";
 import { NotificationCenter } from "@/components/layout/notification-center";
+import type { WorkspaceUser } from "@/components/layout/workspace-provider";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Kbd } from "@/components/shared/empty-state";
 import { InlineRenameInput } from "@/components/shared/inline-rename-input";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { WorkspaceLabelsDialog } from "@/components/shared/workspace-labels-dialog";
 import { useTheme, type Theme } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -91,6 +93,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, errorMessage } from "@/lib/client-api";
+import { localAvatarUrl } from "@/lib/client-profile";
 import {
   buildProjectHierarchy,
   comparePosition,
@@ -114,7 +117,7 @@ interface SidebarContentProps {
   folders: FolderSummary[];
   boards: BoardSummary[];
   conflictCount: number;
-  user: { name: string; email: string };
+  user: WorkspaceUser;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
   onOpenSearch: () => void;
@@ -223,7 +226,6 @@ export function SidebarContent({
   const { theme, setTheme } = useTheme();
   const sync = useSyncStatus();
   const { pendingProjects } = useSharedProjects();
-  const initial = (user.name.trim()[0] ?? user.email[0] ?? "M").toUpperCase();
   const dndId = React.useId();
 
   const [createProjectOpen, setCreateProjectOpen] = React.useState(false);
@@ -930,13 +932,14 @@ export function SidebarContent({
               aria-label={collapsed ? `Settings menu for ${user.name}` : "Settings menu"}
               title={collapsed ? `${user.name} — ${syncLabel}` : undefined}
             >
-              <span
-                className={cn(
-                  "relative grid shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary",
-                  collapsed ? "size-9 text-[11px]" : "size-7 text-[10px]",
-                )}
-              >
-                {initial}
+              <span className="relative inline-flex shrink-0">
+                <UserAvatar
+                  name={user.name}
+                  userId={user.id}
+                  imageUrl={localAvatarUrl(user.imageUrl)}
+                  className={collapsed ? "size-9" : "size-7"}
+                  fallbackClassName={collapsed ? "text-[11px]" : "text-[10px]"}
+                />
                 {collapsed && sync?.phase === "error" && (
                   <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-warning ring-2 ring-sidebar" />
                 )}

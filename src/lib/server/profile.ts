@@ -26,6 +26,7 @@ export interface ProfileClientConfig {
 }
 
 export interface ProfileClient {
+  getProfile(options?: { timeoutMs?: number }): Promise<ProfileView>;
   uploadAvatar(input: {
     bytes: Uint8Array;
     contentType: string;
@@ -79,6 +80,19 @@ export function createProfileClient(config: ProfileClientConfig): ProfileClient 
   }
 
   return {
+    async getProfile(options = {}) {
+      const response = await send(
+        "/v1/auth/me",
+        { method: "GET" },
+        options.timeoutMs ?? requestTimeoutMs,
+      );
+      const payload = (await response.json()) as { user?: ProfileView };
+      if (!payload.user?.id) {
+        throw new ApiError("Profile storage returned no profile.", 502);
+      }
+      return payload.user;
+    },
+
     async uploadAvatar(input) {
       const check = checkImageBytes(input.bytes, input.contentType);
       if (!check.ok) {

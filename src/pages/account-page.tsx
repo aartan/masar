@@ -17,6 +17,7 @@ import { DataManagementCard } from "@/components/account/data-management-card";
 import { DeleteAccountLink } from "@/components/account/delete-account-link";
 import { SubscribeButton, SubscribeSection } from "@/components/account/subscribe-section";
 import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
+import { useWorkspace } from "@/components/layout/workspace-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,6 +47,7 @@ type AuthMode = "login" | "register" | "forgot";
 
 export function AccountPage() {
   const bridge = window.masarDesktop;
+  const { applyProfile } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
   const [premium, setPremium] = React.useState<PremiumStatus | null>(null);
@@ -356,6 +358,9 @@ export function AccountPage() {
               setPremium((previous) =>
                 previous?.user ? { ...previous, user: { ...previous.user, ...profile } } : previous,
               );
+              // Apply the response directly so the sidebar updates now; the
+              // server's profile_changed event remains the cross-device path.
+              applyProfile(profile);
               // The server also pushes profile_changed; refresh eagerly so the
               // account's own identity updates in every open project now.
               for (const projectId of currentSharedProjectIds()) {

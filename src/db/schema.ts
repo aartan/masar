@@ -257,6 +257,12 @@ export const tasks = sqliteTable(
     // Legacy free-text field kept for database compatibility. The app no
     // longer reads or writes it.
     assignee: text("assignee"),
+    /**
+     * Premium account id of the assignee. Deliberately not a foreign key:
+     * assignment history must survive collaborator removal and account
+     * deletion, and remote identities are not rows in the local `users` table.
+     */
+    assigneeId: text("assignee_id"),
     position: integer("position").notNull().default(0),
     completedAt: integer("completed_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
@@ -629,6 +635,27 @@ export const projectMemberships = sqliteTable(
     name: text("name").notNull().default(""),
     email: text("email").notNull().default(""),
     joinedAt: integer("joined_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.userId] })],
+);
+
+/**
+ * Local-only display metadata for project identities, including people who
+ * have left. Active membership is always derived from `project_memberships`;
+ * this table only preserves the name needed to render historical assignees.
+ * Deleted accounts keep an id-only tombstone so no profile data survives the
+ * server's authoritative deletion signal. Never synced.
+ */
+export const projectUserProfiles = sqliteTable(
+  "project_user_profiles",
+  {
+    projectId: text("project_id").notNull(),
+    userId: text("user_id").notNull(),
+    name: text("name"),
+    /** Server-supplied profile image URL; future uploads populate this. */
+    imageUrl: text("image_url"),
+    deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+    updatedAt: updatedAt(),
   },
   (table) => [primaryKey({ columns: [table.projectId, table.userId] })],
 );

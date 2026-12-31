@@ -2071,6 +2071,7 @@ function taskSyncPayload(options: {
   code?: string | null;
   updatedAt?: number;
   revision?: number;
+  assigneeId?: string | null;
 }) {
   const now = options.updatedAt ?? Date.now();
   return {
@@ -2088,6 +2089,7 @@ function taskSyncPayload(options: {
       complexity: null,
       due_date: null,
       assignee: null,
+      ...(options.assigneeId === undefined ? {} : { assignee_id: options.assigneeId }),
       position: 0,
       completed_at: null,
       created_at: now,
@@ -2429,5 +2431,94 @@ describe("task identifier sync", () => {
 
     expect(result.skipped.some((item) => item.entityId === taskId)).toBe(true);
     expect((await taskCodesById()).has(taskId)).toBe(false);
+  });
+});
+
+describe("task assignment sync", () => {
+  it("queues assignee_id changes in the task outbox payload", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Assignment outbox");
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Assign me" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    await getClient().execute({
+      sql: "delete from sync_changes where entity_type = 'task' and entity_id = ?",
+      args: [task.id],
+    });
+
+    await getClient().execute({
+      sql: "update tasks set assignee_id = ?, updated_at = updated_at + 1 where id = ?",
+      args: ["remote-assignee", task.id],
+    });
+
+    const pending = await pendingTaskChanges(task.id);
+    expect(pending.at(-1)?.data.assignee_id).toBe("remote-assignee");
+  });
+
+  it("applies a remote assignment id", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Assignment apply");
+    const taskId = "00000000-0000-4000-8000-000000000a01";
+    const now = Date.now() + 1_000;
+
+    await applyRemoteChanges(1, [
+      taskSyncPayload({
+        id: taskId,
+        boardId: board.id,
+        columnId: detail.columns[0]!.id,
+        code: deriveTaskCode(taskId),
+        updatedAt: now,
+        revision: 1,
+        assigneeId: "remote-assignee",
+      }),
+    ]);
+
+    const [row] = await test.db
+      .select({ assigneeId: tasksTable.assigneeId })
+      .from(tasksTable)
+      .where(eq(tasksTable.id, taskId));
+    expect(row?.assigneeId).toBe("remote-assignee");
+  });
+
+  it("preserves an existing assignment when a legacy remote payload omits the field", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Legacy assignment");
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Local title" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const taskId = task.id;
+    await getClient().execute({
+      sql: "update tasks set assignee_id = ? where id = ?",
+      args: ["historical-user", taskId],
+    });
+    await getClient().execute({
+      sql: "delete from sync_changes where entity_type = 'task' and entity_id = ?",
+      args: [taskId],
+    });
+    const now = Date.now() + 5_000;
+
+    await applyRemoteChanges(1, [
+      taskSyncPayload({
+        id: taskId,
+        boardId: board.id,
+        columnId: detail.columns[0]!.id,
+        code: task.code,
+        updatedAt: now,
+        revision: 1,
+      }),
+    ]);
+
+    const [row] = await test.db
+      .select({ assigneeId: tasksTable.assigneeId, title: tasksTable.title })
+      .from(tasksTable)
+      .where(eq(tasksTable.id, taskId));
+    expect(row?.title).toBe("Remote task");
+    expect(row?.assigneeId).toBe("historical-user");
   });
 });

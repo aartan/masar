@@ -96,6 +96,17 @@ describe("restoreWorkspace", () => {
     expect(whiteboard.rows[0]).toMatchObject({ scene: "{}", updated_at: 2_000 });
   });
 
+  it("preserves historical assignee ids through a backup round-trip", async () => {
+    const backup = parseBackup(makeBackup());
+    backup.workspace.tasks[0]!.assignee_id = "deleted-remote-user";
+    await restoreWorkspace(backup);
+
+    const [task] = await test.db.select().from(tasks).where(eq(tasks.id, "task-1"));
+    expect(task?.assigneeId).toBe("deleted-remote-user");
+    const reExported = parseBackup(await exportWorkspace(test.client));
+    expect(reExported.workspace.tasks[0]?.assignee_id).toBe("deleted-remote-user");
+  });
+
   it("derives deterministic codes when restoring a pre-feature backup without them", async () => {
     const legacy = makeBackup();
     const legacyWorkspace = {

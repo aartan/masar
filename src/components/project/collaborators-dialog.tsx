@@ -24,6 +24,7 @@ import {
 import { api, errorMessage } from "@/lib/client-api";
 import { coalesceLatest } from "@/lib/coalesce-latest";
 import type { InviteRole } from "@/lib/server/premium-collaboration";
+import { notifyAssignmentDirectoryChanged } from "@/lib/use-membership-refresh";
 
 export interface Collaborator {
   userId: string;
@@ -170,6 +171,7 @@ function CollaboratorsDialogContent({
       // The server committed; drop the row locally instead of refetching the
       // whole member list (the premium round-trip made removal feel frozen).
       setMembers((current) => current?.filter((member) => member.userId !== userId) ?? null);
+      notifyAssignmentDirectoryChanged(projectId);
       onChanged?.();
     } catch (error) {
       toast.error("Could not remove member", { description: errorMessage(error) });

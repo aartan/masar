@@ -21,6 +21,11 @@ export interface MembershipRefreshResult {
  * when the lookup could not complete); the premium API remains the write
  * authority.
  */
+export function notifyAssignmentDirectoryChanged(projectId: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("masar:assignees-changed", { detail: { projectId } }));
+}
+
 export function refreshProjectMembership(projectId: string): Promise<MembershipRefreshResult> {
   return coalesceLatest(`project-membership:${projectId}`, async () => {
     const result = await api<MembershipRefreshResult>(
@@ -28,6 +33,7 @@ export function refreshProjectMembership(projectId: string): Promise<MembershipR
       { method: "POST" },
     ).catch(() => ({ role: null as CollaboratorRole | null, resolved: false }));
     void refreshSharedProjects();
+    if (result.resolved) notifyAssignmentDirectoryChanged(projectId);
     return result;
   });
 }

@@ -9,9 +9,9 @@ import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
 const ME = "premium-user-123";
 
-const { listMembersMock, ApiError } = await vi.hoisted(async () => {
+const { listAssignmentDirectoryMock, ApiError } = await vi.hoisted(async () => {
   const { ApiError } = await import("@/lib/api");
-  return { listMembersMock: vi.fn(), ApiError };
+  return { listAssignmentDirectoryMock: vi.fn(), ApiError };
 });
 
 vi.mock("@/lib/server/premium-collaboration", async (importOriginal) => {
@@ -19,7 +19,7 @@ vi.mock("@/lib/server/premium-collaboration", async (importOriginal) => {
   return {
     ...original,
     collaborationEnabled: () => true,
-    collaborationClientFromEnv: () => ({ listMembers: listMembersMock }),
+    collaborationClientFromEnv: () => ({ listAssignmentDirectory: listAssignmentDirectoryMock }),
   };
 });
 
@@ -33,6 +33,18 @@ function member(role: "editor" | "viewer") {
     email: "ada@example.test",
     role,
     joinedAt: new Date("2026-06-01T12:00:00.000Z").toISOString(),
+  };
+}
+
+function snapshot(members: Array<ReturnType<typeof member>>) {
+  return {
+    members,
+    identities: members.map((item) => ({
+      userId: item.userId,
+      name: item.name,
+      status: "active" as const,
+      imageUrl: null,
+    })),
   };
 }
 
@@ -62,7 +74,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  listMembersMock.mockReset();
+  listAssignmentDirectoryMock.mockReset();
   await test.db.delete(projectMemberships);
 });
 
@@ -80,7 +92,7 @@ async function refresh() {
 describe("membership refresh route", () => {
   it("refreshes a readonly membership to editor (promotion)", async () => {
     await seedMembership("viewer");
-    listMembersMock.mockResolvedValue([member("editor")]);
+    listAssignmentDirectoryMock.mockResolvedValue(snapshot([member("editor")]));
 
     const response = await refresh();
     expect(response.status).toBe(200);
@@ -91,7 +103,7 @@ describe("membership refresh route", () => {
 
   it("refreshes an editor membership to viewer (demotion)", async () => {
     await seedMembership("editor");
-    listMembersMock.mockResolvedValue([member("viewer")]);
+    listAssignmentDirectoryMock.mockResolvedValue(snapshot([member("viewer")]));
 
     const response = await refresh();
     expect(response.status).toBe(200);
@@ -102,7 +114,7 @@ describe("membership refresh route", () => {
 
   it("drops the cache and resolves read-only when the premium API 404s", async () => {
     await seedMembership("editor");
-    listMembersMock.mockRejectedValue(new ApiError("Project not found.", 404));
+    listAssignmentDirectoryMock.mockRejectedValue(new ApiError("Project not found.", 404));
 
     const response = await refresh();
     expect(response.status).toBe(200);
@@ -117,7 +129,7 @@ describe("membership refresh route", () => {
 
   it("keeps the cached role when the premium API is unreachable", async () => {
     await seedMembership("editor");
-    listMembersMock.mockRejectedValue(
+    listAssignmentDirectoryMock.mockRejectedValue(
       new ApiError("Could not reach the collaboration service.", 502),
     );
 
@@ -125,6 +137,21 @@ describe("membership refresh route", () => {
     expect(response.status).toBe(502);
     // The cache is untouched: the previous known state stands.
     expect(await workspaceRole(test.db, "project-1")).toBe("editor");
+  });
+
+  it("serves the assignment directory from cache without calling premium", async () => {
+    await seedMembership("editor");
+
+    const response = await app.request("http://localhost/api/projects/project-1/assignees");
+
+    expect(response.status).toBe(200);
+    expect(listAssignmentDirectoryMock).not.toHaveBeenCalled();
+    const body = (await response.json()) as {
+      shared: boolean;
+      candidates: Array<{ userId: string }>;
+    };
+    expect(body.shared).toBe(true);
+    expect(body.candidates).toEqual([expect.objectContaining({ userId: ME })]);
   });
 
   it("flips the local write gate after a demotion refresh", async () => {
@@ -149,7 +176,7 @@ describe("membership refresh route", () => {
     );
 
     // ...until the authoritative refresh demotes them to viewer.
-    listMembersMock.mockResolvedValue([member("viewer")]);
+    listAssignmentDirectoryMock.mockResolvedValue(snapshot([member("viewer")]));
     await refresh();
     await expect(
       updateTask(task.id, { title: "Nope" }, LOCAL_USER_ID, test.db),

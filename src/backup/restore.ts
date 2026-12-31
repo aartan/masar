@@ -199,12 +199,18 @@ function withDerivedTaskCodes(workspace: BackupWorkspace): BackupWorkspace {
     taken.add(code);
     codes.set(taskId, code);
   }
-  if (codes.size === 0) return workspace;
   return {
     ...workspace,
-    tasks: workspace.tasks.map((row) =>
-      row.code ? row : { ...row, code: codes.get(row.id) ?? null },
-    ),
+    tasks: workspace.tasks.map((row) => {
+      const { assignee_id: assigneeId, ...rest } = row;
+      return {
+        ...rest,
+        code: row.code ?? codes.get(row.id) ?? null,
+        // Pre-assignment backups omit the optional field; keep explicit nulls
+        // out of the expected snapshot so it matches the exporter.
+        ...(assigneeId ? { assignee_id: assigneeId } : {}),
+      };
+    }),
   };
 }
 
@@ -341,6 +347,7 @@ async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise
         "complexity",
         "due_date",
         "assignee",
+        "assignee_id",
         "position",
         "completed_at",
         "created_at",
@@ -357,6 +364,7 @@ async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise
         row.complexity,
         row.due_date,
         row.assignee,
+        row.assignee_id ?? null,
         row.position,
         row.completed_at,
         toMs(row.created_at),

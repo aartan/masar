@@ -105,6 +105,8 @@ const taskSchema = z.object({
   complexity: z.enum(["XS", "S", "M", "L", "XL"]).nullable(),
   due_date: z.string().max(20).nullable(),
   assignee: z.string().max(80).nullable(),
+  /** Historical assignee account id; absent from pre-feature backups. */
+  assignee_id: z.string().min(1).max(120).nullable().optional(),
   position: z.number().int(),
   completed_at: nullableTimestamp,
   created_at: timestampMs,

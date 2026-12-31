@@ -19,6 +19,7 @@ import {
   workspaceRole,
   workspaceUserId,
 } from "@/lib/server/collaboration";
+import { listProjectAssignees } from "@/lib/server/assignees";
 import {
   dismissNotifications,
   listWithLocalState,
@@ -355,6 +356,19 @@ collaborationRoutes.get("/invites/cached", async (_c) => {
 collaborationRoutes.get("/projects/:projectId/members/cached", async (c) => {
   try {
     return jsonOk({ members: await cachedMembers(getDb(), c.req.param("projectId")) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+});
+
+/**
+ * Cache-only assignment directory. Network refreshes happen through the
+ * coalesced membership refresh and never block rendering this cached view.
+ */
+collaborationRoutes.get("/projects/:projectId/assignees", async (c) => {
+  try {
+    const db = getDb();
+    return jsonOk(await listProjectAssignees(db, c.req.param("projectId"), workspaceUserId()));
   } catch (error) {
     return handleRouteError(error);
   }

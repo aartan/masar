@@ -1,7 +1,13 @@
 import { eq, inArray } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
-import { projectInvites, projectMemberships, projects, sharedProjects } from "@/db/schema";
+import {
+  projectInvites,
+  projectMemberships,
+  projectUserProfiles,
+  projects,
+  sharedProjects,
+} from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import {
   collaborationClientFromEnv,
@@ -41,28 +47,59 @@ export function workspaceUserId(env: NodeJS.ProcessEnv = process.env): string | 
   return env.MASAR_SYNC_USER_ID?.trim() || null;
 }
 
-export async function refreshProjectMembers(
+/**
+ * Refresh membership and assignment identities from one authoritative premium
+ * snapshot. Concurrent triggers for the same project share one remote request,
+ * and both caches update in the same local transaction.
+ */
+const inFlightSnapshots = new Map<string, Promise<CachedMember[]>>();
+
+export function refreshProjectMembers(
   database: AppDatabase,
   projectId: string,
   clientOverride?: CollaborationClient,
 ): Promise<CachedMember[]> {
   const client = clientOverride ?? collaborationClientFromEnv();
-  if (!client) throw new ApiError("Sign in to manage project members.", 401);
-  const members = await client.listMembers(projectId);
-  await database.transaction(async (tx) => {
-    await tx.delete(projectMemberships).where(eq(projectMemberships.projectId, projectId));
-    for (const member of members) {
-      await tx.insert(projectMemberships).values({
-        projectId,
-        userId: member.userId,
-        role: member.role,
-        name: member.name,
-        email: member.email,
-        joinedAt: new Date(member.joinedAt),
-      });
-    }
+  if (!client) {
+    return Promise.reject(new ApiError("Sign in to manage project members.", 401));
+  }
+  const existing = inFlightSnapshots.get(projectId);
+  if (existing) return existing;
+  const run = (async () => {
+    const snapshot = await client.listAssignmentDirectory(projectId);
+    await database.transaction(async (tx) => {
+      await tx.delete(projectMemberships).where(eq(projectMemberships.projectId, projectId));
+      for (const member of snapshot.members) {
+        await tx.insert(projectMemberships).values({
+          projectId,
+          userId: member.userId,
+          role: member.role,
+          name: member.name,
+          email: member.email,
+          joinedAt: new Date(member.joinedAt),
+        });
+      }
+      await tx.delete(projectUserProfiles).where(eq(projectUserProfiles.projectId, projectId));
+      if (snapshot.identities.length > 0) {
+        const now = new Date();
+        await tx.insert(projectUserProfiles).values(
+          snapshot.identities.map((identity) => ({
+            projectId,
+            userId: identity.userId,
+            name: identity.status === "deleted" ? null : identity.name,
+            imageUrl: identity.status === "deleted" ? null : identity.imageUrl,
+            deleted: identity.status === "deleted",
+            updatedAt: now,
+          })),
+        );
+      }
+    });
+    return cachedMembers(database, projectId);
+  })().finally(() => {
+    inFlightSnapshots.delete(projectId);
   });
-  return cachedMembers(database, projectId);
+  inFlightSnapshots.set(projectId, run);
+  return run;
 }
 
 export async function cachedMembers(
@@ -259,6 +296,7 @@ export async function declineInvite(database: AppDatabase, inviteId: string): Pr
 /** Drop the local cache for a project (after removal/leave/deletion). */
 export async function forgetProject(database: AppDatabase, projectId: string): Promise<void> {
   await database.delete(projectMemberships).where(eq(projectMemberships.projectId, projectId));
+  await database.delete(projectUserProfiles).where(eq(projectUserProfiles.projectId, projectId));
   await database.delete(projectInvites).where(inArray(projectInvites.projectId, [projectId]));
   await database.delete(sharedProjects).where(eq(sharedProjects.projectId, projectId));
 }
@@ -273,6 +311,22 @@ export async function forgetMember(
   projectId: string,
   userId: string,
 ): Promise<void> {
+  // Retain the display identity so tasks assigned to this person keep showing
+  // their name (with the former-collaborator warning) after they leave.
+  const [member] = await database
+    .select({ name: projectMemberships.name })
+    .from(projectMemberships)
+    .where(eq(projectMemberships.projectId, projectId) && eq(projectMemberships.userId, userId))
+    .limit(1);
+  if (member) {
+    await database
+      .insert(projectUserProfiles)
+      .values({ projectId, userId, name: member.name, deleted: false })
+      .onConflictDoUpdate({
+        target: [projectUserProfiles.projectId, projectUserProfiles.userId],
+        set: { name: member.name, deleted: false, updatedAt: new Date() },
+      });
+  }
   await database
     .delete(projectMemberships)
     .where(eq(projectMemberships.projectId, projectId) && eq(projectMemberships.userId, userId));

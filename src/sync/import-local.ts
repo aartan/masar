@@ -44,7 +44,7 @@ const TABLES = [
   {
     table: "tasks",
     columns:
-      "id, code, board_id, column_id, title, description, priority, complexity, due_date, assignee, position, completed_at, created_at, updated_at",
+      "id, code, board_id, column_id, title, description, priority, complexity, due_date, assignee, assignee_id, position, completed_at, created_at, updated_at",
   },
   {
     table: "task_images",
@@ -135,7 +135,7 @@ async function copyTasks(
   target: Transaction,
 ): Promise<{ copied: number; codesAdjusted: number }> {
   const columns =
-    "id, code, board_id, column_id, title, description, priority, complexity, due_date, assignee, position, completed_at, created_at, updated_at";
+    "id, code, board_id, column_id, title, description, priority, complexity, due_date, assignee, assignee_id, position, completed_at, created_at, updated_at";
   const result = await source.execute(`select ${columns} from tasks order by id`);
   const rows = result.rows;
   if (rows.length === 0) return { copied: 0, codesAdjusted: 0 };

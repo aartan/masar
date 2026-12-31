@@ -25,6 +25,8 @@ function task(overrides: Partial<Task> & Pick<Task, "id">): Task {
     dueDate: null,
     assigneeId: null,
     assignee: null,
+    ownerId: null,
+    owner: null,
     position: 0,
     completedAt: null,
     createdAt: "2026-01-01T00:00:00.000Z",

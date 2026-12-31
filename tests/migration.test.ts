@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createClient, type Client } from "@libsql/client";
-import { count, eq } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -183,11 +183,26 @@ describe("upgrading a legacy single-user database", () => {
       .execute("PRAGMA table_info(tasks)")
       .then((result) => result.rows.map((row) => row.name));
     expect(taskColumns).toContain("complexity");
+    expect(taskColumns).toContain("owner_id");
     const [legacyTask] = await fixture.db
-      .select({ complexity: tasks.complexity })
+      .select({ complexity: tasks.complexity, ownerId: tasks.ownerId })
       .from(tasks)
       .where(eq(tasks.id, "legacy-task-1"));
     expect(legacyTask?.complexity).toBeNull();
+    expect(legacyTask?.ownerId).toBeNull();
+
+    await fixture.db.insert(schema.syncState).values({ id: 1, deviceId: "migration-test" });
+    await fixture.db
+      .update(tasks)
+      .set({ ownerId: "historical-owner" })
+      .where(eq(tasks.id, "legacy-task-1"));
+    const ownerChanges = await fixture.db
+      .select({ data: schema.syncChanges.data })
+      .from(schema.syncChanges)
+      .where(eq(schema.syncChanges.entityId, "legacy-task-1"))
+      .orderBy(desc(schema.syncChanges.id))
+      .limit(1);
+    expect(JSON.parse(ownerChanges[0]?.data ?? "{}").owner_id).toBe("historical-owner");
 
     await migrateDatabase(fixture.client, fixture.migrationsFolder);
     const [boardCount] = await fixture.db.select({ value: count() }).from(boards);

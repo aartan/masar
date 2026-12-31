@@ -43,7 +43,7 @@ const PROJECT_SCOPED_SELECTS: Record<TableName, string> = {
                 where b.project_id = ? or b.folder_id in (select id from folders where project_id = ?)
               )`,
   tasks: `select t.id, t.code, t.board_id, t.column_id, t.title, t.description, t.priority, t.complexity,
-                 t.due_date, t.assignee, t.assignee_id, t.position, t.completed_at, t.created_at, t.updated_at
+                 t.due_date, t.assignee, t.assignee_id, t.owner_id, t.position, t.completed_at, t.created_at, t.updated_at
           from tasks t
           join boards b on b.id = t.board_id
           where b.project_id = ? or b.folder_id in (select id from folders where project_id = ?)`,

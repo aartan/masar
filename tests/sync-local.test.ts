@@ -2072,6 +2072,7 @@ function taskSyncPayload(options: {
   updatedAt?: number;
   revision?: number;
   assigneeId?: string | null;
+  ownerId?: string | null;
 }) {
   const now = options.updatedAt ?? Date.now();
   return {
@@ -2090,6 +2091,7 @@ function taskSyncPayload(options: {
       due_date: null,
       assignee: null,
       ...(options.assigneeId === undefined ? {} : { assignee_id: options.assigneeId }),
+      ...(options.ownerId === undefined ? {} : { owner_id: options.ownerId }),
       position: 0,
       completed_at: null,
       created_at: now,
@@ -2520,5 +2522,94 @@ describe("task assignment sync", () => {
       .where(eq(tasksTable.id, taskId));
     expect(row?.title).toBe("Remote task");
     expect(row?.assigneeId).toBe("historical-user");
+  });
+
+  it("queues owner_id changes in the task outbox payload", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Ownership outbox");
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Own me" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    await getClient().execute({
+      sql: "delete from sync_changes where entity_type = 'task' and entity_id = ?",
+      args: [task.id],
+    });
+
+    await getClient().execute({
+      sql: "update tasks set owner_id = ?, updated_at = updated_at + 1 where id = ?",
+      args: ["remote-owner", task.id],
+    });
+
+    const pending = await pendingTaskChanges(task.id);
+    expect(pending.at(-1)?.data.owner_id).toBe("remote-owner");
+  });
+
+  it("applies a remote owner id independently from the assignee", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Ownership apply");
+    const taskId = "00000000-0000-4000-8000-000000000a02";
+    const now = Date.now() + 1_000;
+
+    await applyRemoteChanges(1, [
+      taskSyncPayload({
+        id: taskId,
+        boardId: board.id,
+        columnId: detail.columns[0]!.id,
+        code: deriveTaskCode(taskId),
+        updatedAt: now,
+        revision: 1,
+        assigneeId: "remote-assignee",
+        ownerId: "remote-owner",
+      }),
+    ]);
+
+    const [row] = await test.db
+      .select({ assigneeId: tasksTable.assigneeId, ownerId: tasksTable.ownerId })
+      .from(tasksTable)
+      .where(eq(tasksTable.id, taskId));
+    expect(row?.assigneeId).toBe("remote-assignee");
+    expect(row?.ownerId).toBe("remote-owner");
+  });
+
+  it("preserves an existing owner when a legacy remote payload omits the field", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Legacy ownership");
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Local title" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const taskId = task.id;
+    await getClient().execute({
+      sql: "update tasks set owner_id = ? where id = ?",
+      args: ["historical-owner", taskId],
+    });
+    await getClient().execute({
+      sql: "delete from sync_changes where entity_type = 'task' and entity_id = ?",
+      args: [taskId],
+    });
+    const now = Date.now() + 5_000;
+
+    await applyRemoteChanges(1, [
+      taskSyncPayload({
+        id: taskId,
+        boardId: board.id,
+        columnId: detail.columns[0]!.id,
+        code: task.code,
+        updatedAt: now,
+        revision: 1,
+      }),
+    ]);
+
+    const [row] = await test.db
+      .select({ ownerId: tasksTable.ownerId, title: tasksTable.title })
+      .from(tasksTable)
+      .where(eq(tasksTable.id, taskId));
+    expect(row?.title).toBe("Remote task");
+    expect(row?.ownerId).toBe("historical-owner");
   });
 });

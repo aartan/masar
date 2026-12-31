@@ -103,14 +103,14 @@ export interface PushResponse {
     code: "access_revoked";
   }>;
   /**
-   * Assignment fields refused while the rest of a task change was accepted.
-   * The authoritative task revision returned by the normal pull carries the
-   * preserved assignee.
+   * Person fields refused while the rest of a task change was accepted. The
+   * authoritative task revision returned by the normal pull carries the
+   * preserved assignee or owner.
    */
   assignmentRejections?: Array<{
     entityType: string;
     entityId: string;
-    code: "assignee_not_active";
+    code: "assignee_not_active" | "owner_not_active";
   }>;
 }
 

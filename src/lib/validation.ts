@@ -174,6 +174,7 @@ export const taskUpdateSchema = z
     complexity: z.enum(TASK_COMPLEXITIES).nullable().optional(),
     dueDate: dateOnlySchema.nullable().optional(),
     assigneeId: idSchema.nullable().optional(),
+    ownerId: idSchema.nullable().optional(),
     labelIds: z.array(idSchema).max(20).optional(),
     columnId: idSchema.optional(),
   })

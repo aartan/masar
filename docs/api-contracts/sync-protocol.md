@@ -66,10 +66,15 @@ interface SyncChange {
 }
 ```
 
-Task snapshots may carry `assignee_id` (the premium account id, or `null`).
-Legacy snapshots that omit it preserve the stored assignee. A newly changed
-non-null assignee must be an active member of the task's project; an unchanged
-assignee is historical data and remains valid after a member leaves.
+Task snapshots may carry `assignee_id` and `owner_id` (premium account ids, or
+`null`). Legacy snapshots that omit either field preserve its stored value; an
+explicit `null` clears it. A newly changed non-null assignee or owner must be an
+active member of the task's project; an unchanged value is historical data and
+remains valid after a member leaves or their account is deleted. The two fields
+resolve independently: an invalid change retains only that field's previous
+value, records `assignee_not_active` or `owner_not_active` in
+`assignmentRejections`, and does not block changes to the other field or the
+rest of the snapshot.
 
 Response: `{ revision, accepted, ignored, rejected, acceptedChanges?[],
 resolvedChanges?[], conflicts: [{ id, entityType, entityId, winningUpdatedAt }],
@@ -80,10 +85,11 @@ cannot leave local causality stale. Older servers omit `acceptedChanges`.
 `rejectedChanges` lists changes the server refused because the workspace lost
 access to the entity's project (`{ entityType, entityId, code:
 "access_revoked" }`); the desktop must not retry them. `assignmentRejections`
-lists newly changed assignees that are not active project members
-(`{ entityType: "task", entityId, code: "assignee_not_active" }`): the rest of
-that task snapshot is accepted, the previous assignee is retained, and the
-authoritative revision converges through the next pull. When the push cannot
+lists newly changed assignees or owners that are not active project members
+(`{ entityType: "task", entityId, code: "assignee_not_active" | "owner_not_active" }`):
+the rest of that task snapshot is accepted, only the rejected person field
+retains its previous value, and the authoritative revision converges through the
+next pull. When the push cannot
 acquire its workspace locks within the server's lock budget it answers `503`
 with code `sync_in_progress` (like `replication_in_progress`): clients treat
 it as an expected intermediate state and retry on the next cycle.

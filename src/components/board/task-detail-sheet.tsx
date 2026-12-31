@@ -44,7 +44,7 @@ import { CommentThreads } from "@/components/shared/comment-threads";
 import { LabelManagerPopover } from "@/components/shared/label-manager-popover";
 import { PrioritySelect } from "@/components/shared/priority-select";
 import { SizeSelect } from "@/components/shared/size-select";
-import { TaskAssigneeField } from "@/components/shared/task-assignee";
+import { TaskAssigneeField, TaskOwnerField } from "@/components/shared/task-assignee";
 import { LabelChip } from "@/components/shared/task-meta";
 import { api, errorMessage } from "@/lib/client-api";
 import { formatDateTime } from "@/lib/dates";
@@ -747,7 +747,16 @@ export function TaskDetailSheet({
                 </p>
 
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <MetaField label="Assignee" className="sm:col-span-2">
+                  <MetaField label="Owner" hint="Accountable for the outcome">
+                    <TaskOwnerField
+                      directory={assignment}
+                      owner={detail.owner}
+                      completed={detail.completedAt !== null}
+                      readOnly={readOnly}
+                      onAssign={(ownerId) => patchTask({ ownerId }, "Owner updated")}
+                    />
+                  </MetaField>
+                  <MetaField label="Assignee" hint="Responsible for the work">
                     <TaskAssigneeField
                       directory={assignment}
                       assignee={detail.assignee}
@@ -1080,18 +1089,23 @@ export function TaskDetailSheet({
 
 function MetaField({
   label,
+  hint,
   children,
   className,
 }: {
   label: string;
+  hint?: string;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <Label className="text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
-        {label}
-      </Label>
+      <div className="space-y-0.5">
+        <Label className="text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
+          {label}
+        </Label>
+        {hint && <p className="text-[10.5px] text-muted-foreground">{hint}</p>}
+      </div>
       {children}
     </div>
   );

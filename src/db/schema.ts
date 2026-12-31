@@ -263,6 +263,12 @@ export const tasks = sqliteTable(
      * deletion, and remote identities are not rows in the local `users` table.
      */
     assigneeId: text("assignee_id"),
+    /**
+     * Premium account id of the task owner (accountable person). Like
+     * assigneeId this is deliberately not a foreign key: ownership history must
+     * survive collaborator removal, account deletion, and cross-project moves.
+     */
+    ownerId: text("owner_id"),
     position: integer("position").notNull().default(0),
     completedAt: integer("completed_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),

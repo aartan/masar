@@ -168,25 +168,51 @@ export async function resolveTaskAssignee(
   );
 }
 
+async function assertActiveProjectMember(
+  database: AppDatabase,
+  projectId: string | null,
+  userId: string,
+  message: string,
+): Promise<void> {
+  if (!projectId) {
+    throw new ApiError(message, 409);
+  }
+  const [member] = await database
+    .select({ userId: projectMemberships.userId })
+    .from(projectMemberships)
+    .where(and(eq(projectMemberships.projectId, projectId), eq(projectMemberships.userId, userId)))
+    .limit(1);
+  if (!member) {
+    throw new ApiError(message, 409);
+  }
+}
+
 /** New assignments require active membership in the task's current project. */
 export async function assertAssigneeEligible(
   database: AppDatabase,
   projectId: string | null,
   assigneeId: string,
 ): Promise<void> {
-  if (!projectId) {
-    throw new ApiError("Assignees must be active collaborators on this project.", 409);
-  }
-  const [member] = await database
-    .select({ userId: projectMemberships.userId })
-    .from(projectMemberships)
-    .where(
-      and(eq(projectMemberships.projectId, projectId), eq(projectMemberships.userId, assigneeId)),
-    )
-    .limit(1);
-  if (!member) {
-    throw new ApiError("Assignees must be active collaborators on this project.", 409);
-  }
+  await assertActiveProjectMember(
+    database,
+    projectId,
+    assigneeId,
+    "Assignees must be active collaborators on this project.",
+  );
+}
+
+/** New owners require active membership in the task's current project. */
+export async function assertOwnerEligible(
+  database: AppDatabase,
+  projectId: string | null,
+  ownerId: string,
+): Promise<void> {
+  await assertActiveProjectMember(
+    database,
+    projectId,
+    ownerId,
+    "Owners must be active collaborators on this project.",
+  );
 }
 
 /** Active collaborators and cached identities for a task's project. */

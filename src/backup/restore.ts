@@ -202,13 +202,14 @@ function withDerivedTaskCodes(workspace: BackupWorkspace): BackupWorkspace {
   return {
     ...workspace,
     tasks: workspace.tasks.map((row) => {
-      const { assignee_id: assigneeId, ...rest } = row;
+      const { assignee_id: assigneeId, owner_id: ownerId, ...rest } = row;
       return {
         ...rest,
         code: row.code ?? codes.get(row.id) ?? null,
-        // Pre-assignment backups omit the optional field; keep explicit nulls
+        // Pre-assignment backups omit the optional fields; keep explicit nulls
         // out of the expected snapshot so it matches the exporter.
         ...(assigneeId ? { assignee_id: assigneeId } : {}),
+        ...(ownerId ? { owner_id: ownerId } : {}),
       };
     }),
   };
@@ -348,6 +349,7 @@ async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise
         "due_date",
         "assignee",
         "assignee_id",
+        "owner_id",
         "position",
         "completed_at",
         "created_at",
@@ -365,6 +367,7 @@ async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise
         row.due_date,
         row.assignee,
         row.assignee_id ?? null,
+        row.owner_id ?? null,
         row.position,
         row.completed_at,
         toMs(row.created_at),

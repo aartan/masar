@@ -70,6 +70,10 @@ export interface Task {
   assigneeId: string | null;
   /** Resolved display identity and optional profile image, resolved in batch. */
   assignee: TaskAssignee | null;
+  /** Premium account id of the accountable owner; survives account deletion. */
+  ownerId: string | null;
+  /** Resolved owner display identity, using the same directory/cache as assignee. */
+  owner: TaskAssignee | null;
   position: number;
   completedAt: string | null;
   createdAt: string;

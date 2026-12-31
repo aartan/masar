@@ -160,6 +160,7 @@ export function serializeTask(
   },
   blocked: { isBlocked: boolean; waitingOnCount: number },
   assignee: TaskAssignee | null,
+  owner: TaskAssignee | null,
 ): Task {
   return {
     id: row.id,
@@ -173,6 +174,8 @@ export function serializeTask(
     dueDate: row.dueDate,
     assigneeId: row.assigneeId,
     assignee,
+    ownerId: row.ownerId,
+    owner,
     position: row.position,
     completedAt: row.completedAt ? row.completedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -372,14 +375,18 @@ export async function fetchTasks(
   if (rowResults.length === 0) return [];
   const rows = rowResults.map((row) => row.task);
   const ids = rows.map((row) => row.id);
-  const assignees = await resolveTaskAssignees(
+  const people = await resolveTaskAssignees(
     database,
-    rowResults
-      .filter((row) => row.task.assigneeId)
-      .map((row) => ({
-        projectId: row.projectId,
-        assigneeId: row.task.assigneeId!,
-      })),
+    rowResults.flatMap((row) => {
+      const refs: Array<{ projectId: string | null; assigneeId: string }> = [];
+      if (row.task.assigneeId) {
+        refs.push({ projectId: row.projectId, assigneeId: row.task.assigneeId });
+      }
+      if (row.task.ownerId) {
+        refs.push({ projectId: row.projectId, assigneeId: row.task.ownerId });
+      }
+      return refs;
+    }),
   );
 
   const [labelRows, subtaskRows, commentRows, imageRows, blockedRows] = await Promise.all([
@@ -453,7 +460,8 @@ export async function fetchTasks(
         isBlocked: waitingOnCount > 0,
         waitingOnCount,
       },
-      row.assigneeId ? (assignees.get(assigneeLookupKey(projectId, row.assigneeId)) ?? null) : null,
+      row.assigneeId ? (people.get(assigneeLookupKey(projectId, row.assigneeId)) ?? null) : null,
+      row.ownerId ? (people.get(assigneeLookupKey(projectId, row.ownerId)) ?? null) : null,
     );
   });
 }

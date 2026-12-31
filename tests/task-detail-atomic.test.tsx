@@ -29,8 +29,14 @@ const assignment: ProjectAssignmentDirectory = {
   shared: true,
   currentUserId: "me",
   canAssign: true,
-  candidates: [{ userId: "u1", name: "Alice", role: "editor" }],
-  identities: [{ userId: "u1", name: "Alice", status: "active", imageUrl: null }],
+  candidates: [
+    { userId: "u1", name: "Alice", role: "editor" },
+    { userId: "u2", name: "Bob", role: "owner" },
+  ],
+  identities: [
+    { userId: "u1", name: "Alice", status: "active", imageUrl: null },
+    { userId: "u2", name: "Bob", status: "active", imageUrl: null },
+  ],
 };
 
 const detail: TaskDetail = {
@@ -45,6 +51,8 @@ const detail: TaskDetail = {
   dueDate: null,
   assigneeId: "u1",
   assignee: { id: "u1", name: "Alice", status: "active", imageUrl: null },
+  ownerId: "u2",
+  owner: { id: "u2", name: "Bob", status: "active", imageUrl: null },
   position: 0,
   completedAt: null,
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -110,7 +118,14 @@ describe("TaskDetailSheet atomic loading", () => {
     });
 
     expect(screen.getByDisplayValue("Atomic task")).toBeTruthy();
+    expect(screen.getByText("Owner")).toBeTruthy();
+    expect(screen.getByText("Assignee")).toBeTruthy();
+    expect(screen.getByText("Accountable for the outcome")).toBeTruthy();
+    expect(screen.getByText("Responsible for the work")).toBeTruthy();
+    expect(screen.getByText("Bob")).toBeTruthy();
     expect(screen.getByText("Alice")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Bob" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Alice" })).toBeTruthy();
     expect(apiMock).not.toHaveBeenCalledWith("/api/projects/p1/assignees");
     expect(apiMock).toHaveBeenCalledTimes(1);
   });

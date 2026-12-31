@@ -45,6 +45,35 @@ test.describe("board workflows", () => {
     }
   });
 
+  test("shows owner and assignee together in task details", async ({ page }) => {
+    const boardName = uniqueName("Owner and assignee");
+    const taskTitle = uniqueName("Ownership task");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      await createTask(page.request, boardId, {
+        columnId: detail.columns[0]!.id,
+        title: taskTitle,
+      });
+
+      await installDesktopBridge(page);
+      await page.goto(`/boards/${boardId}`);
+      await page.getByRole("button", { name: `Open task: ${taskTitle}`, exact: true }).click();
+      const sheet = page.getByRole("dialog", { name: "Task details" });
+      await expect(sheet.getByText("Owner", { exact: true })).toBeVisible();
+      await expect(sheet.getByText("Assignee", { exact: true })).toBeVisible();
+      await expect(sheet.getByText("Accountable for the outcome")).toBeVisible();
+      await expect(sheet.getByText("Responsible for the work")).toBeVisible();
+      await expect(sheet.getByText("No owner", { exact: true })).toBeVisible();
+      await expect(sheet.getByText("Unassigned", { exact: true })).toBeVisible();
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
   test("creates a board, edits a task, filters, switches views, and searches", async ({ page }) => {
     const errors = collectPageErrors(page);
     const boardName = uniqueName("E2E Board");

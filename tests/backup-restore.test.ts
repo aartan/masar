@@ -107,6 +107,29 @@ describe("restoreWorkspace", () => {
     expect(reExported.workspace.tasks[0]?.assignee_id).toBe("deleted-remote-user");
   });
 
+  it("preserves historical owner ids through a backup round-trip", async () => {
+    const backup = parseBackup(makeBackup());
+    backup.workspace.tasks[0]!.owner_id = "deleted-remote-owner";
+    await restoreWorkspace(backup);
+
+    const [task] = await test.db.select().from(tasks).where(eq(tasks.id, "task-1"));
+    expect(task?.ownerId).toBe("deleted-remote-owner");
+    const reExported = parseBackup(await exportWorkspace(test.client));
+    expect(reExported.workspace.tasks[0]?.owner_id).toBe("deleted-remote-owner");
+  });
+
+  it("restores old backups without owner_id as unowned", async () => {
+    const legacy = makeBackup();
+    const legacyWorkspace = {
+      ...legacy.workspace,
+      tasks: legacy.workspace.tasks.map(({ owner_id: _ownerId, ...rest }) => rest),
+    };
+    await restoreWorkspace(parseBackup({ ...legacy, workspace: legacyWorkspace }));
+
+    const [task] = await test.db.select().from(tasks).where(eq(tasks.id, "task-1"));
+    expect(task?.ownerId).toBeNull();
+  });
+
   it("derives deterministic codes when restoring a pre-feature backup without them", async () => {
     const legacy = makeBackup();
     const legacyWorkspace = {

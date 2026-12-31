@@ -435,7 +435,7 @@ export async function queueCurrentEntity(
         json_object('id', id, 'code', code, 'board_id', board_id, 'column_id', column_id, 'title', title,
                     'description', description, 'priority', priority, 'complexity', complexity,
                     'due_date', due_date, 'assignee', assignee, 'assignee_id', assignee_id,
-                    'position', position,
+                    'owner_id', owner_id, 'position', position,
                     'completed_at', completed_at, 'created_at', created_at, 'updated_at', updated_at),
         coalesce(updated_at, unixepoch() * 1000)
       from tasks where id = ?`,
@@ -800,15 +800,18 @@ export async function applyUpsert(
 
       const incomingCode = isTaskCode(data.code) ? data.code : null;
       const existingRow = await tx.execute({
-        sql: "select code, assignee_id from tasks where id = ? limit 1",
+        sql: "select code, assignee_id, owner_id from tasks where id = ? limit 1",
         args: [taskId],
       });
       const existingCode = asNullableString(existingRow.rows[0]?.code);
-      // A legacy remote snapshot has no assignee_id. Preserve the existing
-      // historical assignment rather than erasing it; an explicit null clears.
+      // Legacy remote snapshots omit assignee_id/owner_id. Preserve the
+      // existing historical people rather than erasing them; explicit null clears.
       const assigneeId = Object.hasOwn(data, "assignee_id")
         ? asNullableString(data.assignee_id)
         : asNullableString(existingRow.rows[0]?.assignee_id);
+      const ownerId = Object.hasOwn(data, "owner_id")
+        ? asNullableString(data.owner_id)
+        : asNullableString(existingRow.rows[0]?.owner_id);
 
       // Longest of the local and incoming codes (never shrink); pre-feature
       // payloads with no code on either side get the derived base.
@@ -841,14 +844,15 @@ export async function applyUpsert(
       }
 
       await tx.execute({
-        sql: `insert into tasks (id, code, board_id, column_id, title, description, priority, complexity, due_date, assignee, assignee_id, position, completed_at, created_at, updated_at)
-              values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        sql: `insert into tasks (id, code, board_id, column_id, title, description, priority, complexity, due_date, assignee, assignee_id, owner_id, position, completed_at, created_at, updated_at)
+              values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               on conflict(id) do update set
                 code = excluded.code,
                 board_id = excluded.board_id, column_id = excluded.column_id, title = excluded.title,
                 description = excluded.description, priority = excluded.priority,
                 complexity = excluded.complexity, due_date = excluded.due_date,
                 assignee = excluded.assignee, assignee_id = excluded.assignee_id,
+                owner_id = excluded.owner_id,
                 position = excluded.position,
                 completed_at = excluded.completed_at, updated_at = excluded.updated_at`,
         args: [
@@ -863,6 +867,7 @@ export async function applyUpsert(
           asNullableString(data.due_date),
           asNullableString(data.assignee),
           assigneeId,
+          ownerId,
           asNumber(data.position),
           data.completed_at === null || data.completed_at === undefined
             ? null

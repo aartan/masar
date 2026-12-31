@@ -107,6 +107,8 @@ const taskSchema = z.object({
   assignee: z.string().max(80).nullable(),
   /** Historical assignee account id; absent from pre-feature backups. */
   assignee_id: z.string().min(1).max(120).nullable().optional(),
+  /** Historical owner account id; absent from pre-ownership backups. */
+  owner_id: z.string().min(1).max(120).nullable().optional(),
   position: z.number().int(),
   completed_at: nullableTimestamp,
   created_at: timestampMs,

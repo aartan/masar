@@ -1,10 +1,9 @@
 "use client";
 
-import { UserRound } from "lucide-react";
-
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import type { ProjectAssignmentDirectory, TaskAssignee } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -12,37 +11,67 @@ export const FORMER_COLLABORATOR_TOOLTIP =
   "This user is no longer a collaborator on this project. The task remains assigned for historical and auditing purposes.";
 export const DELETED_USER_TOOLTIP =
   "This user account has been deleted. This task retains its original assignment for historical and auditing purposes.";
+export const FORMER_OWNER_TOOLTIP =
+  "This user is no longer a collaborator on this project. The task retains its historical owner for accountability and auditing purposes.";
+export const DELETED_OWNER_TOOLTIP =
+  "This user account has been deleted. The task retains its historical owner for accountability and auditing purposes.";
 
-const UNASSIGNED = "__unassigned__";
+const NONE = "__none__";
 
-function warningFor(assignee: TaskAssignee, completed: boolean): string | null {
+interface PersonCopy {
+  emptyLabel: string;
+  noneOptionLabel: string;
+  formerTooltip: string;
+  deletedTooltip: string;
+}
+
+const ASSIGNEE_COPY: PersonCopy = {
+  emptyLabel: "Unassigned",
+  noneOptionLabel: "Unassigned",
+  formerTooltip: FORMER_COLLABORATOR_TOOLTIP,
+  deletedTooltip: DELETED_USER_TOOLTIP,
+};
+
+const OWNER_COPY: PersonCopy = {
+  emptyLabel: "No owner",
+  noneOptionLabel: "No owner",
+  formerTooltip: FORMER_OWNER_TOOLTIP,
+  deletedTooltip: DELETED_OWNER_TOOLTIP,
+};
+
+function warningFor(person: TaskAssignee, completed: boolean, copy: PersonCopy): string | null {
   if (completed) return null;
-  if (assignee.status === "former") return FORMER_COLLABORATOR_TOOLTIP;
-  if (assignee.status === "deleted") return DELETED_USER_TOOLTIP;
+  if (person.status === "former") return copy.formerTooltip;
+  if (person.status === "deleted") return copy.deletedTooltip;
   return null;
 }
 
-/**
- * Assignee name plus the amber historical warning. The warning is derived
- * from live membership status and completion, never stored on the task.
- */
-export function AssigneeLabel({
-  assignee,
+function PersonLabel({
+  person,
   completed,
+  copy,
   className,
 }: {
-  assignee: TaskAssignee | null;
+  person: TaskAssignee | null;
   completed: boolean;
+  copy: PersonCopy;
   className?: string;
 }) {
-  if (!assignee) {
-    return <span className={cn("text-[12px] text-muted-foreground", className)}>Unassigned</span>;
+  if (!person) {
+    return (
+      <span className={cn("text-[12px] text-muted-foreground", className)}>{copy.emptyLabel}</span>
+    );
   }
-  const warning = warningFor(assignee, completed);
+  const warning = warningFor(person, completed, copy);
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
-      <UserRound className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="truncate text-[12px] text-foreground">{assignee.name}</span>
+      <UserAvatar
+        name={person.name}
+        imageUrl={person.imageUrl}
+        deleted={person.status === "deleted"}
+        className="size-5 shrink-0"
+      />
+      <span className="truncate text-[12px] text-foreground">{person.name}</span>
       {warning && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -63,9 +92,104 @@ export function AssigneeLabel({
 }
 
 /**
- * Controlled task-detail assignment field. All directory data arrives with the
- * task detail, so mounting the field never starts a network request.
+ * Assignee name plus the amber historical warning. The warning is derived
+ * from live membership status and completion, never stored on the task.
  */
+export function AssigneeLabel({
+  assignee,
+  completed,
+  className,
+}: {
+  assignee: TaskAssignee | null;
+  completed: boolean;
+  className?: string;
+}) {
+  return (
+    <PersonLabel
+      person={assignee}
+      completed={completed}
+      copy={ASSIGNEE_COPY}
+      className={className}
+    />
+  );
+}
+
+/** Owner name plus the same historical warnings used for assignees. */
+export function OwnerLabel({
+  owner,
+  completed,
+  className,
+}: {
+  owner: TaskAssignee | null;
+  completed: boolean;
+  className?: string;
+}) {
+  return (
+    <PersonLabel person={owner} completed={completed} copy={OWNER_COPY} className={className} />
+  );
+}
+
+/**
+ * Shared controlled person field for task ownership and assignment. All
+ * directory data arrives with the task detail, so mounting never starts a
+ * network request.
+ */
+function TaskPersonField({
+  directory,
+  person,
+  readOnly,
+  copy,
+  onAssign,
+  renderLabel,
+}: {
+  directory: ProjectAssignmentDirectory;
+  person: TaskAssignee | null;
+  readOnly: boolean;
+  copy: PersonCopy;
+  onAssign: (userId: string | null) => Promise<unknown> | void;
+  renderLabel: (person: TaskAssignee | null) => React.ReactNode;
+}) {
+  const editable = Boolean(directory.shared && directory.canAssign && !readOnly);
+  const identity = person
+    ? directory.identities.find((item) => item.userId === person.id)
+    : undefined;
+  // Membership is dynamic: a directory refresh can turn an active person into
+  // a former one (or back after rejoining) without reloading the sheet.
+  const displayedPerson =
+    person && identity
+      ? {
+          id: person.id,
+          name: identity.status === "deleted" ? "Deleted user" : (identity.name ?? person.name),
+          status: identity.status,
+          imageUrl: identity.status === "deleted" ? null : identity.imageUrl,
+        }
+      : person;
+
+  if (!editable) {
+    return renderLabel(displayedPerson);
+  }
+
+  return (
+    <Select
+      value={displayedPerson?.id ?? NONE}
+      onValueChange={(value) => void onAssign(value === NONE ? null : value)}
+    >
+      <SelectTrigger className="h-8 min-w-0 text-[12.5px]">
+        <span className="min-w-0 flex-1 text-left">{renderLabel(displayedPerson)}</span>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NONE}>{copy.noneOptionLabel}</SelectItem>
+        {directory.candidates.map((candidate) => (
+          <SelectItem key={candidate.userId} value={candidate.userId}>
+            {candidate.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Controlled task-detail assignee field. */
 export function TaskAssigneeField({
   directory,
   assignee,
@@ -79,44 +203,40 @@ export function TaskAssigneeField({
   readOnly: boolean;
   onAssign: (assigneeId: string | null) => Promise<unknown> | void;
 }) {
-  const editable = Boolean(directory.shared && directory.canAssign && !readOnly);
-  const identity = assignee
-    ? directory.identities.find((item) => item.userId === assignee.id)
-    : undefined;
-  // Membership is dynamic: a directory refresh can turn an active assignee
-  // into a former one (or back after rejoining) without reloading the sheet.
-  const displayedAssignee =
-    assignee && identity
-      ? {
-          id: assignee.id,
-          name: identity.status === "deleted" ? "Deleted user" : (identity.name ?? assignee.name),
-          status: identity.status,
-          imageUrl: identity.status === "deleted" ? null : identity.imageUrl,
-        }
-      : assignee;
-
-  if (!editable) {
-    return <AssigneeLabel assignee={displayedAssignee} completed={completed} />;
-  }
-
   return (
-    <Select
-      value={displayedAssignee?.id ?? UNASSIGNED}
-      onValueChange={(value) => void onAssign(value === UNASSIGNED ? null : value)}
-    >
-      <SelectTrigger className="h-8 min-w-0 text-[12.5px]">
-        <span className="min-w-0 flex-1 text-left">
-          <AssigneeLabel assignee={displayedAssignee} completed={completed} />
-        </span>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
-        {directory.candidates.map((candidate) => (
-          <SelectItem key={candidate.userId} value={candidate.userId}>
-            {candidate.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <TaskPersonField
+      directory={directory}
+      person={assignee}
+      readOnly={readOnly}
+      copy={ASSIGNEE_COPY}
+      onAssign={onAssign}
+      renderLabel={(person) => <AssigneeLabel assignee={person} completed={completed} />}
+    />
+  );
+}
+
+/** Controlled task-detail owner field. */
+export function TaskOwnerField({
+  directory,
+  owner,
+  completed,
+  readOnly,
+  onAssign,
+}: {
+  directory: ProjectAssignmentDirectory;
+  owner: TaskAssignee | null;
+  completed: boolean;
+  readOnly: boolean;
+  onAssign: (ownerId: string | null) => Promise<unknown> | void;
+}) {
+  return (
+    <TaskPersonField
+      directory={directory}
+      person={owner}
+      readOnly={readOnly}
+      copy={OWNER_COPY}
+      onAssign={onAssign}
+      renderLabel={(person) => <OwnerLabel owner={person} completed={completed} />}
+    />
   );
 }

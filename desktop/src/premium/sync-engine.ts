@@ -401,7 +401,7 @@ export class SyncEngine {
       if (response.assignmentRejections && response.assignmentRejections.length > 0) {
         for (const rejection of response.assignmentRejections) {
           this.options.log(
-            `[sync] rejected assignee for ${rejection.entityType} ${rejection.entityId} (${rejection.code})`,
+            `[sync] rejected task person for ${rejection.entityType} ${rejection.entityId} (${rejection.code})`,
           );
         }
       }

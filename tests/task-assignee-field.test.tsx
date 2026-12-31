@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   AssigneeLabel,
+  DELETED_OWNER_TOOLTIP,
   DELETED_USER_TOOLTIP,
   FORMER_COLLABORATOR_TOOLTIP,
+  FORMER_OWNER_TOOLTIP,
+  OwnerLabel,
   TaskAssigneeField,
+  TaskOwnerField,
 } from "@/components/shared/task-assignee";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ProjectAssignmentDirectory, TaskAssignee } from "@/lib/types";
@@ -59,6 +63,110 @@ describe("AssigneeLabel", () => {
     renderLabel({ id: "u1", name: "Alice", status: "active", imageUrl: null });
     expect(screen.queryByText("Former collaborator")).toBeNull();
     expect(screen.getByText("Alice")).toBeTruthy();
+  });
+});
+
+describe("OwnerLabel", () => {
+  it("shows the owner's avatar and name with the owner warning copy", () => {
+    render(
+      <TooltipProvider>
+        <OwnerLabel
+          owner={{
+            id: "u1",
+            name: "Alice",
+            status: "former",
+            imageUrl: "https://images.example/alice.png",
+          }}
+          completed={false}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole("img", { name: "Alice" })).toBeTruthy();
+    expect(screen.getByText("Alice")).toBeTruthy();
+    const badge = screen.getByText("Former collaborator");
+    expect(badge.getAttribute("title")).toBe(FORMER_OWNER_TOOLTIP);
+  });
+
+  it("uses Deleted user and hides warnings for completed owners", () => {
+    const { rerender } = render(
+      <TooltipProvider>
+        <OwnerLabel
+          owner={{ id: "u1", name: "Deleted user", status: "deleted", imageUrl: null }}
+          completed={false}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText("Deleted user")).toBeTruthy();
+    expect(screen.getByText("Former collaborator").getAttribute("title")).toBe(
+      DELETED_OWNER_TOOLTIP,
+    );
+
+    rerender(
+      <TooltipProvider>
+        <OwnerLabel
+          owner={{ id: "u1", name: "Deleted user", status: "deleted", imageUrl: null }}
+          completed
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByText("Former collaborator")).toBeNull();
+  });
+
+  it("renders No owner when ownership is empty", () => {
+    render(
+      <TooltipProvider>
+        <OwnerLabel owner={null} completed={false} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText("No owner")).toBeTruthy();
+  });
+});
+
+describe("TaskOwnerField", () => {
+  it("is read-only for viewers and exposes the owner identity", () => {
+    render(
+      <TooltipProvider>
+        <TaskOwnerField
+          directory={directory({ canAssign: false })}
+          owner={{ id: "u1", name: "Alice", status: "active", imageUrl: null }}
+          completed={false}
+          readOnly
+          onAssign={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByRole("img", { name: "Alice" })).toBeTruthy();
+    expect(screen.getByText("Alice")).toBeTruthy();
+  });
+
+  it("allows clearing ownership and selecting active candidates", () => {
+    const onAssign = vi.fn();
+    render(
+      <TooltipProvider>
+        <TaskOwnerField
+          directory={directory({
+            candidates: [
+              { userId: "me", name: "Me", role: "owner" },
+              { userId: "u1", name: "Alice", role: "editor" },
+            ],
+          })}
+          owner={{ id: "u1", name: "Alice", status: "active", imageUrl: null }}
+          completed={false}
+          readOnly={false}
+          onAssign={onAssign}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "Me" }));
+    expect(onAssign).toHaveBeenCalledWith("me");
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "No owner" }));
+    expect(onAssign).toHaveBeenCalledWith(null);
   });
 });
 

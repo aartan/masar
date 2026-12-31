@@ -5,7 +5,11 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import { assertAssigneeEligible, listProjectAssignees } from "@/lib/server/assignees";
+import {
+  assertAssigneeEligible,
+  assertOwnerEligible,
+  listProjectAssignees,
+} from "@/lib/server/assignees";
 import { commentPermissions, isCommentProjectOwner } from "@/lib/server/comment-permissions";
 import { workspaceUserId } from "@/lib/server/collaboration";
 import type {
@@ -248,6 +252,7 @@ export async function createTask(
       complexity: input.complexity ?? null,
       dueDate: input.dueDate ?? null,
       assigneeId: null,
+      ownerId: workspaceUserId(),
       position,
       completedAt: column.isDone ? now : null,
       createdAt: now,
@@ -275,6 +280,11 @@ export async function updateTask(
   if (input.assigneeId !== undefined && input.assigneeId !== existing.assigneeId) {
     if (input.assigneeId !== null) {
       await assertAssigneeEligible(database, existingBoard.projectId, input.assigneeId);
+    }
+  }
+  if (input.ownerId !== undefined && input.ownerId !== existing.ownerId) {
+    if (input.ownerId !== null) {
+      await assertOwnerEligible(database, existingBoard.projectId, input.ownerId);
     }
   }
   let nextColumnId = existing.columnId;
@@ -317,6 +327,7 @@ export async function updateTask(
         ...(input.complexity !== undefined ? { complexity: input.complexity } : {}),
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
         ...(input.assigneeId !== undefined ? { assigneeId: input.assigneeId } : {}),
+        ...(input.ownerId !== undefined ? { ownerId: input.ownerId } : {}),
         columnId: nextColumnId,
         position: nextPosition,
         completedAt,
@@ -624,6 +635,7 @@ export async function duplicateTask(
       // A duplicate is a new task: never create a fresh assignment to a former
       // or deleted collaborator by copying history.
       assigneeId: null,
+      ownerId: workspaceUserId(),
       position,
       completedAt: source.completedAt ? now : null,
       createdAt: now,

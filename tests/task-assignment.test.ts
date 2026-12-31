@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
 
 import { projectMemberships, projectUserProfiles } from "@/db/schema";
 import { resolveTaskAssignee, resolveTaskAssignees } from "@/lib/server/assignees";
@@ -82,15 +83,19 @@ async function makeTask() {
 }
 
 describe("task assignment storage", () => {
-  it("adds a nullable assignee_id column without a foreign key", async () => {
+  it("adds nullable assignee_id and owner_id columns without foreign keys", async () => {
     const columns = await test.client.execute("pragma table_info(tasks)");
     const assigneeId = columns.rows.find((row) => row.name === "assignee_id");
+    const ownerId = columns.rows.find((row) => row.name === "owner_id");
 
     expect(assigneeId).toBeDefined();
+    expect(ownerId).toBeDefined();
     expect(Number(assigneeId?.notnull ?? 1)).toBe(0);
+    expect(Number(ownerId?.notnull ?? 1)).toBe(0);
 
     const foreignKeys = await test.client.execute("pragma foreign_key_list(tasks)");
     expect(foreignKeys.rows.some((row) => row.from === "assignee_id")).toBe(false);
+    expect(foreignKeys.rows.some((row) => row.from === "owner_id")).toBe(false);
   });
 });
 
@@ -229,6 +234,177 @@ describe("task assignment writes", () => {
     const detail = await getTaskDetail(task.id, owner.id, test.db);
     expect(detail.assignee).toEqual({
       id: outsider.id,
+      name: "Deleted user",
+      status: "deleted",
+      imageUrl: null,
+    });
+  });
+});
+
+describe("task ownership", () => {
+  it("assigns the signed-in creator as owner and resolves their active identity", async () => {
+    process.env.MASAR_SYNC_USER_ID = owner.id;
+    const { task } = await makeTask();
+
+    const detail = await getTaskDetail(task.id, owner.id, test.db);
+    expect(detail.ownerId).toBe(owner.id);
+    expect(detail.owner).toEqual({
+      id: owner.id,
+      name: owner.name,
+      status: "active",
+      imageUrl: null,
+    });
+    expect(detail.assigneeId).toBeNull();
+  });
+
+  it("leaves tasks ownerless in the free local workspace", async () => {
+    const { task } = await makeTask();
+
+    expect(task.ownerId).toBeNull();
+    expect(task.owner).toBeNull();
+  });
+
+  it("changes owner and assignee independently and allows clearing ownership", async () => {
+    process.env.MASAR_SYNC_USER_ID = owner.id;
+    const { task } = await makeTask();
+
+    const reassignedOwner = await updateTask(task.id, { ownerId: editor.id }, owner.id, test.db);
+    expect(reassignedOwner.ownerId).toBe(editor.id);
+    expect(reassignedOwner.assigneeId).toBeNull();
+
+    const assigned = await updateTask(task.id, { assigneeId: owner.id }, owner.id, test.db);
+    expect(assigned.ownerId).toBe(editor.id);
+    expect(assigned.assigneeId).toBe(owner.id);
+
+    const cleared = await updateTask(task.id, { ownerId: null }, owner.id, test.db);
+    expect(cleared.ownerId).toBeNull();
+    expect(cleared.owner).toBeNull();
+    expect(cleared.assigneeId).toBe(owner.id);
+  });
+
+  it("rejects a new owner who is not an active collaborator", async () => {
+    process.env.MASAR_SYNC_USER_ID = owner.id;
+    const { task } = await makeTask();
+
+    await expect(updateTask(task.id, { ownerId: outsider.id }, owner.id, test.db)).rejects.toThrow(
+      /active collaborator/i,
+    );
+  });
+
+  it("blocks a viewer from changing ownership", async () => {
+    process.env.MASAR_SYNC_USER_ID = owner.id;
+    const { project, task } = await makeTask();
+    await test.db.insert(projectMemberships).values({
+      projectId: project.id,
+      userId: outsider.id,
+      role: "viewer",
+      name: outsider.name,
+      email: outsider.email,
+    });
+    process.env.MASAR_SYNC_USER_ID = outsider.id;
+
+    await expect(updateTask(task.id, { ownerId: null }, owner.id, test.db)).rejects.toThrow(
+      /Viewers/,
+    );
+  });
+
+  it("preserves a former owner and restores active status after rejoining", async () => {
+    process.env.MASAR_SYNC_USER_ID = owner.id;
+    const { project, task } = await makeTask();
+    await updateTask(task.id, { ownerId: editor.id }, owner.id, test.db);
+    await test.db.delete(projectMemberships);
+    await test.db.insert(projectMemberships).values({
+      projectId: project.id,
+      userId: owner.id,
+      role: "owner",
+      name: owner.name,
+      email: owner.email,
+    });
+
+    const former = await updateTask(task.id, { title: "Renamed" }, owner.id, test.db);
+    expect(former.ownerId).toBe(editor.id);
+    expect(former.owner).toMatchObject({ id: editor.id, status: "former" });
+
+    await test.db.insert(projectMemberships).values({
+      projectId: project.id,
+      userId: editor.id,
+      role: "editor",
+      name: editor.name,
+      email: editor.email,
+    });
+    const rejoined = await getTaskDetail(task.id, owner.id, test.db);
+    expect(rejoined.owner).toMatchObject({ id: editor.id, status: "active" });
+  });
+
+  it("keeps ownership on completion, reopening, duplication and cross-project moves", async () => {
+    process.env.MASAR_SYNC_USER_ID = owner.id;
+    const { project, board, task } = await makeTask();
+    await updateTask(task.id, { ownerId: editor.id }, owner.id, test.db);
+    const detail = await getBoardDetail(board.id, owner.id, test.db);
+    const done = detail.columns.find((item) => item.isDone)!;
+    const todo = detail.columns.find((item) => item.name === "To Do")!;
+
+    const completed = await updateTask(task.id, { columnId: done.id }, owner.id, test.db);
+    expect(completed.ownerId).toBe(editor.id);
+    const reopened = await updateTask(task.id, { columnId: todo.id }, owner.id, test.db);
+    expect(reopened.ownerId).toBe(editor.id);
+
+    const copy = await duplicateTask(task.id, owner.id, test.db);
+    expect(copy.ownerId).toBe(owner.id);
+
+    const otherProject = await createProject({ name: "Destination" }, owner.id, test.db);
+    const otherBoard = await createBoard(
+      { name: "Destination board", projectId: otherProject.id },
+      owner.id,
+      test.db,
+    );
+    await test.db.insert(projectMemberships).values({
+      projectId: otherProject.id,
+      userId: owner.id,
+      role: "owner",
+      name: owner.name,
+      email: owner.email,
+    });
+    await test.db.insert(projectUserProfiles).values({
+      projectId: otherProject.id,
+      userId: editor.id,
+      name: editor.name,
+    });
+
+    const moved = await moveTaskToBoard(task.id, { boardId: otherBoard.id }, owner.id, test.db);
+    expect(moved.ownerId).toBe(editor.id);
+    expect(moved.owner).toMatchObject({ id: editor.id, status: "former" });
+    expect(project.id).not.toBe(otherProject.id);
+  });
+
+  it("shows Deleted user for an authoritatively deleted owner", async () => {
+    process.env.MASAR_SYNC_USER_ID = owner.id;
+    const { project, task } = await makeTask();
+    await updateTask(task.id, { ownerId: editor.id }, owner.id, test.db);
+    await test.db
+      .delete(projectMemberships)
+      .where(
+        and(eq(projectMemberships.projectId, project.id), eq(projectMemberships.userId, editor.id)),
+      );
+    await test.db
+      .delete(projectUserProfiles)
+      .where(
+        and(
+          eq(projectUserProfiles.projectId, project.id),
+          eq(projectUserProfiles.userId, editor.id),
+        ),
+      );
+    await test.db.insert(projectUserProfiles).values({
+      projectId: project.id,
+      userId: editor.id,
+      name: null,
+      deleted: true,
+      imageUrl: "https://images.example/stale.png",
+    });
+
+    const detail = await getTaskDetail(task.id, owner.id, test.db);
+    expect(detail.owner).toEqual({
+      id: editor.id,
       name: "Deleted user",
       status: "deleted",
       imageUrl: null,

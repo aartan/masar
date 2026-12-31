@@ -55,7 +55,7 @@ export async function exportWorkspaceFrom(
   );
   const tasks = await client.execute(
     `select id, code, board_id, column_id, title, description, priority, complexity, due_date,
-            assignee, assignee_id, position, completed_at, created_at, updated_at
+            assignee, assignee_id, owner_id, position, completed_at, created_at, updated_at
      from tasks order by board_id, column_id, position, id`,
   );
   const taskImages = await client.execute(
@@ -141,6 +141,7 @@ export async function exportWorkspaceFrom(
       })),
       tasks: tasks.rows.map((row) => {
         const assigneeId = asNullableString(row.assignee_id);
+        const ownerId = asNullableString(row.owner_id);
         return {
           id: String(row.id),
           code: asNullableString(row.code),
@@ -154,6 +155,7 @@ export async function exportWorkspaceFrom(
           assignee: asNullableString(row.assignee),
           // Omit null so pre-assignment backups keep an identical round-trip.
           ...(assigneeId ? { assignee_id: assigneeId } : {}),
+          ...(ownerId ? { owner_id: ownerId } : {}),
           position: asNumber(row.position),
           completed_at: asNullableNumber(row.completed_at),
           created_at: asNumber(row.created_at),

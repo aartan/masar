@@ -153,6 +153,12 @@ export interface MasarDesktopBridge {
    * membership cache so permission state never goes stale.
    */
   onMembershipChanged(listener: (event: { projectId: string | null }) => void): () => void;
+  /**
+   * Fired when a collaborator's profile changed (picture or identity). The
+   * renderer refreshes every shared project's assignment directory so avatars
+   * update without reassignment or restart.
+   */
+  onProfileChanged(listener: (event: { userId: string }) => void): () => void;
 }
 
 declare global {

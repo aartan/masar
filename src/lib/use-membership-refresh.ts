@@ -66,9 +66,22 @@ export function useMembershipEvents(): void {
   React.useEffect(() => {
     const bridge = window.masarDesktop;
     if (!bridge?.onMembershipChanged) return;
-    return bridge.onMembershipChanged((event) => {
+    const offMembership = bridge.onMembershipChanged((event) => {
       if (event.projectId) void refreshProjectMembership(event.projectId);
     });
+    // A collaborator's profile picture (or identity) changed: every shared
+    // project directory may carry their updated identity, so refresh them
+    // all. Rare event; each refresh is coalesced per project.
+    const offProfile = bridge.onProfileChanged?.((event) => {
+      if (!event.userId) return;
+      for (const projectId of currentSharedProjectIds()) {
+        void refreshProjectMembership(projectId);
+      }
+    });
+    return () => {
+      offMembership();
+      offProfile?.();
+    };
   }, []);
 
   const lastFullRefresh = React.useRef(0);

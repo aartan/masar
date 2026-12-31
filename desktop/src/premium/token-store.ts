@@ -44,6 +44,8 @@ export function loadPremiumSession(): StoredPremiumSession | null {
       typeof parsed.user.id === "string" &&
       typeof parsed.user.email === "string"
     ) {
+      // Sessions stored before profile pictures existed carry no imageUrl.
+      parsed.user.imageUrl = typeof parsed.user.imageUrl === "string" ? parsed.user.imageUrl : null;
       return parsed as StoredPremiumSession;
     }
     return null;

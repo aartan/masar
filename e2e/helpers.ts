@@ -228,6 +228,7 @@ export async function installDesktopBridge(
       const listeners = new Set<(status: unknown) => void>();
       const notificationListeners = new Set<() => void>();
       const membershipListeners = new Set<(event: { projectId: string | null }) => void>();
+      const profileListeners = new Set<(event: { userId: string }) => void>();
       const testWindow = window as unknown as {
         masarDesktop?: unknown;
         __masarEmitSync?: (
@@ -323,6 +324,10 @@ export async function installDesktopBridge(
         onMembershipChanged: (listener: (event: { projectId: string | null }) => void) => {
           membershipListeners.add(listener);
           return () => membershipListeners.delete(listener);
+        },
+        onProfileChanged: (listener: (event: { userId: string }) => void) => {
+          profileListeners.add(listener);
+          return () => profileListeners.delete(listener);
         },
       };
     },

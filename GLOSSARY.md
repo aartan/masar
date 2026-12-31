@@ -92,6 +92,11 @@ skill). Deliberately free of implementation details.
 - **Replica** — a member workspace's replicated copy of a shared project's
   entities, carrying the authoritative workspace and revision as provenance.
   Never an independent source of truth.
+- **Profile picture** — a premium account's uploaded square avatar image,
+  stored in the shared image pipeline and referenced by `users.avatar_image_id`.
+  Delivered through the assignment directory as an image path; accounts
+  without one (and deleted accounts, always) render a deterministic
+  initials-based fallback colour derived from the user id.
 - **Fan-out** — transactional replication of an accepted change (or
   tombstones) from the authoritative workspace into every member workspace.
 - **Revocation** — ending a member's access (removal, leave, transfer or

@@ -4,13 +4,13 @@ import * as React from "react";
 import { Loader2, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { AuthorAvatar } from "@/components/shared/task-meta";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client-api";
 import { formatRelative } from "@/lib/dates";
-import type { Comment } from "@/lib/types";
+import type { AssigneeIdentity, Comment } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface ThreadNode {
@@ -60,6 +60,7 @@ export function CommentThreads({
   canComment,
   onCommentsChange,
   targetCommentId = null,
+  identities,
 }: {
   comments: Comment[];
   /** POST endpoint that creates a top-level comment or a reply. */
@@ -73,6 +74,12 @@ export function CommentThreads({
    * highlight; the owning surface scrolls it into view once rendered.
    */
   targetCommentId?: string | null;
+  /**
+   * Assignment-directory identities, used to resolve comment authors' profile
+   * pictures. Surfaces without a directory (or legacy comments without an
+   * author id) fall back to the initials avatar.
+   */
+  identities?: ReadonlyArray<AssigneeIdentity>;
 }) {
   const mayComment = canComment ?? !readOnly;
   const [commentBody, setCommentBody] = React.useState("");
@@ -150,6 +157,14 @@ export function CommentThreads({
 
   const tree = React.useMemo(() => buildTree(comments), [comments]);
 
+  const imageByAuthor = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const identity of identities ?? []) {
+      if (identity.imageUrl) map.set(identity.userId, identity.imageUrl);
+    }
+    return map;
+  }, [identities]);
+
   function cancelReply() {
     setReplyTo(null);
     setReplyBody("");
@@ -158,7 +173,12 @@ export function CommentThreads({
   function renderCommentRow(comment: Comment) {
     return (
       <>
-        <AuthorAvatar name={comment.author} className="mt-0.5" />
+        <UserAvatar
+          name={comment.author}
+          userId={comment.authorId}
+          imageUrl={comment.authorId ? (imageByAuthor.get(comment.authorId) ?? null) : null}
+          className="mt-0.5 size-6 ring-2 ring-card"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11.5px] font-medium">{comment.author}</span>

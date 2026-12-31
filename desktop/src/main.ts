@@ -54,6 +54,7 @@ import {
 import { createFileRestoreJournalStore } from "./premium/restore-journal";
 import { SyncEngine } from "./premium/sync-engine";
 import { subscribeToEvents } from "./premium/events";
+import { loadStatusView } from "./premium/status";
 import {
   clearPremiumSession,
   loadPremiumSession,
@@ -183,6 +184,35 @@ function broadcastSyncStatus(status: SyncStatus): void {
   }
 }
 
+/**
+ * Re-fetch the account's own profile (name, email, picture) and persist the
+ * fresher snapshot. Offline or server trouble keeps the stored snapshot;
+ * only an auth rejection expires the session.
+ */
+async function refreshSessionUser(client: PremiumApiClient): Promise<void> {
+  if (!session) return;
+  try {
+    const { user } = await client.me();
+    if (session.user.id !== user.id) return;
+    const next: StoredPremiumSession = {
+      ...session,
+      user: { ...session.user, ...user },
+    };
+    try {
+      savePremiumSession(next);
+    } catch (error) {
+      log(`[premium] could not persist refreshed profile: ${String(error)}`);
+    }
+    session = next;
+  } catch (error) {
+    if (error instanceof PremiumApiError && error.status === 401) {
+      handleSessionExpired();
+      return;
+    }
+    log(`[premium] could not refresh profile: ${String(error)}`);
+  }
+}
+
 function disconnectedStatus(error: string | null = null): PremiumStatus {
   return {
     connected: false,
@@ -199,10 +229,18 @@ async function getPremiumStatus(): Promise<PremiumStatus> {
   const client = premiumClient;
   if (!currentSession || !client) return disconnectedStatus();
   try {
-    const billing = await entitlementCache.get();
+    // Entitlement and the account profile are independent reads; run them
+    // concurrently so the status view costs one round-trip, not two.
+    const billing = await loadStatusView(
+      () => entitlementCache.get(),
+      () => refreshSessionUser(client),
+    );
+    if (!session) {
+      return disconnectedStatus("Your premium session expired. Sign in again.");
+    }
     return {
       connected: true,
-      user: currentSession.user,
+      user: session.user,
       entitlement: billing.entitlement,
       subscription: billing.subscription,
       billingConfigured: billing.billingConfigured,
@@ -680,6 +718,9 @@ function startRealtimeEvents(): void {
       if (event.type === "membership_changed") {
         broadcastMembershipChanged(event.projectId ?? null);
       }
+      if (event.type === "profile_changed" && event.userId) {
+        broadcastProfileChanged(event.userId);
+      }
       broadcastNotification();
     },
     onDisconnect: (reason) => {
@@ -711,6 +752,16 @@ function broadcastNotification(): void {
 function broadcastMembershipChanged(projectId: string | null): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("masar:membership-changed", { projectId });
+  }
+}
+
+/**
+ * A collaborator's profile changed: the renderer refreshes shared-project
+ * directories so avatars update without reassignment or restart.
+ */
+function broadcastProfileChanged(userId: string): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("masar:profile-changed", { userId });
   }
 }
 

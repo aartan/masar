@@ -239,3 +239,18 @@ export async function removeSceneImages(
 export function sceneImageIds(scene: string | null | undefined): Set<string> {
   return new Set(collectSceneImageIds(scene));
 }
+
+/**
+ * Rewrite premium-relative image paths to the local loopback proxy. The
+ * renderer holds no premium token, so profile pictures and other server
+ * paths must be translated when cached locally. Absolute URLs and other
+ * paths pass through untouched.
+ */
+export function toLocalImagePath(imageUrl: string | null | undefined): string | null {
+  if (!imageUrl) return null;
+  const prefix = "/v1/images/";
+  if (imageUrl.startsWith(prefix)) {
+    return `/api/images/${imageUrl.slice(prefix.length)}`;
+  }
+  return imageUrl;
+}

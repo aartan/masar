@@ -54,6 +54,7 @@ export async function validateImageFile(file: File): Promise<ImageFileValidation
 
 interface UploadResponse {
   image?: { id?: string };
+  profile?: { id?: string };
   error?: string;
 }
 
@@ -95,12 +96,13 @@ function parseUploadPayload(text: string): UploadResponse | null {
 }
 
 /** XHR because fetch cannot report request-body progress. */
-function sendImageUpload(
+export function sendImageUpload(
   form: FormData,
   onProgress?: (progress: ImageUploadProgress) => void,
+  path = "/api/images",
 ): Promise<UploadTransportResult> {
   if (typeof XMLHttpRequest === "undefined") {
-    return fetch("/api/images", {
+    return fetch(path, {
       method: "POST",
       body: form,
       cache: "no-store",
@@ -117,7 +119,7 @@ function sendImageUpload(
 
   return new Promise<UploadTransportResult>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/images");
+    xhr.open("POST", path);
     xhr.timeout = UPLOAD_TIMEOUT_MS;
     let lastFraction = -1;
 

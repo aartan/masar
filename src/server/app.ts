@@ -12,6 +12,7 @@ import { backupRoutes } from "./routes/backup";
 import { collaborationRoutes } from "./routes/collaboration";
 import { folderRoutes } from "./routes/folders";
 import { imageRoutes } from "./routes/images";
+import { profileRoutes } from "./routes/profile";
 import { projectRoutes } from "./routes/projects";
 import { syncRoutes } from "./routes/sync";
 import { taskRoutes } from "./routes/tasks";
@@ -60,6 +61,7 @@ export function createLocalApp(options: LocalAppOptions = {}): Hono {
   app.route("/api", boardRoutes);
   app.route("/api", folderRoutes);
   app.route("/api", imageRoutes);
+  app.route("/api", profileRoutes);
   app.route("/api", taskRoutes);
   app.route("/api", backupRoutes);
   app.route("/api", syncRoutes);

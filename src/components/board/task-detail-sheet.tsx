@@ -1055,6 +1055,7 @@ export function TaskDetailSheet({
                       readOnly={readOnly}
                       canComment={canComment}
                       targetCommentId={targetCommentId}
+                      identities={assignment?.identities}
                       onCommentsChange={(next) => {
                         const latest = detailRef.current;
                         if (!latest || latest.id !== detail.id) return;

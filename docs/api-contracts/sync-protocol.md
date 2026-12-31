@@ -34,6 +34,11 @@ the code breaks sync in production.
 | DELETE | `/v1/auth/account`                | `{ confirmation }`          | `{ deleted: true }`          |
 | POST   | `/v1/auth/password-reset/request` | `{ email }`                 | `{ message }`                |
 
+The `user` object is `{ id, email, name, imageUrl, created_at, updated_at }`.
+`imageUrl` is a relative path (`/v1/images/<imageId>`) or `null` when no
+profile picture is configured. Clients rewrite the path to their local image
+proxy; legacy clients ignore the added field.
+
 ## Billing & entitlement
 
 | Method | Path                   | Response                                           |
@@ -169,22 +174,22 @@ All collaboration endpoints require a session; acting endpoints additionally
 require the `sync` entitlement. The server enforces membership and roles
 authoritatively — the desktop's UI gating is cosmetic.
 
-| Method | Path                                               | Body                                         | Notes                                                                                                                    |
-| ------ | -------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| GET    | `/v1/projects/:projectId/members`                  | —                                            | any member; returns `{ members: [{ userId, name, email, role, joinedAt }] }`                                             |
-| GET    | `/v1/projects/:projectId/assignment-directory`     | —                                            | any member; active members plus assigned identities as active/former/deleted; deleted identities carry no profile data   |
-| POST   | `/v1/projects/:projectId/invites`                  | `{ email, role }` (role: `editor`\|`viewer`) | owner only; one pending invite per (project, email); 7-day expiry                                                        |
-| GET    | `/v1/projects/:projectId/invites`                  | —                                            | owner only                                                                                                               |
-| DELETE | `/v1/projects/:projectId/invites/:inviteId`        | —                                            | owner only (cancel)                                                                                                      |
-| POST   | `/v1/projects/:projectId/invites/:inviteId/resend` | —                                            | owner only; resets expiry                                                                                                |
-| PATCH  | `/v1/projects/:projectId/members/:userId`          | `{ role }`                                   | owner only; owner role only via transfer                                                                                 |
-| DELETE | `/v1/projects/:projectId/members/:userId`          | —                                            | owner (remove) or self (leave); owners cannot be removed or leave                                                        |
-| POST   | `/v1/projects/:projectId/transfer`                 | `{ newOwnerUserId }`                         | owner only; recipient must be a member with an active subscription; previous owner becomes editor                        |
-| GET    | `/v1/invites`                                      | —                                            | pending invites addressed to the caller                                                                                  |
-| POST   | `/v1/invites/:inviteId/accept`                     | —                                            | requires entitlement; only the matching account may claim; acceptance replicates the project into the caller's workspace |
-| POST   | `/v1/invites/:inviteId/decline`                    | —                                            | matching account only                                                                                                    |
-| GET    | `/v1/notifications?limit&offset`                   | —                                            | recipient-scoped, deduplicated                                                                                           |
-| GET    | `/v1/capabilities`                                 | —                                            | `{ collaboration: true }` feature gate                                                                                   |
+| Method | Path                                               | Body                                         | Notes                                                                                                                                                                                                                        |
+| ------ | -------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/v1/projects/:projectId/members`                  | —                                            | any member; returns `{ members: [{ userId, name, email, role, joinedAt }] }`                                                                                                                                                 |
+| GET    | `/v1/projects/:projectId/assignment-directory`     | —                                            | any member; active members plus assigned identities as active/former/deleted; identities carry `imageUrl` (relative `/v1/images/<imageId>` or null); deleted identities carry no profile data (`name: null, imageUrl: null`) |
+| POST   | `/v1/projects/:projectId/invites`                  | `{ email, role }` (role: `editor`\|`viewer`) | owner only; one pending invite per (project, email); 7-day expiry                                                                                                                                                            |
+| GET    | `/v1/projects/:projectId/invites`                  | —                                            | owner only                                                                                                                                                                                                                   |
+| DELETE | `/v1/projects/:projectId/invites/:inviteId`        | —                                            | owner only (cancel)                                                                                                                                                                                                          |
+| POST   | `/v1/projects/:projectId/invites/:inviteId/resend` | —                                            | owner only; resets expiry                                                                                                                                                                                                    |
+| PATCH  | `/v1/projects/:projectId/members/:userId`          | `{ role }`                                   | owner only; owner role only via transfer                                                                                                                                                                                     |
+| DELETE | `/v1/projects/:projectId/members/:userId`          | —                                            | owner (remove) or self (leave); owners cannot be removed or leave                                                                                                                                                            |
+| POST   | `/v1/projects/:projectId/transfer`                 | `{ newOwnerUserId }`                         | owner only; recipient must be a member with an active subscription; previous owner becomes editor                                                                                                                            |
+| GET    | `/v1/invites`                                      | —                                            | pending invites addressed to the caller                                                                                                                                                                                      |
+| POST   | `/v1/invites/:inviteId/accept`                     | —                                            | requires entitlement; only the matching account may claim; acceptance replicates the project into the caller's workspace                                                                                                     |
+| POST   | `/v1/invites/:inviteId/decline`                    | —                                            | matching account only                                                                                                                                                                                                        |
+| GET    | `/v1/notifications?limit&offset`                   | —                                            | recipient-scoped, deduplicated                                                                                                                                                                                               |
+| GET    | `/v1/capabilities`                                 | —                                            | `{ collaboration: true }` feature gate                                                                                                                                                                                       |
 
 Exactly one owner per project is a database invariant (partial unique index).
 Deleting an account that owns shared projects is rejected with 409
@@ -238,10 +243,13 @@ replays cannot create duplicates.
 
 ### Events (Server-Sent Events)`GET /v1/events` (session auth) streams lightweight triggers:
 
-`{ type: "project_changed" | "membership_changed", projectId }` and
-`{ type: "notification", notificationCount }`. Events never carry data; the
-desktop reacts by running the existing incremental sync and refreshing
-notifications. Heartbeat `ping` every ~25 s. Missed events recover through
+`{ type: "project_changed" | "membership_changed", projectId }`,
+`{ type: "notification", notificationCount }` and
+`{ type: "profile_changed", userId }`. Events never carry data; the
+desktop reacts by running the existing incremental sync, refreshing
+notifications, or refreshing the assignment-directory caches (a
+`profile_changed` event means the named account's picture or identity
+changed). Heartbeat `ping` every ~25 s. Missed events recover through
 the existing cursors and polling; there is no replay store. Single-instance
 deployment assumed.
 
@@ -261,11 +269,11 @@ restore transaction so retries replay the original result and snapshot id.
 
 ## Images (premium workspaces)
 
-| Method | Path                  | Body                                       | Response            |
-| ------ | --------------------- | ------------------------------------------ | ------------------- |
-| POST   | `/v1/images`          | multipart: `file`, `kind` (`general` \| …) | `{ image: { id } }` |
-| GET    | `/v1/images/:imageId` | `variant` query                            | image bytes         |
-| DELETE | `/v1/images/:imageId` | —                                          | —                   |
+| Method | Path                  | Body                                                                      | Response            |
+| ------ | --------------------- | ------------------------------------------------------------------------- | ------------------- |
+| POST   | `/v1/images`          | multipart: `file`, `kind` (`general` \| `note` \| `task` \| `whiteboard`) | `{ image: { id } }` |
+| GET    | `/v1/images/:imageId` | `variant` query                                                           | image bytes         |
+| DELETE | `/v1/images/:imageId` | —                                                                         | —                   |
 
 Uploads require an `Idempotency-Key` header (≤200 chars): an identical retry
 after a lost response replays the stored result and returns the same image id
@@ -274,6 +282,29 @@ uploaded bytes and kind, so automatic retries are naturally idempotent.
 
 `masar://<imageId>` references inside whiteboard scenes are a desktop renderer
 convention only; they never appear in this wire format.
+
+### Profile pictures
+
+| Method | Path                 | Body              | Response      |
+| ------ | -------------------- | ----------------- | ------------- |
+| POST   | `/v1/profile/avatar` | multipart: `file` | `{ profile }` |
+| DELETE | `/v1/profile/avatar` | —                 | `{ profile }` |
+
+`profile` is `{ id, name, email, imageUrl }` with `imageUrl` a relative
+`/v1/images/<imageId>` path or `null`. Both endpoints require a session and
+the image-storage entitlement; uploads additionally require an
+`Idempotency-Key` (bytes-fingerprinted like images) and are capped at
+`MAX_AVATAR_BYTES` (default 5 MiB). Avatars are stored as images of kind
+`avatar` under the same per-user R2 prefix, square centre-cropped to ≤512px
+and flattened to a static WebP; replacing or removing a picture deletes the
+previous image.
+
+`GET /v1/images/:imageId` serves `avatar`-kind images to **any authenticated
+user** (profile data shared with collaborators); every other kind stays
+owner-scoped, and deletion stays owner-only. Setting or removing a picture
+publishes `profile_changed { userId }` to the account and every
+shared-project collaborator. Account deletion wipes the avatar objects and
+metadata with the account; deleted identities never carry a picture.
 
 ## Protocol responsibilities
 

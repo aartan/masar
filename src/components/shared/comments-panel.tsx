@@ -7,13 +7,18 @@ import { CommentThreads } from "@/components/shared/comment-threads";
 import { SpaceSidePanel } from "@/components/shared/space-side-panel";
 import { api, errorMessage } from "@/lib/client-api";
 import { scrollElementIntoContainer } from "@/lib/scroll-into-container";
-import type { Comment } from "@/lib/types";
+import type { AssigneeIdentity, Comment, ProjectAssignmentDirectory } from "@/lib/types";
 
 /**
  * Floating comments drawer for whiteboards and notes. Renders the shared
  * threaded comment UI against `/api/boards/:boardId/comments`. Mirrors the
  * note outline panel's visual language. The inner content mounts fresh on
  * every open, so the panel always loads current state.
+ *
+ * When the board belongs to a project, the panel also loads the cached
+ * assignment directory so comment authors get their profile pictures. The
+ * directory is a local, cache-only read that can never block the comments;
+ * a missing or failed directory degrades to the initials fallback.
  */
 export function CommentsPanel({
   boardId,
@@ -22,6 +27,7 @@ export function CommentsPanel({
   canComment,
   onClose,
   targetCommentId = null,
+  projectId = null,
 }: {
   boardId: string;
   open: boolean;
@@ -34,6 +40,8 @@ export function CommentsPanel({
    * highlighted. Only this panel scrolls — never the page behind it.
    */
   targetCommentId?: string | null;
+  /** The board's project, when the space is not a global space. */
+  projectId?: string | null;
 }) {
   if (!open) return null;
   return (
@@ -43,6 +51,7 @@ export function CommentsPanel({
       canComment={canComment}
       onClose={onClose}
       targetCommentId={targetCommentId}
+      projectId={projectId}
     />
   );
 }
@@ -53,15 +62,18 @@ function CommentsPanelContent({
   canComment,
   onClose,
   targetCommentId,
+  projectId,
 }: {
   boardId: string;
   readOnly: boolean;
   canComment?: boolean;
   onClose: () => void;
   targetCommentId?: string | null;
+  projectId?: string | null;
 }) {
   const [comments, setComments] = React.useState<Comment[] | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [identities, setIdentities] = React.useState<AssigneeIdentity[] | null>(null);
   const listRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
@@ -77,6 +89,33 @@ function CommentsPanelContent({
       cancelled = true;
     };
   }, [boardId]);
+
+  // Author profile pictures come from the project's cached assignment
+  // directory. Failures and missing directories are silent: comments render
+  // with the initials fallback instead of blocking on identity data.
+  React.useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    const load = () => {
+      api<ProjectAssignmentDirectory>(`/api/projects/${encodeURIComponent(projectId)}/assignees`)
+        .then((directory) => {
+          if (!cancelled) setIdentities(directory.identities);
+        })
+        .catch(() => {
+          /* initials fallback; never block comments */
+        });
+    };
+    load();
+    const onDirectoryChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ projectId: string }>).detail;
+      if (detail?.projectId === projectId) load();
+    };
+    window.addEventListener("masar:assignees-changed", onDirectoryChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("masar:assignees-changed", onDirectoryChanged);
+    };
+  }, [projectId]);
 
   // Scroll only after the target row has actually rendered. The effect runs
   // after the commit that rendered `comments`, so no timers or mount
@@ -125,6 +164,7 @@ function CommentsPanelContent({
             canComment={canComment}
             onCommentsChange={setComments}
             targetCommentId={targetCommentId}
+            identities={identities ?? undefined}
           />
         )}
       </div>

@@ -471,6 +471,47 @@ describe("assignment identity cache", () => {
     expect(deleted?.deleted).toBe(true);
   });
 
+  it("rewrites premium-relative profile paths to the local image proxy", async () => {
+    const { project } = await makeTask();
+    const client = {
+      listAssignmentDirectory: async () => ({
+        members: [],
+        identities: [
+          {
+            userId: owner.id,
+            name: owner.name,
+            status: "active" as const,
+            imageUrl: "/v1/images/avatar-9",
+          },
+          {
+            userId: "former-user",
+            name: "Former Person",
+            status: "former" as const,
+            imageUrl: "https://images.example/external.png",
+          },
+          {
+            userId: "deleted-user",
+            name: null,
+            status: "deleted" as const,
+            imageUrl: "/v1/images/should-not-keep",
+          },
+        ],
+      }),
+    } as unknown as CollaborationClient;
+
+    await refreshProjectMembers(test.db, project.id, client);
+
+    await expect(resolveTaskAssignee(test.db, project.id, owner.id)).resolves.toMatchObject({
+      imageUrl: "/api/images/avatar-9",
+    });
+    await expect(resolveTaskAssignee(test.db, project.id, "former-user")).resolves.toMatchObject({
+      imageUrl: "https://images.example/external.png",
+    });
+    await expect(resolveTaskAssignee(test.db, project.id, "deleted-user")).resolves.toMatchObject({
+      imageUrl: null,
+    });
+  });
+
   it("retains a member's display name when they are removed", async () => {
     const { project } = await makeTask();
 

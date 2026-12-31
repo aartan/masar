@@ -47,4 +47,41 @@ describe("UserAvatar", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("svg")).not.toBeNull();
   });
+
+  it("colours the initials fallback deterministically from the user id", () => {
+    const { container: first } = render(<UserAvatar name="Alice Smith" userId="user-alice" />);
+    const { container: second } = render(<UserAvatar name="Alice Smith" userId="user-alice" />);
+    const background = (node: HTMLElement) => {
+      const fallback = node.querySelector('[data-slot="avatar-fallback"]');
+      return fallback?.getAttribute("class") ?? "";
+    };
+    expect(background(first)).toMatch(/bg-\[#[0-9a-f]{6}\]/);
+    expect(background(first)).toContain("text-white");
+    expect(background(second)).toBe(background(first));
+  });
+
+  it("keeps the muted fallback when no user id is available", () => {
+    const { container } = render(<UserAvatar name="Legacy Commenter" />);
+    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+    const classes = fallback?.getAttribute("class") ?? "";
+    expect(classes).toContain("bg-muted");
+    expect(classes).toContain("text-muted-foreground");
+    expect(classes).not.toMatch(/bg-\[#/);
+  });
+
+  it("never applies a palette colour to deleted users", () => {
+    const { container } = render(<UserAvatar name="Gone" userId="user-gone" deleted />);
+    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+    const classes = fallback?.getAttribute("class") ?? "";
+    expect(classes).not.toMatch(/bg-\[#/);
+    expect(classes).toContain("bg-muted");
+  });
+
+  it("can distinguish users with identical initials", () => {
+    const { container: first } = render(<UserAvatar name="Alice Smith" userId="user-alice" />);
+    const { container: second } = render(<UserAvatar name="Alice Stone" userId="user-aston" />);
+    const background = (node: HTMLElement) =>
+      node.querySelector('[data-slot="avatar-fallback"]')?.getAttribute("class");
+    expect(background(first)).not.toBe(background(second));
+  });
 });

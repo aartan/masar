@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoveToBoardMenu } from "@/components/board/move-to-board-menu";
 import { SelectionIndicator } from "@/components/board/selection-indicator";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import {
   SizeBadge,
   DueDateChip,
@@ -262,6 +263,14 @@ export function TaskCard({
               <MessageSquare className="size-3" />
               {task.commentCount}
             </span>
+          )}
+          {task.assignee && (
+            <UserAvatar
+              name={task.assignee.name}
+              imageUrl={task.assignee.imageUrl}
+              deleted={task.assignee.status === "deleted"}
+              className="size-5"
+            />
           )}
         </div>
       </div>

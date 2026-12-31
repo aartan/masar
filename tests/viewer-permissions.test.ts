@@ -45,11 +45,19 @@ function fakeClient(members: RemoteMember[]): CollaborationClient & {
   let listCalls = 0;
   return {
     capabilities: vi.fn(async () => ({ collaboration: true })),
-    listMembers: vi.fn(async () => {
+    listMembers: vi.fn(async () => members),
+    listAssignmentDirectory: vi.fn(async () => {
       listCalls += 1;
-      return members;
+      return {
+        members,
+        identities: members.map((item) => ({
+          userId: item.userId,
+          name: item.name,
+          status: "active" as const,
+          imageUrl: null,
+        })),
+      };
     }),
-    listAssignmentDirectory: vi.fn(async () => []),
     invite: vi.fn(async () => undefined),
     cancelInvite: vi.fn(async () => undefined),
     resendInvite: vi.fn(async () => undefined),

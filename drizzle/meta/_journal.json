@@ -183,6 +183,13 @@
       "when": 1798733175955,
       "tag": "0025_right_hobgoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798738729189,
+      "tag": "0026_outgoing_the_anarchist",
+      "breakpoints": true
     }
   ]
 }

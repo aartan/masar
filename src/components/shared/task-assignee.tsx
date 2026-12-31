@@ -1,14 +1,11 @@
 "use client";
 
-import * as React from "react";
 import { UserRound } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { api } from "@/lib/client-api";
-import type { TaskAssignee } from "@/lib/types";
-import { useOnSyncComplete } from "@/lib/use-sync-refresh";
+import type { ProjectAssignmentDirectory, TaskAssignee } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const FORMER_COLLABORATOR_TOOLTIP =
@@ -17,24 +14,6 @@ export const DELETED_USER_TOOLTIP =
   "This user account has been deleted. This task retains its original assignment for historical and auditing purposes.";
 
 const UNASSIGNED = "__unassigned__";
-
-interface AssigneeCandidate {
-  userId: string;
-  name: string;
-  role: "owner" | "editor" | "viewer";
-}
-
-interface AssigneeDirectory {
-  shared: boolean;
-  currentUserId: string | null;
-  canAssign: boolean;
-  candidates: AssigneeCandidate[];
-  identities?: Array<{
-    userId: string;
-    name: string | null;
-    status: "active" | "former" | "deleted";
-  }>;
-}
 
 function warningFor(assignee: TaskAssignee, completed: boolean): string | null {
   if (completed) return null;
@@ -84,56 +63,25 @@ export function AssigneeLabel({
 }
 
 /**
- * Task-detail assignment control. Owners/editors pick from active members;
- * viewers and archived tasks see the same label read-only. Former and deleted
- * assignees are intentionally not selectable, even when they are displayed.
+ * Controlled task-detail assignment field. All directory data arrives with the
+ * task detail, so mounting the field never starts a network request.
  */
 export function TaskAssigneeField({
-  projectId,
+  directory,
   assignee,
   completed,
   readOnly,
   onAssign,
 }: {
-  projectId: string | null;
+  directory: ProjectAssignmentDirectory;
   assignee: TaskAssignee | null;
   completed: boolean;
   readOnly: boolean;
   onAssign: (assigneeId: string | null) => Promise<unknown> | void;
 }) {
-  const [directory, setDirectory] = React.useState<AssigneeDirectory | null>(null);
-
-  const loadDirectory = React.useCallback(() => {
-    if (!projectId) return;
-    let cancelled = false;
-    api<AssigneeDirectory>(`/api/projects/${projectId}/assignees`)
-      .then((next) => {
-        if (!cancelled) setDirectory(next);
-      })
-      .catch(() => {
-        // Keep the read-only label when the directory is unavailable.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
-
-  React.useEffect(() => loadDirectory(), [loadDirectory]);
-  useOnSyncComplete(loadDirectory);
-
-  React.useEffect(() => {
-    if (!projectId) return;
-    const onMembershipChanged = (event: Event) => {
-      const detail = (event as CustomEvent<{ projectId?: string }>).detail;
-      if (!detail?.projectId || detail.projectId === projectId) loadDirectory();
-    };
-    window.addEventListener("masar:assignees-changed", onMembershipChanged);
-    return () => window.removeEventListener("masar:assignees-changed", onMembershipChanged);
-  }, [loadDirectory, projectId]);
-
-  const editable = Boolean(projectId && directory?.shared && directory.canAssign && !readOnly);
+  const editable = Boolean(directory.shared && directory.canAssign && !readOnly);
   const identity = assignee
-    ? directory?.identities?.find((item) => item.userId === assignee.id)
+    ? directory.identities.find((item) => item.userId === assignee.id)
     : undefined;
   // Membership is dynamic: a directory refresh can turn an active assignee
   // into a former one (or back after rejoining) without reloading the sheet.
@@ -143,10 +91,11 @@ export function TaskAssigneeField({
           id: assignee.id,
           name: identity.status === "deleted" ? "Deleted user" : (identity.name ?? assignee.name),
           status: identity.status,
+          imageUrl: identity.status === "deleted" ? null : identity.imageUrl,
         }
       : assignee;
 
-  if (!editable || !directory) {
+  if (!editable) {
     return <AssigneeLabel assignee={displayedAssignee} completed={completed} />;
   }
 

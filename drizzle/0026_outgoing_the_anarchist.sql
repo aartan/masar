@@ -1,0 +1,1 @@
+ALTER TABLE `project_user_profiles` ADD `image_url` text;

@@ -54,11 +54,14 @@ import { scrollElementIntoContainer } from "@/lib/scroll-into-container";
 import type {
   BoardColumn,
   Label as BoardLabel,
+  ProjectAssignmentDirectory,
   Subtask,
   Task,
   TaskDetail,
+  TaskDetailResponse,
   TaskImage,
 } from "@/lib/types";
+import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import { cn } from "@/lib/utils";
 import { readOnlyExplanation, type ReadOnlyReason } from "@/lib/viewer-readonly";
 
@@ -103,6 +106,7 @@ export function TaskDetailSheet({
 }) {
   const taskId = task?.id ?? null;
   const [detail, setDetail] = React.useState<TaskDetail | null>(null);
+  const [assignment, setAssignment] = React.useState<ProjectAssignmentDirectory | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [codeCopied, setCodeCopied] = React.useState(false);
@@ -160,15 +164,19 @@ export function TaskDetailSheet({
     const token = ++loadTokenRef.current;
     detailRef.current = null;
     setDetail(null);
+    setAssignment(null);
     setDeleteOpen(false);
     setSubtaskTitle("");
     setSubtaskEdit(null);
     setLoading(true);
     setLoadError(null);
     try {
-      const { task: full } = await api<{ task: TaskDetail }>(`/api/tasks/${id}`);
+      const { task: full, assignment: directory } = await api<TaskDetailResponse>(
+        `/api/tasks/${id}`,
+      );
       if (token !== loadTokenRef.current) return;
       detailRef.current = full;
+      setAssignment(directory);
       setDetail(full);
       setTitle(full.title);
       descriptionRef.current = full.description ?? "";
@@ -187,6 +195,27 @@ export function TaskDetailSheet({
     const timeout = window.setTimeout(() => void loadTask(taskId), 0);
     return () => window.clearTimeout(timeout);
   }, [open, taskId, loadTask]);
+
+  const refreshAssignment = React.useCallback(() => {
+    if (!open || !boardProjectId) return;
+    void api<ProjectAssignmentDirectory>(`/api/projects/${boardProjectId}/assignees`)
+      .then((directory) => {
+        if (detailRef.current) setAssignment(directory);
+      })
+      .catch(() => undefined);
+  }, [boardProjectId, open]);
+
+  React.useEffect(() => {
+    if (!open || !boardProjectId) return;
+    const onChanged = (event: Event) => {
+      const changedProject = (event as CustomEvent<{ projectId?: string }>).detail?.projectId;
+      if (!changedProject || changedProject === boardProjectId) refreshAssignment();
+    };
+    window.addEventListener("masar:assignees-changed", onChanged);
+    return () => window.removeEventListener("masar:assignees-changed", onChanged);
+  }, [boardProjectId, open, refreshAssignment]);
+
+  useOnSyncComplete(refreshAssignment);
 
   // Scroll to the notification's comment target only once the detail (and its
   // embedded comments) has rendered. The effect runs after the commit that
@@ -653,7 +682,7 @@ export function TaskDetailSheet({
                 </Button>
               </div>
             </div>
-          ) : detail && detail.id === taskId ? (
+          ) : detail && assignment && detail.id === taskId ? (
             <div ref={bodyRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
               <div className="px-5 pt-5 pb-8 sm:px-6">
                 <div className="flex items-start gap-2">
@@ -720,7 +749,7 @@ export function TaskDetailSheet({
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   <MetaField label="Assignee" className="sm:col-span-2">
                     <TaskAssigneeField
-                      projectId={boardProjectId}
+                      directory={assignment}
                       assignee={detail.assignee}
                       completed={detail.completedAt !== null}
                       readOnly={readOnly}

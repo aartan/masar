@@ -29,7 +29,9 @@ import type {
   NoteFormat,
   ProjectSummary,
   Task,
+  TaskAssignee,
 } from "@/lib/types";
+import { assigneeLookupKey, resolveTaskAssignees } from "@/lib/server/assignees";
 import type { BoardType, LabelColor, Priority, TaskComplexity } from "@/lib/constants";
 import { formatTaskCode } from "@/lib/server/task-codes";
 
@@ -157,6 +159,7 @@ export function serializeTask(
     imageCount: number;
   },
   blocked: { isBlocked: boolean; waitingOnCount: number },
+  assignee: TaskAssignee | null,
 ): Task {
   return {
     id: row.id,
@@ -169,6 +172,7 @@ export function serializeTask(
     complexity: row.complexity as TaskComplexity | null,
     dueDate: row.dueDate,
     assigneeId: row.assigneeId,
+    assignee,
     position: row.position,
     completedAt: row.completedAt ? row.completedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -358,14 +362,25 @@ export async function fetchTasks(
   if (options.boardId) conditions.push(eq(tasks.boardId, options.boardId));
   if (options.taskId) conditions.push(eq(tasks.id, options.taskId));
 
-  const rows = await database
-    .select()
+  const rowResults = await database
+    .select({ task: tasks, projectId: boards.projectId })
     .from(tasks)
+    .innerJoin(boards, eq(tasks.boardId, boards.id))
     .where(and(...conditions))
     .orderBy(asc(tasks.columnId), asc(tasks.position), asc(tasks.createdAt));
 
-  if (rows.length === 0) return [];
+  if (rowResults.length === 0) return [];
+  const rows = rowResults.map((row) => row.task);
   const ids = rows.map((row) => row.id);
+  const assignees = await resolveTaskAssignees(
+    database,
+    rowResults
+      .filter((row) => row.task.assigneeId)
+      .map((row) => ({
+        projectId: row.projectId,
+        assigneeId: row.task.assigneeId!,
+      })),
+  );
 
   const [labelRows, subtaskRows, commentRows, imageRows, blockedRows] = await Promise.all([
     database
@@ -422,7 +437,7 @@ export async function fetchTasks(
   const imageMap = new Map(imageRows.map((row) => [row.taskId, row.total]));
   const waitingMap = new Map(blockedRows.map((row) => [row.taskId, row.waiting]));
 
-  return rows.map((row) => {
+  return rowResults.map(({ task: row, projectId }) => {
     const subtask = subtaskMap.get(row.id);
     const waitingOnCount = row.completedAt === null ? (waitingMap.get(row.id) ?? 0) : 0;
     return serializeTask(
@@ -438,6 +453,7 @@ export async function fetchTasks(
         isBlocked: waitingOnCount > 0,
         waitingOnCount,
       },
+      row.assigneeId ? (assignees.get(assigneeLookupKey(projectId, row.assigneeId)) ?? null) : null,
     );
   });
 }

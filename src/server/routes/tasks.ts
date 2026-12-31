@@ -20,7 +20,7 @@ import {
   deleteTasks,
   duplicateTask,
   getTaskByCode,
-  getTaskDetail,
+  getTaskDetailView,
   moveTaskToBoard,
   moveTasksToBoard,
   updateTask,
@@ -104,7 +104,7 @@ taskRoutes.get("/tasks/by-code/:code", async (c) => {
 taskRoutes.get("/tasks/:taskId", async (c) => {
   try {
     const user = await requireApiUser();
-    return jsonOk({ task: await getTaskDetail(c.req.param("taskId"), user.id) });
+    return jsonOk(await getTaskDetailView(c.req.param("taskId"), user.id));
   } catch (error) {
     return handleRouteError(error);
   }

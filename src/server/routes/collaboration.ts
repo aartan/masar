@@ -19,7 +19,7 @@ import {
   workspaceRole,
   workspaceUserId,
 } from "@/lib/server/collaboration";
-import { listProjectAssignees, refreshProjectAssignmentDirectory } from "@/lib/server/assignees";
+import { listProjectAssignees } from "@/lib/server/assignees";
 import {
   dismissNotifications,
   listWithLocalState,
@@ -362,26 +362,13 @@ collaborationRoutes.get("/projects/:projectId/members/cached", async (c) => {
 });
 
 /**
- * Assignable collaborators for a project. Refreshes the cached identity
- * directory when online, but never fails offline: the previous snapshot keeps
- * task-detail rendering and local validation usable.
+ * Cache-only assignment directory. Network refreshes happen through the
+ * coalesced membership refresh and never block rendering this cached view.
  */
 collaborationRoutes.get("/projects/:projectId/assignees", async (c) => {
   try {
     const db = getDb();
-    const projectId = c.req.param("projectId");
-    if (collaborationEnabled()) {
-      const client = collaborationClientFromEnv();
-      if (client) {
-        try {
-          await refreshProjectMembers(db, projectId, client);
-          await refreshProjectAssignmentDirectory(db, projectId, client);
-        } catch {
-          // Offline or transient failure: use the cached directory.
-        }
-      }
-    }
-    return jsonOk(await listProjectAssignees(db, projectId, workspaceUserId()));
+    return jsonOk(await listProjectAssignees(db, c.req.param("projectId"), workspaceUserId()));
   } catch (error) {
     return handleRouteError(error);
   }

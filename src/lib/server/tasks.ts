@@ -5,9 +5,17 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import { assertAssigneeEligible, resolveTaskAssignee } from "@/lib/server/assignees";
+import { assertAssigneeEligible, listProjectAssignees } from "@/lib/server/assignees";
 import { commentPermissions, isCommentProjectOwner } from "@/lib/server/comment-permissions";
-import type { Comment, Subtask, Task, TaskDetail } from "@/lib/types";
+import { workspaceUserId } from "@/lib/server/collaboration";
+import type {
+  Comment,
+  ProjectAssignmentDirectory,
+  Subtask,
+  Task,
+  TaskDetail,
+  TaskDetailResponse,
+} from "@/lib/types";
 import type {
   ReorderTasksInput,
   TaskBulkDeleteInput,
@@ -86,11 +94,11 @@ export function serializeComment(
   };
 }
 
-export async function getTaskDetail(
+async function loadTaskDetail(
   taskId: string,
   ownerId: string,
-  database: AppDatabase = getDb(),
-): Promise<TaskDetail> {
+  database: AppDatabase,
+): Promise<{ task: TaskDetail; projectId: string | null }> {
   const task = (await fetchTasks(database, { ownerId, taskId }))[0];
   if (!task) throw new ApiError("Task not found.", 404);
   const [taskBoard] = await database
@@ -118,16 +126,47 @@ export async function getTaskDetail(
     ]);
 
   return {
-    ...task,
-    assignee: await resolveTaskAssignee(database, taskBoard?.projectId ?? null, task.assigneeId),
-    subtasks: subtaskRows.map(serializeSubtask),
-    comments: commentRows.map((row) =>
-      serializeComment(row, commentPermissions(row, commentOwner)),
-    ),
-    images,
-    dependencies,
-    dependents,
+    task: {
+      ...task,
+      subtasks: subtaskRows.map(serializeSubtask),
+      comments: commentRows.map((row) =>
+        serializeComment(row, commentPermissions(row, commentOwner)),
+      ),
+      images,
+      dependencies,
+      dependents,
+    },
+    projectId: taskBoard?.projectId ?? null,
   };
+}
+
+export async function getTaskDetail(
+  taskId: string,
+  ownerId: string,
+  database: AppDatabase = getDb(),
+): Promise<TaskDetail> {
+  return (await loadTaskDetail(taskId, ownerId, database)).task;
+}
+
+const EMPTY_ASSIGNMENT_DIRECTORY: ProjectAssignmentDirectory = {
+  shared: false,
+  currentUserId: null,
+  canAssign: false,
+  candidates: [],
+  identities: [],
+};
+
+/** Task detail plus the cached assignment data needed to render it atomically. */
+export async function getTaskDetailView(
+  taskId: string,
+  ownerId: string,
+  database: AppDatabase = getDb(),
+): Promise<TaskDetailResponse> {
+  const { task, projectId } = await loadTaskDetail(taskId, ownerId, database);
+  const assignment = projectId
+    ? await listProjectAssignees(database, projectId, workspaceUserId())
+    : EMPTY_ASSIGNMENT_DIRECTORY;
+  return { task, assignment };
 }
 
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];

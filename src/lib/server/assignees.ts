@@ -1,58 +1,171 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
 import { projectMemberships, projectUserProfiles } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import type { TaskAssignee } from "@/lib/types";
+import type { ProjectAssignmentDirectory, TaskAssignee } from "@/lib/types";
 import { cachedMembers } from "./collaboration";
-import { collaborationClientFromEnv, type CollaborationClient } from "./premium-collaboration";
 
-/** Resolve an assignment id against active membership and cached identity. */
+interface AssigneeRef {
+  projectId: string | null;
+  assigneeId: string;
+}
+
+interface IdentityRow {
+  kind: "member" | "profile" | "any_profile";
+  project_id: string;
+  user_id: string;
+  name: string | null;
+  deleted: number | boolean;
+  image_url: string | null;
+}
+
+interface ProjectProfile {
+  name: string | null;
+  imageUrl: string | null;
+  deleted: boolean;
+}
+
+export function assigneeLookupKey(projectId: string | null, userId: string): string {
+  return `${projectId ?? ""}\u0000${userId}`;
+}
+
+function deletedFlag(value: number | boolean): boolean {
+  return value === true || Number(value) === 1;
+}
+
+/**
+ * Resolve many assignees in one set-based identity query. Project membership
+ * supplies active status; the profile cache supplies former/deleted status and
+ * optional images. The final branch keeps cross-project moves and freshly
+ * synced tasks useful even before their destination directory refreshes.
+ */
+export async function resolveTaskAssignees(
+  database: AppDatabase,
+  refs: AssigneeRef[],
+): Promise<Map<string, TaskAssignee>> {
+  const uniqueRefs = new Map<string, AssigneeRef>();
+  for (const ref of refs) {
+    if (!ref.assigneeId) continue;
+    uniqueRefs.set(assigneeLookupKey(ref.projectId, ref.assigneeId), ref);
+  }
+  if (uniqueRefs.size === 0) return new Map();
+
+  const projectIds = [
+    ...new Set(
+      [...uniqueRefs.values()]
+        .map((ref) => ref.projectId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const userIds = [...new Set([...uniqueRefs.values()].map((ref) => ref.assigneeId))];
+  const projectCondition = () =>
+    projectIds.length > 0
+      ? sql`project_id in (${sql.join(
+          projectIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})`
+      : sql`0 = 1`;
+  const userList = sql.join(
+    userIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+
+  const rows = await database.all<IdentityRow>(sql`
+    select 'member' as kind, project_id, user_id, name, 0 as deleted, null as image_url
+    from project_memberships
+    where ${projectCondition()}
+    union all
+    select 'profile' as kind, project_id, user_id, name, deleted, image_url
+    from project_user_profiles
+    where ${projectCondition()}
+    union all
+    select 'any_profile' as kind, '' as project_id, user_id, name, deleted, image_url
+    from project_user_profiles
+    where user_id in (${userList})
+  `);
+
+  const activeMembers = new Map<string, string>();
+  const projectProfiles = new Map<string, ProjectProfile>();
+  const anyProfiles = new Map<string, ProjectProfile>();
+
+  for (const row of rows) {
+    const key = assigneeLookupKey(row.project_id, row.user_id);
+    if (row.kind === "member") {
+      activeMembers.set(key, row.name ?? "");
+    } else if (row.kind === "profile") {
+      projectProfiles.set(key, {
+        name: row.name,
+        imageUrl: row.image_url,
+        deleted: deletedFlag(row.deleted),
+      });
+    } else {
+      const current = anyProfiles.get(row.user_id);
+      anyProfiles.set(row.user_id, {
+        name: current?.name ?? row.name,
+        imageUrl: current?.imageUrl ?? row.image_url,
+        deleted: Boolean(current?.deleted) || deletedFlag(row.deleted),
+      });
+    }
+  }
+
+  const resolved = new Map<string, TaskAssignee>();
+  for (const [key, ref] of uniqueRefs) {
+    const activeName = activeMembers.get(key);
+    if (activeName !== undefined) {
+      const profile = projectProfiles.get(key) ?? anyProfiles.get(ref.assigneeId);
+      resolved.set(key, {
+        id: ref.assigneeId,
+        name: activeName || "Unknown user",
+        status: "active",
+        imageUrl: profile?.deleted ? null : (profile?.imageUrl ?? null),
+      });
+      continue;
+    }
+
+    const profile = projectProfiles.get(key) ?? anyProfiles.get(ref.assigneeId);
+    if (profile?.deleted) {
+      resolved.set(key, {
+        id: ref.assigneeId,
+        name: "Deleted user",
+        status: "deleted",
+        imageUrl: null,
+      });
+    } else if (profile?.name) {
+      resolved.set(key, {
+        id: ref.assigneeId,
+        name: profile.name,
+        status: "former",
+        imageUrl: profile.imageUrl,
+      });
+    } else {
+      resolved.set(key, {
+        id: ref.assigneeId,
+        name: "Unknown user",
+        status: "unknown",
+        imageUrl: null,
+      });
+    }
+  }
+  return resolved;
+}
+
+/** Resolve one assignment id through the same batch identity loader. */
 export async function resolveTaskAssignee(
   database: AppDatabase,
   projectId: string | null,
   assigneeId: string | null,
 ): Promise<TaskAssignee | null> {
   if (!assigneeId) return null;
-
-  if (projectId) {
-    const [member] = await database
-      .select({ name: projectMemberships.name })
-      .from(projectMemberships)
-      .where(
-        and(eq(projectMemberships.projectId, projectId), eq(projectMemberships.userId, assigneeId)),
-      )
-      .limit(1);
-    if (member) {
-      return { id: assigneeId, name: member.name || "Unknown user", status: "active" };
+  const resolved = await resolveTaskAssignees(database, [{ projectId, assigneeId }]);
+  return (
+    resolved.get(assigneeLookupKey(projectId, assigneeId)) ?? {
+      id: assigneeId,
+      name: "Unknown user",
+      status: "unknown",
+      imageUrl: null,
     }
-
-    const [profile] = await database
-      .select({ name: projectUserProfiles.name, deleted: projectUserProfiles.deleted })
-      .from(projectUserProfiles)
-      .where(
-        and(
-          eq(projectUserProfiles.projectId, projectId),
-          eq(projectUserProfiles.userId, assigneeId),
-        ),
-      )
-      .limit(1);
-    if (profile?.deleted) return { id: assigneeId, name: "Deleted user", status: "deleted" };
-    if (profile?.name) return { id: assigneeId, name: profile.name, status: "former" };
-
-    // The task may have just moved from another project (or arrived through
-    // sync) before this project's directory has refreshed. The same account's
-    // cached identity still gives a useful former/deleted label.
-    const [known] = await database
-      .select({ name: projectUserProfiles.name, deleted: projectUserProfiles.deleted })
-      .from(projectUserProfiles)
-      .where(eq(projectUserProfiles.userId, assigneeId))
-      .limit(1);
-    if (known?.deleted) return { id: assigneeId, name: "Deleted user", status: "deleted" };
-    if (known?.name) return { id: assigneeId, name: known.name, status: "former" };
-  }
-
-  return { id: assigneeId, name: "Unknown user", status: "unknown" };
+  );
 }
 
 /** New assignments require active membership in the task's current project. */
@@ -76,42 +189,12 @@ export async function assertAssigneeEligible(
   }
 }
 
-/**
- * Replace the local identity snapshot for a project from the authoritative
- * directory. Active membership still lives in `project_memberships`; this
- * cache supplies names for former assignees and id-only tombstones for deleted
- * accounts. A failed refresh leaves the previous snapshot usable offline.
- */
-export async function refreshProjectAssignmentDirectory(
-  database: AppDatabase,
-  projectId: string,
-  clientOverride?: CollaborationClient,
-): Promise<void> {
-  const client = clientOverride ?? collaborationClientFromEnv();
-  if (!client) return;
-  const identities = await client.listAssignmentDirectory(projectId);
-  await database.transaction(async (tx) => {
-    await tx.delete(projectUserProfiles).where(eq(projectUserProfiles.projectId, projectId));
-    if (identities.length === 0) return;
-    const now = new Date();
-    await tx.insert(projectUserProfiles).values(
-      identities.map((identity) => ({
-        projectId,
-        userId: identity.userId,
-        name: identity.status === "deleted" ? null : identity.name,
-        deleted: identity.status === "deleted",
-        updatedAt: now,
-      })),
-    );
-  });
-}
-
-/** Active collaborators selectable for a task in the current project. */
+/** Active collaborators and cached identities for a task's project. */
 export async function listProjectAssignees(
   database: AppDatabase,
   projectId: string,
   currentUserId: string | null,
-) {
+): Promise<ProjectAssignmentDirectory> {
   const members = await cachedMembers(database, projectId);
   const current = currentUserId
     ? members.find((member) => member.userId === currentUserId)
@@ -121,10 +204,12 @@ export async function listProjectAssignees(
     .select({
       userId: projectUserProfiles.userId,
       name: projectUserProfiles.name,
+      imageUrl: projectUserProfiles.imageUrl,
       deleted: projectUserProfiles.deleted,
     })
     .from(projectUserProfiles)
     .where(eq(projectUserProfiles.projectId, projectId));
+  const profileById = new Map(profiles.map((profile) => [profile.userId, profile]));
   return {
     shared: members.length > 0,
     currentUserId,
@@ -135,17 +220,22 @@ export async function listProjectAssignees(
       role: member.role,
     })),
     identities: [
-      ...members.map((member) => ({
-        userId: member.userId,
-        name: member.name || "Unknown user",
-        status: "active" as const,
-      })),
+      ...members.map((member) => {
+        const profile = profileById.get(member.userId);
+        return {
+          userId: member.userId,
+          name: member.name || "Unknown user",
+          status: "active" as const,
+          imageUrl: profile?.imageUrl ?? null,
+        };
+      }),
       ...profiles
         .filter((profile) => !activeIds.has(profile.userId))
         .map((profile) => ({
           userId: profile.userId,
           name: profile.deleted ? null : profile.name,
           status: profile.deleted ? ("deleted" as const) : ("former" as const),
+          imageUrl: profile.deleted ? null : profile.imageUrl,
         })),
     ],
   };

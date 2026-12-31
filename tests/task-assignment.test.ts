@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { projectMemberships, projectUserProfiles } from "@/db/schema";
-import { refreshProjectAssignmentDirectory, resolveTaskAssignee } from "@/lib/server/assignees";
+import { resolveTaskAssignee, resolveTaskAssignees } from "@/lib/server/assignees";
 import { createBoard, getBoardDetail } from "@/lib/server/boards";
 import { forgetMember, refreshProjectMembers } from "@/lib/server/collaboration";
 import type { CollaborationClient } from "@/lib/server/premium-collaboration";
@@ -10,6 +10,7 @@ import {
   createTask,
   duplicateTask,
   getTaskDetail,
+  getTaskDetailView,
   moveTaskToBoard,
   updateTask,
 } from "@/lib/server/tasks";
@@ -99,7 +100,12 @@ describe("task assignment writes", () => {
 
     const assigned = await updateTask(task.id, { assigneeId: editor.id }, owner.id, test.db);
     expect(assigned.assigneeId).toBe(editor.id);
-    expect(assigned.assignee).toEqual({ id: editor.id, name: editor.name, status: "active" });
+    expect(assigned.assignee).toEqual({
+      id: editor.id,
+      name: editor.name,
+      status: "active",
+      imageUrl: null,
+    });
 
     const unassigned = await updateTask(task.id, { assigneeId: null }, owner.id, test.db);
     expect(unassigned.assigneeId).toBeNull();
@@ -131,7 +137,12 @@ describe("task assignment writes", () => {
 
     expect(updated.title).toBe("Renamed");
     expect(updated.assigneeId).toBe(editor.id);
-    expect(updated.assignee).toEqual({ id: editor.id, name: editor.name, status: "former" });
+    expect(updated.assignee).toEqual({
+      id: editor.id,
+      name: editor.name,
+      status: "former",
+      imageUrl: null,
+    });
   });
 
   it("rejects reassigning to a former collaborator until they rejoin", async () => {
@@ -192,7 +203,12 @@ describe("task assignment writes", () => {
 
     const moved = await moveTaskToBoard(task.id, { boardId: otherBoard.id }, owner.id, test.db);
     expect(moved.assigneeId).toBe(editor.id);
-    expect(moved.assignee).toEqual({ id: editor.id, name: editor.name, status: "former" });
+    expect(moved.assignee).toEqual({
+      id: editor.id,
+      name: editor.name,
+      status: "former",
+      imageUrl: null,
+    });
     expect(project.id).not.toBe(otherProject.id);
   });
 
@@ -211,7 +227,12 @@ describe("task assignment writes", () => {
     });
 
     const detail = await getTaskDetail(task.id, owner.id, test.db);
-    expect(detail.assignee).toEqual({ id: outsider.id, name: "Deleted user", status: "deleted" });
+    expect(detail.assignee).toEqual({
+      id: outsider.id,
+      name: "Deleted user",
+      status: "deleted",
+      imageUrl: null,
+    });
   });
 });
 
@@ -219,33 +240,58 @@ describe("assignment identity cache", () => {
   it("refreshes active, former and deleted identities from the server snapshot", async () => {
     const { project } = await makeTask();
     const client = {
-      listAssignmentDirectory: async () => [
-        { userId: owner.id, name: owner.name, status: "active" as const },
-        { userId: "former-user", name: "Former Person", status: "former" as const },
-        { userId: "deleted-user", name: "Should not persist", status: "deleted" as const },
-      ],
+      listAssignmentDirectory: async () => ({
+        members: [
+          {
+            userId: owner.id,
+            name: owner.name,
+            email: owner.email,
+            role: "owner" as const,
+            joinedAt: new Date().toISOString(),
+          },
+        ],
+        identities: [
+          { userId: owner.id, name: owner.name, status: "active" as const, imageUrl: null },
+          {
+            userId: "former-user",
+            name: "Former Person",
+            status: "former" as const,
+            imageUrl: "https://images.example/former.png",
+          },
+          {
+            userId: "deleted-user",
+            name: "Should not persist",
+            status: "deleted" as const,
+            imageUrl: "https://images.example/deleted.png",
+          },
+        ],
+      }),
     } as unknown as CollaborationClient;
 
-    await refreshProjectAssignmentDirectory(test.db, project.id, client);
+    await refreshProjectMembers(test.db, project.id, client);
 
     await expect(resolveTaskAssignee(test.db, project.id, owner.id)).resolves.toEqual({
       id: owner.id,
       name: owner.name,
       status: "active",
+      imageUrl: null,
     });
     await expect(resolveTaskAssignee(test.db, project.id, "former-user")).resolves.toEqual({
       id: "former-user",
       name: "Former Person",
       status: "former",
+      imageUrl: "https://images.example/former.png",
     });
     await expect(resolveTaskAssignee(test.db, project.id, "deleted-user")).resolves.toEqual({
       id: "deleted-user",
       name: "Deleted user",
       status: "deleted",
+      imageUrl: null,
     });
     const rows = await test.db.select().from(projectUserProfiles);
     const deleted = rows.find((row) => row.userId === "deleted-user");
     expect(deleted?.name).toBeNull();
+    expect(deleted?.imageUrl).toBeNull();
     expect(deleted?.deleted).toBe(true);
   });
 
@@ -258,6 +304,7 @@ describe("assignment identity cache", () => {
       id: editor.id,
       name: editor.name,
       status: "former",
+      imageUrl: null,
     });
   });
 
@@ -265,15 +312,20 @@ describe("assignment identity cache", () => {
     const { project } = await makeTask();
     await forgetMember(test.db, project.id, editor.id);
     const client = {
-      listMembers: async () => [
-        {
-          userId: editor.id,
-          name: editor.name,
-          email: editor.email,
-          role: "editor" as const,
-          joinedAt: new Date().toISOString(),
-        },
-      ],
+      listAssignmentDirectory: async () => ({
+        members: [
+          {
+            userId: editor.id,
+            name: editor.name,
+            email: editor.email,
+            role: "editor" as const,
+            joinedAt: new Date().toISOString(),
+          },
+        ],
+        identities: [
+          { userId: editor.id, name: editor.name, status: "active" as const, imageUrl: null },
+        ],
+      }),
     } as unknown as CollaborationClient;
 
     await refreshProjectMembers(test.db, project.id, client);
@@ -282,6 +334,110 @@ describe("assignment identity cache", () => {
       id: editor.id,
       name: editor.name,
       status: "active",
+      imageUrl: null,
     });
+  });
+});
+
+describe("assignment loading performance", () => {
+  it("returns task detail and cached assignment data in one view response", async () => {
+    const { project, task } = await makeTask();
+    process.env.MASAR_SYNC_USER_ID = owner.id;
+
+    const view = await getTaskDetailView(task.id, owner.id, test.db);
+
+    expect(view.task.id).toBe(task.id);
+    expect(view.assignment.canAssign).toBe(true);
+    expect(view.assignment.candidates.map((candidate) => candidate.userId)).toEqual(
+      expect.arrayContaining([owner.id, editor.id]),
+    );
+    expect(view.assignment.identities).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ userId: owner.id, status: "active" }),
+        expect.objectContaining({ userId: editor.id, status: "active" }),
+      ]),
+    );
+    expect(project.id).toBeTruthy();
+  });
+
+  it("refreshes members and identities with one remote snapshot and coalesces concurrent triggers", async () => {
+    const { project } = await makeTask();
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const client = {
+      listAssignmentDirectory: async () => {
+        calls += 1;
+        await gate;
+        return {
+          members: [
+            {
+              userId: owner.id,
+              name: owner.name,
+              email: owner.email,
+              role: "owner" as const,
+              joinedAt: new Date().toISOString(),
+            },
+          ],
+          identities: [
+            { userId: owner.id, name: owner.name, status: "active" as const, imageUrl: null },
+            {
+              userId: editor.id,
+              name: editor.name,
+              status: "former" as const,
+              imageUrl: null,
+            },
+          ],
+        };
+      },
+    } as unknown as CollaborationClient;
+
+    const first = refreshProjectMembers(test.db, project.id, client);
+    const second = refreshProjectMembers(test.db, project.id, client);
+    release();
+    await Promise.all([first, second]);
+
+    expect(calls).toBe(1);
+    expect(await resolveTaskAssignee(test.db, project.id, editor.id)).toEqual({
+      id: editor.id,
+      name: editor.name,
+      status: "former",
+      imageUrl: null,
+    });
+  });
+
+  it("resolves multiple assignees with one identity query rather than N+1 lookups", async () => {
+    const { project } = await makeTask();
+    await test.db.insert(projectUserProfiles).values({
+      projectId: project.id,
+      userId: "deleted-user",
+      name: null,
+      imageUrl: null,
+      deleted: true,
+    });
+    let identityQueries = 0;
+    const countingDb = new Proxy(test.db, {
+      get(target, prop) {
+        if (prop === "all") {
+          identityQueries += 1;
+          return target.all.bind(target);
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as typeof test.db;
+
+    const resolved = await resolveTaskAssignees(countingDb, [
+      { projectId: project.id, assigneeId: owner.id },
+      { projectId: project.id, assigneeId: editor.id },
+      { projectId: project.id, assigneeId: "deleted-user" },
+    ]);
+
+    expect(identityQueries).toBe(1);
+    expect(resolved.get(`${project.id}\u0000${owner.id}`)?.status).toBe("active");
+    expect(resolved.get(`${project.id}\u0000${editor.id}`)?.status).toBe("active");
+    expect(resolved.get(`${project.id}\u0000deleted-user`)?.status).toBe("deleted");
   });
 });

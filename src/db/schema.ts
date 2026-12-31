@@ -652,6 +652,8 @@ export const projectUserProfiles = sqliteTable(
     projectId: text("project_id").notNull(),
     userId: text("user_id").notNull(),
     name: text("name"),
+    /** Server-supplied profile image URL; future uploads populate this. */
+    imageUrl: text("image_url"),
     deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
     updatedAt: updatedAt(),
   },

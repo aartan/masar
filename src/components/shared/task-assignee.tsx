@@ -69,6 +69,7 @@ function PersonLabel({
         name={person.name}
         imageUrl={person.imageUrl}
         deleted={person.status === "deleted"}
+        userId={person.id}
         className="size-5 shrink-0"
       />
       <span className="truncate text-[12px] text-foreground">{person.name}</span>

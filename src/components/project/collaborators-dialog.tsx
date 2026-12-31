@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -31,6 +32,8 @@ export interface Collaborator {
   name: string;
   email: string;
   role: "owner" | "editor" | "viewer";
+  /** Local proxy path to the member's profile picture, or null. */
+  imageUrl?: string | null;
 }
 
 interface MembersPayload {
@@ -240,9 +243,13 @@ function CollaboratorsDialogContent({
                     key={member.userId}
                     className="flex items-center gap-2 rounded-lg px-2 py-1.5"
                   >
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">
-                      {member.name.slice(0, 1).toUpperCase() || "?"}
-                    </span>
+                    <UserAvatar
+                      name={member.name}
+                      userId={member.userId}
+                      imageUrl={member.imageUrl}
+                      className="size-7 shrink-0"
+                      fallbackClassName="text-[11px]"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5 truncate text-[12.5px] font-medium">
                         {member.name}

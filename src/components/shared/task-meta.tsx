@@ -9,40 +9,7 @@ import {
   type Priority,
   type TaskComplexity,
 } from "@/lib/constants";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { initials } from "@/lib/utils";
 import { SIZE_BADGE_CLASS, LABEL_COLOR_CLASS } from "@/components/shared/colors";
-
-const AVATAR_STYLES = [
-  "bg-[oklch(0.9_0.045_150)] text-[oklch(0.35_0.06_152)] dark:bg-[oklch(0.3_0.04_152)] dark:text-[oklch(0.85_0.07_152)]",
-  "bg-[oklch(0.91_0.04_235)] text-[oklch(0.38_0.08_235)] dark:bg-[oklch(0.3_0.04_235)] dark:text-[oklch(0.85_0.06_235)]",
-  "bg-[oklch(0.92_0.05_80)] text-[oklch(0.4_0.08_75)] dark:bg-[oklch(0.32_0.05_80)] dark:text-[oklch(0.88_0.07_80)]",
-  "bg-[oklch(0.92_0.035_295)] text-[oklch(0.4_0.09_295)] dark:bg-[oklch(0.31_0.045_295)] dark:text-[oklch(0.85_0.06_295)]",
-  "bg-[oklch(0.92_0.035_20)] text-[oklch(0.42_0.1_22)] dark:bg-[oklch(0.31_0.04_22)] dark:text-[oklch(0.85_0.07_22)]",
-];
-
-function hashString(value: string): number {
-  let hash = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    hash = (hash << 5) - hash + value.charCodeAt(index);
-    hash |= 0;
-  }
-  return Math.abs(hash);
-}
-
-export function AuthorAvatar({ name, className }: { name: string | null; className?: string }) {
-  if (!name) return null;
-  const style = AVATAR_STYLES[hashString(name) % AVATAR_STYLES.length];
-  return (
-    <Avatar
-      className={cn("size-6 ring-2 ring-card", className)}
-      title={name}
-      aria-label={`Comment by ${name}`}
-    >
-      <AvatarFallback className={cn("text-[9px]", style)}>{initials(name)}</AvatarFallback>
-    </Avatar>
-  );
-}
 
 export function LabelChip({
   label,

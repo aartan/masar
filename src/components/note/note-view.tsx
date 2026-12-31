@@ -661,6 +661,7 @@ export function NoteView({
             canComment={canComment}
             onClose={closeComments}
             targetCommentId={targetCommentId}
+            projectId={board.projectId}
           />
         </div>
         <ImageUploadDock uploads={uploads} onRetry={handleUploadRetry} />

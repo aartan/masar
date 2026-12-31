@@ -1,9 +1,12 @@
-export type RealtimeEventType = "project_changed" | "notification" | "membership_changed";
+export type RealtimeEventType =
+  "project_changed" | "notification" | "membership_changed" | "profile_changed";
 
 export interface RealtimeEvent {
   type: RealtimeEventType;
   projectId?: string;
   notificationCount?: number;
+  /** The account whose profile changed (profile_changed events). */
+  userId?: string;
 }
 
 export interface EventsSubscriptionOptions {

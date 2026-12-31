@@ -18,15 +18,30 @@ vi.mock("@/lib/use-sync-refresh", () => ({
   useOnSyncComplete: () => undefined,
 }));
 
+const { sharedIdsMock } = vi.hoisted(() => ({ sharedIdsMock: vi.fn() }));
+
+vi.mock("@/lib/use-shared-projects", () => ({
+  currentSharedProjectIds: () => sharedIdsMock(),
+  refreshSharedProjects: () => undefined,
+}));
+
 let membershipListeners: Array<(event: { projectId: string | null }) => void>;
+let profileListeners: Array<(event: { userId: string }) => void>;
 
 beforeEach(() => {
   apiMock.mockReset();
   apiMock.mockResolvedValue({});
+  sharedIdsMock.mockReset();
+  sharedIdsMock.mockReturnValue([]);
   membershipListeners = [];
+  profileListeners = [];
   (window as unknown as { masarDesktop?: unknown }).masarDesktop = {
     onMembershipChanged: vi.fn((listener: (event: { projectId: string | null }) => void) => {
       membershipListeners.push(listener);
+      return () => undefined;
+    }),
+    onProfileChanged: vi.fn((listener: (event: { userId: string }) => void) => {
+      profileListeners.push(listener);
       return () => undefined;
     }),
   };
@@ -64,6 +79,25 @@ describe("membership event propagation", () => {
     expect(
       apiMock.mock.calls.filter((call) => String(call[0]).includes("members/refresh")),
     ).toHaveLength(0);
+    unmount();
+  });
+
+  it("refreshes every shared project's directory on a profile_changed event", async () => {
+    sharedIdsMock.mockReturnValue(["p1", "p2"]);
+    const { unmount } = renderHook(() => useMembershipEvents());
+
+    act(() => {
+      for (const listener of profileListeners) listener({ userId: "someone-else" });
+    });
+
+    await waitFor(() => {
+      expect(apiMock).toHaveBeenCalledWith("/api/projects/p1/members/refresh", {
+        method: "POST",
+      });
+      expect(apiMock).toHaveBeenCalledWith("/api/projects/p2/members/refresh", {
+        method: "POST",
+      });
+    });
     unmount();
   });
 

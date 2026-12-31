@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
 import {
@@ -9,6 +9,7 @@ import {
   sharedProjects,
 } from "@/db/schema";
 import { ApiError } from "@/lib/api";
+import { toLocalImagePath } from "@/lib/server/images";
 import {
   collaborationClientFromEnv,
   collaborationEnabled,
@@ -30,6 +31,8 @@ export interface CachedMember {
   role: CollaboratorRole;
   name: string;
   email: string;
+  /** Local proxy path to the member's profile picture, or null. */
+  imageUrl: string | null;
 }
 
 export interface CachedInvite {
@@ -87,7 +90,7 @@ export function refreshProjectMembers(
             projectId,
             userId: identity.userId,
             name: identity.status === "deleted" ? null : identity.name,
-            imageUrl: identity.status === "deleted" ? null : identity.imageUrl,
+            imageUrl: identity.status === "deleted" ? null : toLocalImagePath(identity.imageUrl),
             deleted: identity.status === "deleted",
             updatedAt: now,
           })),
@@ -107,8 +110,22 @@ export async function cachedMembers(
   projectId: string,
 ): Promise<CachedMember[]> {
   const rows = await database
-    .select()
+    .select({
+      projectId: projectMemberships.projectId,
+      userId: projectMemberships.userId,
+      role: projectMemberships.role,
+      name: projectMemberships.name,
+      email: projectMemberships.email,
+      imageUrl: projectUserProfiles.imageUrl,
+    })
     .from(projectMemberships)
+    .leftJoin(
+      projectUserProfiles,
+      and(
+        eq(projectUserProfiles.projectId, projectMemberships.projectId),
+        eq(projectUserProfiles.userId, projectMemberships.userId),
+      ),
+    )
     .where(eq(projectMemberships.projectId, projectId));
   return rows.map((row) => ({
     projectId: row.projectId,
@@ -116,6 +133,7 @@ export async function cachedMembers(
     role: row.role as CollaboratorRole,
     name: row.name,
     email: row.email,
+    imageUrl: row.imageUrl ?? null,
   }));
 }
 

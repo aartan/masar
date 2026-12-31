@@ -269,6 +269,7 @@ export function TaskCard({
               name={task.assignee.name}
               imageUrl={task.assignee.imageUrl}
               deleted={task.assignee.status === "deleted"}
+              userId={task.assignee.id}
               className="size-5"
             />
           )}

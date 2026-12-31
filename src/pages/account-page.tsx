@@ -17,6 +17,7 @@ import { DataManagementCard } from "@/components/account/data-management-card";
 import { DeleteAccountLink } from "@/components/account/delete-account-link";
 import { SubscribeButton, SubscribeSection } from "@/components/account/subscribe-section";
 import { PageSkeleton, PageSurface } from "@/components/layout/page-surface";
+import { useWorkspace } from "@/components/layout/workspace-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,11 +37,17 @@ import {
 } from "@/lib/subscription-format";
 import { useDelayedLoading } from "@/lib/use-delayed-loading";
 import type { PremiumStatus } from "@/lib/premium-types";
+import { localAvatarUrl, type ClientProfile } from "@/lib/client-profile";
+import { refreshProjectMembership } from "@/lib/use-membership-refresh";
+import { currentSharedProjectIds } from "@/lib/use-shared-projects";
+import { ProfilePictureCard } from "@/components/account/profile-picture-card";
+import { UserAvatar } from "@/components/shared/user-avatar";
 
 type AuthMode = "login" | "register" | "forgot";
 
 export function AccountPage() {
   const bridge = window.masarDesktop;
+  const { applyProfile } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
   const [premium, setPremium] = React.useState<PremiumStatus | null>(null);
@@ -347,6 +354,19 @@ export function AccountPage() {
                 return status;
               })
             }
+            onProfileChanged={(profile) => {
+              setPremium((previous) =>
+                previous?.user ? { ...previous, user: { ...previous.user, ...profile } } : previous,
+              );
+              // Apply the response directly so the sidebar updates now; the
+              // server's profile_changed event remains the cross-device path.
+              applyProfile(profile);
+              // The server also pushes profile_changed; refresh eagerly so the
+              // account's own identity updates in every open project now.
+              for (const projectId of currentSharedProjectIds()) {
+                void refreshProjectMembership(projectId);
+              }
+            }}
           />
         ) : (
           <div className="mt-6 space-y-5">
@@ -621,6 +641,7 @@ function ConnectedAccount({
   onCheckout,
   onPortal,
   onLogout,
+  onProfileChanged,
 }: {
   premium: PremiumStatus;
   busy: string | null;
@@ -629,6 +650,7 @@ function ConnectedAccount({
   onCheckout: () => void;
   onPortal: () => void;
   onLogout: () => void;
+  onProfileChanged: (profile: ClientProfile) => void;
 }) {
   const entitlement = premium.entitlement;
   const summary = entitlement ? entitlementSummary(entitlement) : null;
@@ -651,6 +673,14 @@ function ConnectedAccount({
               <CardTitle className="truncate">{premium.user?.name ?? "Account"}</CardTitle>
               <p className="truncate text-[12px] text-muted-foreground">{premium.user?.email}</p>
             </div>
+            {premium.user && (
+              <UserAvatar
+                name={premium.user.name}
+                userId={premium.user.id}
+                imageUrl={localAvatarUrl(premium.user.imageUrl)}
+                className="size-9 shrink-0"
+              />
+            )}
             {entitlement && (
               <Badge variant={statusTone(entitlement)}>{statusLabel(entitlement)}</Badge>
             )}
@@ -741,6 +771,9 @@ function ConnectedAccount({
           </div>
         </CardContent>
       </Card>
+      {premium.user && (
+        <ProfilePictureCard user={premium.user} onProfileChanged={onProfileChanged} />
+      )}
       {showSubscribe && hasEndedSubscription && (
         <SubscribeSection busy={busy} onCheckout={onCheckout} />
       )}

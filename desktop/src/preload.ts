@@ -85,4 +85,9 @@ contextBridge.exposeInMainWorld("masarDesktop", {
     ipcRenderer.on("masar:membership-changed", handler);
     return () => ipcRenderer.removeListener("masar:membership-changed", handler);
   },
+  onProfileChanged: (listener: (event: { userId: string }) => void) => {
+    const handler = (_event: unknown, payload: { userId: string }) => listener(payload);
+    ipcRenderer.on("masar:profile-changed", handler);
+    return () => ipcRenderer.removeListener("masar:profile-changed", handler);
+  },
 });

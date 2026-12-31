@@ -1033,6 +1033,7 @@ export function WhiteboardView({
             readOnly={readOnly}
             canComment={canComment}
             onClose={() => setCommentsOpen(false)}
+            projectId={board.projectId}
           />
         </div>
         <ImageUploadDock

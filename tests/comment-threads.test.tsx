@@ -93,6 +93,64 @@ describe("nested comment threads", () => {
   });
 });
 
+describe("comment author avatars", () => {
+  it("colours comment avatars deterministically from the author id", () => {
+    const { container } = render(
+      <CommentThreads
+        comments={[comment("root", { author: "Alice" })]}
+        createCommentPath="/api/tasks/task-1/comments"
+        onCommentsChange={() => {}}
+      />,
+    );
+    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+    const classes = fallback?.getAttribute("class") ?? "";
+    expect(classes).toMatch(/bg-\[#[0-9a-f]{6}\]/);
+    expect(classes).toContain("text-white");
+  });
+
+  it("shows the profile picture for a known author", () => {
+    class LoadedImage {
+      complete = true;
+      naturalWidth = 1;
+      src = "";
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("Image", LoadedImage);
+    const { container } = render(
+      <CommentThreads
+        comments={[comment("root", { author: "Alice" })]}
+        createCommentPath="/api/tasks/task-1/comments"
+        onCommentsChange={() => {}}
+        identities={[
+          {
+            userId: "user-alice",
+            name: "Alice",
+            status: "active",
+            imageUrl: "/api/images/alice-avatar",
+          },
+        ]}
+      />,
+    );
+    const image = container.querySelector("img");
+    expect(image?.getAttribute("src")).toBe("/api/images/alice-avatar");
+  });
+
+  it("keeps the muted fallback for legacy comments without an author id", () => {
+    const { container } = render(
+      <CommentThreads
+        comments={[comment("legacy", { author: "Old Author", authorId: null })]}
+        createCommentPath="/api/tasks/task-1/comments"
+        onCommentsChange={() => {}}
+      />,
+    );
+    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+    const classes = fallback?.getAttribute("class") ?? "";
+    expect(classes).toContain("bg-muted");
+    expect(classes).not.toMatch(/bg-\[#/);
+  });
+});
+
 describe("comment editing and deletion", () => {
   it("shows an Edited label on edited comments only", () => {
     renderThreads([comment("plain"), comment("changed", { edited: true, body: "Revised" })]);

@@ -9,6 +9,11 @@ export interface PremiumUser {
   id: string;
   name: string;
   email: string;
+  /**
+   * Profile picture path from the premium API (`/v1/images/<imageId>`) or
+   * null. The renderer rewrites it to the local image proxy.
+   */
+  imageUrl: string | null;
 }
 
 export interface EntitlementView {

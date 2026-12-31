@@ -26,6 +26,9 @@ export const EMPTY_IMAGE_MESSAGE = "The selected file is empty.";
 /** Largest file the local API will read before rejecting it. */
 export const MAX_IMAGE_UPLOAD_BYTES = 25 * 1024 * 1024;
 
+/** Profile pictures get a tighter cap than content images. */
+export const MAX_AVATAR_UPLOAD_BYTES = 5 * 1024 * 1024;
+
 export type ImageValidationCode =
   "unsupported_image_type" | "invalid_image" | "empty_image" | "image_too_large";
 

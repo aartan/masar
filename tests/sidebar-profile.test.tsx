@@ -76,6 +76,17 @@ function installLoadedImageStub() {
   vi.stubGlobal("Image", LoadedImage);
 }
 
+function installLoadingImageStub() {
+  class LoadingImage {
+    complete = false;
+    naturalWidth = 0;
+    src = "";
+    addEventListener() {}
+    removeEventListener() {}
+  }
+  vi.stubGlobal("Image", LoadingImage);
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -96,6 +107,16 @@ describe("sidebar profile picture", () => {
 
     expect(screen.getByRole("button", { name: "Settings menu for Alice Smith" })).toBeTruthy();
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/images/avatar-1");
+  });
+
+  it("shows a neutral placeholder instead of initials while the sidebar picture loads", () => {
+    installLoadingImageStub();
+    const { container } = renderSidebar({ imageUrl: "/api/images/avatar-1" });
+
+    expect(container.querySelector('[data-slot="avatar-placeholder"]')).not.toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.queryByText("AS")).toBeNull();
+    expect(screen.getByRole("img", { name: "Alice Smith" })).toBeTruthy();
   });
 
   it("uses deterministic initials and colour when no picture exists", () => {

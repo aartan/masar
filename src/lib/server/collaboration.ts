@@ -1,7 +1,13 @@
 import { eq, inArray } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
-import { projectInvites, projectMemberships, projects, sharedProjects } from "@/db/schema";
+import {
+  projectInvites,
+  projectMemberships,
+  projectUserProfiles,
+  projects,
+  sharedProjects,
+} from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import {
   collaborationClientFromEnv,
@@ -60,6 +66,14 @@ export async function refreshProjectMembers(
         email: member.email,
         joinedAt: new Date(member.joinedAt),
       });
+      // Keep a durable display name before this person can later leave.
+      await tx
+        .insert(projectUserProfiles)
+        .values({ projectId, userId: member.userId, name: member.name, deleted: false })
+        .onConflictDoUpdate({
+          target: [projectUserProfiles.projectId, projectUserProfiles.userId],
+          set: { name: member.name, deleted: false, updatedAt: new Date() },
+        });
     }
   });
   return cachedMembers(database, projectId);
@@ -259,6 +273,7 @@ export async function declineInvite(database: AppDatabase, inviteId: string): Pr
 /** Drop the local cache for a project (after removal/leave/deletion). */
 export async function forgetProject(database: AppDatabase, projectId: string): Promise<void> {
   await database.delete(projectMemberships).where(eq(projectMemberships.projectId, projectId));
+  await database.delete(projectUserProfiles).where(eq(projectUserProfiles.projectId, projectId));
   await database.delete(projectInvites).where(inArray(projectInvites.projectId, [projectId]));
   await database.delete(sharedProjects).where(eq(sharedProjects.projectId, projectId));
 }
@@ -273,6 +288,22 @@ export async function forgetMember(
   projectId: string,
   userId: string,
 ): Promise<void> {
+  // Retain the display identity so tasks assigned to this person keep showing
+  // their name (with the former-collaborator warning) after they leave.
+  const [member] = await database
+    .select({ name: projectMemberships.name })
+    .from(projectMemberships)
+    .where(eq(projectMemberships.projectId, projectId) && eq(projectMemberships.userId, userId))
+    .limit(1);
+  if (member) {
+    await database
+      .insert(projectUserProfiles)
+      .values({ projectId, userId, name: member.name, deleted: false })
+      .onConflictDoUpdate({
+        target: [projectUserProfiles.projectId, projectUserProfiles.userId],
+        set: { name: member.name, deleted: false, updatedAt: new Date() },
+      });
+  }
   await database
     .delete(projectMemberships)
     .where(eq(projectMemberships.projectId, projectId) && eq(projectMemberships.userId, userId));

@@ -66,6 +66,8 @@ export interface Task {
   priority: Priority;
   complexity: TaskComplexity | null;
   dueDate: string | null;
+  /** Premium account id of the assignee; never cascaded with account deletion. */
+  assigneeId: string | null;
   position: number;
   completedAt: string | null;
   createdAt: string;
@@ -174,7 +176,17 @@ export interface TaskImage {
   createdAt: string;
 }
 
+export type TaskAssigneeStatus = "active" | "former" | "deleted" | "unknown";
+
+/** Resolved display identity for a task's assignee. */
+export interface TaskAssignee {
+  id: string;
+  name: string;
+  status: TaskAssigneeStatus;
+}
+
 export interface TaskDetail extends Task {
+  assignee: TaskAssignee | null;
   subtasks: Subtask[];
   comments: Comment[];
   images: TaskImage[];

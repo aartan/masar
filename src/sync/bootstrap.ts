@@ -69,7 +69,8 @@ export async function bootstrapChanges(tx: Transaction): Promise<void> {
      select 'task', id, 0,
        json_object('id', id, 'code', code, 'board_id', board_id, 'column_id', column_id, 'title', title,
                    'description', description, 'priority', priority, 'complexity', complexity,
-                   'due_date', due_date, 'assignee', assignee, 'position', position,
+                   'due_date', due_date, 'assignee', assignee, 'assignee_id', assignee_id,
+                   'position', position,
                    'completed_at', completed_at, 'created_at', created_at, 'updated_at', updated_at),
        coalesce(updated_at, unixepoch() * 1000)
      from tasks

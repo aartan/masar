@@ -102,6 +102,16 @@ export interface PushResponse {
     entityId: string;
     code: "access_revoked";
   }>;
+  /**
+   * Assignment fields refused while the rest of a task change was accepted.
+   * The authoritative task revision returned by the normal pull carries the
+   * preserved assignee.
+   */
+  assignmentRejections?: Array<{
+    entityType: string;
+    entityId: string;
+    code: "assignee_not_active";
+  }>;
 }
 
 export interface PullResponse {

@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { boards, columns, comments, subtasks, taskImages, taskLabels, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/api";
+import { assertAssigneeEligible, resolveTaskAssignee } from "@/lib/server/assignees";
 import { commentPermissions, isCommentProjectOwner } from "@/lib/server/comment-permissions";
 import type { Comment, Subtask, Task, TaskDetail } from "@/lib/types";
 import type {
@@ -92,6 +93,11 @@ export async function getTaskDetail(
 ): Promise<TaskDetail> {
   const task = (await fetchTasks(database, { ownerId, taskId }))[0];
   if (!task) throw new ApiError("Task not found.", 404);
+  const [taskBoard] = await database
+    .select({ projectId: boards.projectId })
+    .from(boards)
+    .where(eq(boards.id, task.boardId))
+    .limit(1);
 
   const [subtaskRows, commentRows, images, dependencies, dependents, commentOwner] =
     await Promise.all([
@@ -113,6 +119,7 @@ export async function getTaskDetail(
 
   return {
     ...task,
+    assignee: await resolveTaskAssignee(database, taskBoard?.projectId ?? null, task.assigneeId),
     subtasks: subtaskRows.map(serializeSubtask),
     comments: commentRows.map((row) =>
       serializeComment(row, commentPermissions(row, commentOwner)),
@@ -201,6 +208,7 @@ export async function createTask(
       priority: input.priority ?? "none",
       complexity: input.complexity ?? null,
       dueDate: input.dueDate ?? null,
+      assigneeId: null,
       position,
       completedAt: column.isDone ? now : null,
       createdAt: now,
@@ -224,6 +232,12 @@ export async function updateTask(
   database: AppDatabase = getDb(),
 ): Promise<TaskDetail> {
   const existing = await assertTaskWritable(database, taskId, ownerId);
+  const existingBoard = await requireBoard(database, existing.boardId, ownerId);
+  if (input.assigneeId !== undefined && input.assigneeId !== existing.assigneeId) {
+    if (input.assigneeId !== null) {
+      await assertAssigneeEligible(database, existingBoard.projectId, input.assigneeId);
+    }
+  }
   let nextColumnId = existing.columnId;
   let nextPosition = existing.position;
   let completedAt = existing.completedAt;
@@ -263,6 +277,7 @@ export async function updateTask(
         ...(input.priority !== undefined ? { priority: input.priority } : {}),
         ...(input.complexity !== undefined ? { complexity: input.complexity } : {}),
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
+        ...(input.assigneeId !== undefined ? { assigneeId: input.assigneeId } : {}),
         columnId: nextColumnId,
         position: nextPosition,
         completedAt,
@@ -567,6 +582,9 @@ export async function duplicateTask(
       priority: source.priority,
       complexity: source.complexity,
       dueDate: source.dueDate,
+      // A duplicate is a new task: never create a fresh assignment to a former
+      // or deleted collaborator by copying history.
+      assigneeId: null,
       position,
       completedAt: source.completedAt ? now : null,
       createdAt: now,

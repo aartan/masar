@@ -168,6 +168,7 @@ export function serializeTask(
     priority: row.priority as Priority,
     complexity: row.complexity as TaskComplexity | null,
     dueDate: row.dueDate,
+    assigneeId: row.assigneeId,
     position: row.position,
     completedAt: row.completedAt ? row.completedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),

@@ -55,7 +55,7 @@ export async function exportWorkspaceFrom(
   );
   const tasks = await client.execute(
     `select id, code, board_id, column_id, title, description, priority, complexity, due_date,
-            assignee, position, completed_at, created_at, updated_at
+            assignee, assignee_id, position, completed_at, created_at, updated_at
      from tasks order by board_id, column_id, position, id`,
   );
   const taskImages = await client.execute(
@@ -139,22 +139,27 @@ export async function exportWorkspaceFrom(
         created_at: asNumber(row.created_at),
         updated_at: asNullableNumber(row.updated_at),
       })),
-      tasks: tasks.rows.map((row) => ({
-        id: String(row.id),
-        code: asNullableString(row.code),
-        board_id: String(row.board_id),
-        column_id: String(row.column_id),
-        title: String(row.title),
-        description: asNullableString(row.description),
-        priority: String(row.priority),
-        complexity: asNullableString(row.complexity) as "XS" | "S" | "M" | "L" | "XL" | null,
-        due_date: asNullableString(row.due_date),
-        assignee: asNullableString(row.assignee),
-        position: asNumber(row.position),
-        completed_at: asNullableNumber(row.completed_at),
-        created_at: asNumber(row.created_at),
-        updated_at: asNumber(row.updated_at),
-      })),
+      tasks: tasks.rows.map((row) => {
+        const assigneeId = asNullableString(row.assignee_id);
+        return {
+          id: String(row.id),
+          code: asNullableString(row.code),
+          board_id: String(row.board_id),
+          column_id: String(row.column_id),
+          title: String(row.title),
+          description: asNullableString(row.description),
+          priority: String(row.priority),
+          complexity: asNullableString(row.complexity) as "XS" | "S" | "M" | "L" | "XL" | null,
+          due_date: asNullableString(row.due_date),
+          assignee: asNullableString(row.assignee),
+          // Omit null so pre-assignment backups keep an identical round-trip.
+          ...(assigneeId ? { assignee_id: assigneeId } : {}),
+          position: asNumber(row.position),
+          completed_at: asNullableNumber(row.completed_at),
+          created_at: asNumber(row.created_at),
+          updated_at: asNumber(row.updated_at),
+        };
+      }),
       task_images: taskImages.rows.map((row) => ({
         id: String(row.id),
         task_id: String(row.task_id),

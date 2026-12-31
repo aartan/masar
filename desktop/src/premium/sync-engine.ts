@@ -398,6 +398,14 @@ export class SyncEngine {
         }
       }
 
+      if (response.assignmentRejections && response.assignmentRejections.length > 0) {
+        for (const rejection of response.assignmentRejections) {
+          this.options.log(
+            `[sync] rejected assignee for ${rejection.entityType} ${rejection.entityId} (${rejection.code})`,
+          );
+        }
+      }
+
       if (response.conflicts.length > 0) {
         // Fetch and record conflict snapshots in bounded chunks. A board
         // reorder can produce up to a full batch of conflicts, and sending

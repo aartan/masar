@@ -42,6 +42,7 @@ function fakeClient(members: RemoteMember[]): CollaborationClient {
   return {
     capabilities: vi.fn(async () => ({ collaboration: true })),
     listMembers: vi.fn(async () => members),
+    listAssignmentDirectory: vi.fn(async () => []),
     invite: vi.fn(async () => undefined),
     cancelInvite: vi.fn(async () => undefined),
     resendInvite: vi.fn(async () => undefined),

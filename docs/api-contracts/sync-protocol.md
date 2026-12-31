@@ -66,15 +66,24 @@ interface SyncChange {
 }
 ```
 
+Task snapshots may carry `assignee_id` (the premium account id, or `null`).
+Legacy snapshots that omit it preserve the stored assignee. A newly changed
+non-null assignee must be an active member of the task's project; an unchanged
+assignee is historical data and remains valid after a member leaves.
+
 Response: `{ revision, accepted, ignored, rejected, acceptedChanges?[],
 resolvedChanges?[], conflicts: [{ id, entityType, entityId, winningUpdatedAt }],
-rejectedChanges?[] }`.
+rejectedChanges?[], assignmentRejections?[] }`.
 `resolvedChanges` covers every non-conflicting change (including idempotent
 ignores); the engine records these before acknowledging so an ambiguous retry
 cannot leave local causality stale. Older servers omit `acceptedChanges`.
 `rejectedChanges` lists changes the server refused because the workspace lost
 access to the entity's project (`{ entityType, entityId, code:
-"access_revoked" }`); the desktop must not retry them. When the push cannot
+"access_revoked" }`); the desktop must not retry them. `assignmentRejections`
+lists newly changed assignees that are not active project members
+(`{ entityType: "task", entityId, code: "assignee_not_active" }`): the rest of
+that task snapshot is accepted, the previous assignee is retained, and the
+authoritative revision converges through the next pull. When the push cannot
 acquire its workspace locks within the server's lock budget it answers `503`
 with code `sync_in_progress` (like `replication_in_progress`): clients treat
 it as an expected intermediate state and retry on the next cycle.
@@ -157,6 +166,7 @@ authoritatively — the desktop's UI gating is cosmetic.
 | Method | Path                                               | Body                                         | Notes                                                                                                                    |
 | ------ | -------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | GET    | `/v1/projects/:projectId/members`                  | —                                            | any member; returns `{ members: [{ userId, name, email, role, joinedAt }] }`                                             |
+| GET    | `/v1/projects/:projectId/assignment-directory`     | —                                            | any member; active members plus assigned identities as active/former/deleted; deleted identities carry no profile data   |
 | POST   | `/v1/projects/:projectId/invites`                  | `{ email, role }` (role: `editor`\|`viewer`) | owner only; one pending invite per (project, email); 7-day expiry                                                        |
 | GET    | `/v1/projects/:projectId/invites`                  | —                                            | owner only                                                                                                               |
 | DELETE | `/v1/projects/:projectId/invites/:inviteId`        | —                                            | owner only (cancel)                                                                                                      |

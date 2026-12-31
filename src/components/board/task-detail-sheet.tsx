@@ -44,6 +44,7 @@ import { CommentThreads } from "@/components/shared/comment-threads";
 import { LabelManagerPopover } from "@/components/shared/label-manager-popover";
 import { PrioritySelect } from "@/components/shared/priority-select";
 import { SizeSelect } from "@/components/shared/size-select";
+import { TaskAssigneeField } from "@/components/shared/task-assignee";
 import { LabelChip } from "@/components/shared/task-meta";
 import { api, errorMessage } from "@/lib/client-api";
 import { formatDateTime } from "@/lib/dates";
@@ -717,6 +718,15 @@ export function TaskDetailSheet({
                 </p>
 
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <MetaField label="Assignee" className="sm:col-span-2">
+                    <TaskAssigneeField
+                      projectId={boardProjectId}
+                      assignee={detail.assignee}
+                      completed={detail.completedAt !== null}
+                      readOnly={readOnly}
+                      onAssign={(assigneeId) => patchTask({ assigneeId }, "Assignee updated")}
+                    />
+                  </MetaField>
                   <MetaField label="Status">
                     <Select
                       value={detail.columnId}

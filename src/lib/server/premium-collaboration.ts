@@ -18,6 +18,12 @@ export interface RemoteMember {
   joinedAt: string;
 }
 
+export interface RemoteAssignmentIdentity {
+  userId: string;
+  name: string | null;
+  status: "active" | "former" | "deleted";
+}
+
 export interface RemoteInvite {
   id: string;
   projectId: string;
@@ -56,6 +62,7 @@ export interface RemoteNotification {
 export interface CollaborationClient {
   capabilities(): Promise<{ collaboration: boolean }>;
   listMembers(projectId: string): Promise<RemoteMember[]>;
+  listAssignmentDirectory(projectId: string): Promise<RemoteAssignmentIdentity[]>;
   invite(projectId: string, email: string, role: InviteRole): Promise<void>;
   cancelInvite(projectId: string, inviteId: string): Promise<void>;
   resendInvite(projectId: string, inviteId: string): Promise<void>;
@@ -141,6 +148,13 @@ export function createCollaborationClient(config: {
       const response = await sendJson(`/v1/projects/${encodeURIComponent(projectId)}/members`);
       const payload = (await response.json()) as { members: RemoteMember[] };
       return payload.members;
+    },
+    async listAssignmentDirectory(projectId) {
+      const response = await sendJson(
+        `/v1/projects/${encodeURIComponent(projectId)}/assignment-directory`,
+      );
+      const payload = (await response.json()) as { identities: RemoteAssignmentIdentity[] };
+      return payload.identities;
     },
     async invite(projectId, email, role) {
       await sendJson(`/v1/projects/${encodeURIComponent(projectId)}/invites`, {

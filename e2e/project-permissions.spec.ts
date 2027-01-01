@@ -121,6 +121,61 @@ test.describe("project permission enforcement", () => {
     }
   });
 
+  test("the shared badge disappears after the last collaborator is removed", async ({
+    page,
+    request,
+  }) => {
+    const project = await createProject(request, uniqueName("Shared badge project"));
+    await createBoard(request, uniqueName("Shared badge board"), { projectId: project.id });
+    let hasCollaborator = true;
+    const members = [
+      { userId: "me", name: "Me Myself", email: "me@example.test", role: "owner" },
+      { userId: "bob", name: "Bob Builder", email: "bob@example.test", role: "editor" },
+    ];
+
+    try {
+      await page.route("**/api/collaboration/status", (route) =>
+        route.fulfill({ json: { enabled: true } }),
+      );
+      await page.route("**/api/shared-projects", (route) =>
+        route.fulfill({
+          json: {
+            projectIds: [project.id],
+            collaboratorProjectIds: hasCollaborator ? [project.id] : [],
+            pendingProjects: [],
+            roles: [{ projectId: project.id, role: "owner" }],
+          },
+        }),
+      );
+      await page.route("**/api/invites", (route) => route.fulfill({ json: { invites: [] } }));
+      await page.route("**/api/notifications", (route) =>
+        route.fulfill({ json: { notifications: [] } }),
+      );
+      await page.route(`**/api/projects/${project.id}/members`, (route) =>
+        route.fulfill({
+          json: { members: hasCollaborator ? members : members.slice(0, 1), currentUserId: "me" },
+        }),
+      );
+      await page.route(`**/api/projects/${project.id}/members/bob`, (route) => {
+        hasCollaborator = false;
+        return route.fulfill({ json: { ok: true } });
+      });
+
+      await page.goto(`/projects/${project.id}`);
+      await expect(page.locator('[aria-label="Shared project"]')).toBeVisible();
+
+      await page.getByRole("button", { name: "Collaborators" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Remove Bob Builder" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+
+      await expect(page.locator('[aria-label="Shared project"]')).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Collaborators" })).toBeVisible();
+    } finally {
+      await deleteProject(request, project.id);
+    }
+  });
+
   test("an owner keeps full project management and cannot leave", async ({ page, request }) => {
     const project = await createProject(request, uniqueName("Owner project"));
     await createBoard(request, uniqueName("Owner board"), { projectId: project.id });

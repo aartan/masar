@@ -28,6 +28,8 @@ export interface CollaborationStatus {
    *  projects". */
   loaded: boolean;
   sharedProjectIds: Set<string>;
+  /** Project ids with at least one active non-owner member. */
+  collaboratorProjectIds: Set<string>;
   /** Accepted memberships whose project has not replicated locally yet. */
   pendingProjects: PendingSharedProject[];
   /** Pending invitations addressed to this workspace user. */
@@ -48,6 +50,7 @@ const EMPTY: Omit<CollaborationStatus, "refresh"> = {
   enabled: false,
   loaded: false,
   sharedProjectIds: new Set<string>(),
+  collaboratorProjectIds: new Set<string>(),
   pendingProjects: [],
   invites: [],
   roles: new Map<string, CollaboratorRole>(),
@@ -69,6 +72,7 @@ export function refreshSharedProjects(): Promise<void> {
       const [shared, invites] = await Promise.all([
         api<{
           projectIds: string[];
+          collaboratorProjectIds: string[];
           pendingProjects: PendingSharedProject[];
           roles: Array<{ projectId: string; role: CollaboratorRole }>;
         }>("/api/shared-projects").catch(() => null),
@@ -77,14 +81,19 @@ export function refreshSharedProjects(): Promise<void> {
         enabled ? api<{ invites: SharedInvite[] }>("/api/invites").catch(() => null) : null,
       ]);
       const nextSharedIds = shared ? new Set(shared.projectIds) : current.sharedProjectIds;
+      const nextCollaboratorIds = shared
+        ? new Set(shared.collaboratorProjectIds ?? [])
+        : current.collaboratorProjectIds;
       current = {
         enabled,
         loaded: shared !== null || current.loaded,
         sharedProjectIds: nextSharedIds,
+        collaboratorProjectIds: nextCollaboratorIds,
         pendingProjects: shared?.pendingProjects ?? [],
-        // A transient fetch failure keeps the previous roles and shared ids:
-        // wiping them would reopen owner actions for viewers and must never
-        // happen on a failed refresh. First load failure stays unresolved.
+        // A transient fetch failure keeps the previous roles, shared ids and
+        // collaborator ids: wiping them would reopen owner actions for viewers
+        // and must never happen on a failed refresh. First load failure stays
+        // unresolved.
         roles: shared
           ? new Map((shared.roles ?? []).map((entry) => [entry.projectId, entry.role]))
           : current.roles,

@@ -68,8 +68,15 @@ export function ProjectView({
   onChanged?: () => void;
 }) {
   const navigate = useNavigate();
-  const { enabled: collaborationEnabled, sharedProjectIds, roles, loaded } = useSharedProjects();
+  const {
+    enabled: collaborationEnabled,
+    sharedProjectIds,
+    collaboratorProjectIds,
+    roles,
+    loaded,
+  } = useSharedProjects();
   const isShared = sharedProjectIds.has(initialData.project.id);
+  const hasCollaborators = collaboratorProjectIds.has(initialData.project.id);
   const role = roles.get(initialData.project.id);
   const isViewer = role === "viewer";
   // Project management (settings, archive, delete, collaborators) is
@@ -142,7 +149,7 @@ export function ProjectView({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="font-display text-2xl font-semibold">{project.name}</h1>
-                {isShared && (
+                {hasCollaborators && (
                   <Badge variant="muted" aria-label="Shared project">
                     <Users className="size-3" />
                     Shared

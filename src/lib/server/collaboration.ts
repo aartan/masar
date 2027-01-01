@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 
 import type { AppDatabase } from "@/db";
 import {
@@ -142,6 +142,16 @@ export async function cachedSharedProjectIds(database: AppDatabase): Promise<str
   const rows = await database
     .select({ projectId: projectMemberships.projectId })
     .from(projectMemberships)
+    .groupBy(projectMemberships.projectId);
+  return rows.map((row) => row.projectId);
+}
+
+/** Project ids with at least one active non-owner member (cached). */
+export async function cachedCollaboratorProjectIds(database: AppDatabase): Promise<string[]> {
+  const rows = await database
+    .select({ projectId: projectMemberships.projectId })
+    .from(projectMemberships)
+    .where(ne(projectMemberships.role, "owner"))
     .groupBy(projectMemberships.projectId);
   return rows.map((row) => row.projectId);
 }

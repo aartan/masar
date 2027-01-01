@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { CommentThreads } from "@/components/shared/comment-threads";
+import { avatarColorForUserId } from "@/lib/avatar-colors";
 import { api } from "@/lib/client-api";
 import type { Comment } from "@/lib/types";
 
@@ -108,6 +109,26 @@ describe("comment author avatars", () => {
     expect(classes).toContain("text-white");
   });
 
+  it("gives different authors distinct fallback colours", () => {
+    const { container } = render(
+      <CommentThreads
+        comments={[
+          comment("alice", { author: "Alice", authorId: "alice" }),
+          comment("bob", { author: "Bob", authorId: "bob" }),
+        ]}
+        createCommentPath="/api/tasks/task-1/comments"
+        onCommentsChange={() => {}}
+      />,
+    );
+    const fallbackClass = (id: string) =>
+      container
+        .querySelector(`[data-comment-id="${id}"] [data-slot="avatar-fallback"]`)
+        ?.getAttribute("class") ?? "";
+    expect(fallbackClass("alice")).toContain(avatarColorForUserId("alice").background);
+    expect(fallbackClass("bob")).toContain(avatarColorForUserId("bob").background);
+    expect(fallbackClass("alice")).not.toBe(fallbackClass("bob"));
+  });
+
   it("shows the profile picture for a known author", () => {
     class LoadedImage {
       complete = true;
@@ -134,6 +155,53 @@ describe("comment author avatars", () => {
     );
     const image = container.querySelector("img");
     expect(image?.getAttribute("src")).toBe("/api/images/alice-avatar");
+  });
+
+  it("falls back to coloured initials when the author's picture fails to load", () => {
+    type Listener = () => void;
+    const listeners = new Map<string, Set<Listener>>();
+    class FailingImage {
+      complete = false;
+      naturalWidth = 0;
+      src = "";
+      addEventListener(type: string, listener: Listener) {
+        const set = listeners.get(type) ?? new Set<Listener>();
+        set.add(listener);
+        listeners.set(type, set);
+      }
+      removeEventListener(type: string, listener: Listener) {
+        listeners.get(type)?.delete(listener);
+      }
+    }
+    vi.stubGlobal("Image", FailingImage);
+
+    const { container } = render(
+      <CommentThreads
+        comments={[comment("root", { author: "Alice Smith" })]}
+        createCommentPath="/api/tasks/task-1/comments"
+        onCommentsChange={() => {}}
+        identities={[
+          {
+            userId: "user-alice",
+            name: "Alice Smith",
+            status: "active",
+            imageUrl: "/api/images/broken-avatar",
+          },
+        ]}
+      />,
+    );
+
+    act(() => {
+      for (const listener of listeners.get("error") ?? []) listener();
+    });
+
+    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+    expect(fallback?.textContent).toBe("AS");
+    expect(fallback?.getAttribute("class")).toContain(
+      avatarColorForUserId("user-alice").background,
+    );
+    expect(fallback?.getAttribute("class")).toContain("text-white");
+    expect(container.querySelector("img")).toBeNull();
   });
 
   it("keeps the muted fallback for legacy comments without an author id", () => {

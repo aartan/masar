@@ -13,6 +13,7 @@ import {
   TaskOwnerField,
 } from "@/components/shared/task-assignee";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { avatarColorForUserId } from "@/lib/avatar-colors";
 import type { ProjectAssignmentDirectory, TaskAssignee } from "@/lib/types";
 
 function renderLabel(assignee: TaskAssignee | null, completed = false) {
@@ -63,6 +64,19 @@ describe("AssigneeLabel", () => {
     renderLabel({ id: "u1", name: "Alice", status: "active", imageUrl: null });
     expect(screen.queryByText("Former collaborator")).toBeNull();
     expect(screen.getByText("Alice")).toBeTruthy();
+  });
+
+  it("uses deterministically coloured initials when the assignee has no picture", () => {
+    const { container } = renderLabel({
+      id: "u1",
+      name: "Alice Smith",
+      status: "active",
+      imageUrl: null,
+    });
+    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+    expect(fallback?.textContent).toBe("AS");
+    expect(fallback?.getAttribute("class")).toContain(avatarColorForUserId("u1").background);
+    expect(fallback?.getAttribute("class")).toContain("text-white");
   });
 });
 

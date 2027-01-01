@@ -83,6 +83,48 @@ describe("UserAvatar", () => {
     expect(container.querySelector('[data-slot="avatar-placeholder"]')).toBeNull();
   });
 
+  it("normalises premium image paths to the local image proxy", () => {
+    class LoadedImage {
+      complete = true;
+      naturalWidth = 1;
+      src = "";
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("Image", LoadedImage);
+    const { container } = render(
+      <UserAvatar name="Alice Smith" userId="user-alice" imageUrl="/v1/images/avatar-1" />,
+    );
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/images/avatar-1");
+  });
+
+  it("leaves local proxy and external image URLs unchanged", () => {
+    class LoadedImage {
+      complete = true;
+      naturalWidth = 1;
+      src = "";
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("Image", LoadedImage);
+    const { container, rerender } = render(
+      <UserAvatar name="Alice Smith" imageUrl="/api/images/avatar-1" />,
+    );
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/images/avatar-1");
+
+    rerender(<UserAvatar name="Alice Smith" imageUrl="https://profiles.example/alice.png" />);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(
+      "https://profiles.example/alice.png",
+    );
+  });
+
+  it("treats a blank image URL as absent", () => {
+    const { container } = render(<UserAvatar name="Alice Smith" imageUrl="   " />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('[data-slot="avatar-placeholder"]')).toBeNull();
+    expect(screen.getByText("AS")).toBeTruthy();
+  });
+
   it("shows a neutral placeholder instead of initials while an existing image loads", () => {
     stubControllableImages();
     const { container } = render(
@@ -163,6 +205,9 @@ describe("UserAvatar", () => {
     expect(screen.queryByText("DU")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("svg")).not.toBeNull();
+    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+    expect(fallback?.getAttribute("class")).toContain("bg-muted");
+    expect(fallback?.getAttribute("class")).not.toContain("text-muted-foreground/80");
   });
 
   it("colours the initials fallback deterministically from the user id", () => {
@@ -174,16 +219,48 @@ describe("UserAvatar", () => {
     };
     expect(background(first)).toMatch(/bg-\[#[0-9a-f]{6}\]/);
     expect(background(first)).toContain("text-white");
+    expect(background(first)).not.toContain("bg-muted");
     expect(background(second)).toBe(background(first));
   });
 
+  it("gives different user ids different fallback colours", () => {
+    const { container: first } = render(<UserAvatar name="Alice" userId="alice" />);
+    const { container: second } = render(<UserAvatar name="Bob" userId="bob" />);
+    const fallbackClass = (node: HTMLElement) =>
+      node.querySelector('[data-slot="avatar-fallback"]')?.getAttribute("class") ?? "";
+    expect(fallbackClass(first)).toContain(avatarColorForUserId("alice").background);
+    expect(fallbackClass(second)).toContain(avatarColorForUserId("bob").background);
+    expect(fallbackClass(first)).not.toBe(fallbackClass(second));
+  });
+
+  it("uses the same fallback colour for missing and failed images", () => {
+    stubControllableImages();
+    const { container: failed } = render(
+      <UserAvatar name="Alice Smith" userId="user-alice" imageUrl="/api/images/broken" />,
+    );
+    act(() => latestImage().emitError());
+    const failedClass =
+      failed.querySelector('[data-slot="avatar-fallback"]')?.getAttribute("class") ?? "";
+
+    const { container: missing } = render(
+      <UserAvatar name="Alice Smith" userId="user-alice" imageUrl={null} />,
+    );
+    const missingClass =
+      missing.querySelector('[data-slot="avatar-fallback"]')?.getAttribute("class") ?? "";
+    expect(failedClass).toBe(missingClass);
+    expect(failedClass).toContain(avatarColorForUserId("user-alice").background);
+  });
+
   it("keeps the muted fallback when no user id is available", () => {
-    const { container } = render(<UserAvatar name="Legacy Commenter" />);
-    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
-    const classes = fallback?.getAttribute("class") ?? "";
-    expect(classes).toContain("bg-muted");
-    expect(classes).toContain("text-muted-foreground");
-    expect(classes).not.toMatch(/bg-\[#/);
+    for (const value of [undefined, "", "   "]) {
+      const { container, unmount } = render(<UserAvatar name="Legacy Commenter" userId={value} />);
+      const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+      const classes = fallback?.getAttribute("class") ?? "";
+      expect(classes).toContain("bg-muted");
+      expect(classes).toContain("text-muted-foreground");
+      expect(classes).not.toMatch(/bg-\[#/);
+      unmount();
+    }
   });
 
   it("never applies a palette colour to deleted users", () => {

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CollaboratorsDialog } from "@/components/project/collaborators-dialog";
+import { avatarColorForUserId } from "@/lib/avatar-colors";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
 
@@ -16,6 +17,7 @@ interface TestMember {
   name: string;
   email: string;
   role: string;
+  imageUrl?: string | null;
 }
 
 function membersPayload(members: TestMember[], currentUserId: string) {
@@ -46,9 +48,73 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("CollaboratorsDialog", () => {
+  it("renders member avatars with coloured initials and normalised image paths", async () => {
+    class LoadedImage {
+      complete = true;
+      naturalWidth = 1;
+      src = "";
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("Image", LoadedImage);
+    apiMock.mockResolvedValueOnce(
+      membersPayload(
+        [
+          { ...OWNER, imageUrl: null },
+          { ...EDITOR, imageUrl: "/v1/images/bob-avatar" },
+        ],
+        "me",
+      ),
+    );
+
+    render(
+      <CollaboratorsDialog
+        projectId="p1"
+        projectName="Shared"
+        open
+        onOpenChange={() => undefined}
+        onChanged={vi.fn()}
+      />,
+    );
+    await screen.findByText("Bob Builder");
+
+    const ownerAvatar = screen.getByRole("img", { name: "Ada Lovelace" });
+    const fallback = ownerAvatar.querySelector('[data-slot="avatar-fallback"]');
+    expect(fallback?.textContent).toBe("AL");
+    expect(fallback?.getAttribute("class")).toContain(
+      avatarColorForUserId(OWNER.userId).background,
+    );
+    expect(fallback?.getAttribute("class")).toContain("text-white");
+    expect(document.querySelector("img")?.getAttribute("src")).toBe("/api/images/bob-avatar");
+  });
+
+  it("gives different members distinct fallback colours", async () => {
+    apiMock.mockResolvedValueOnce(membersPayload([OWNER, EDITOR], "me"));
+    render(
+      <CollaboratorsDialog
+        projectId="p1"
+        projectName="Shared"
+        open
+        onOpenChange={() => undefined}
+        onChanged={vi.fn()}
+      />,
+    );
+    await screen.findByText("Bob Builder");
+
+    const fallbackClass = (name: string) =>
+      screen
+        .getByRole("img", { name })
+        .querySelector('[data-slot="avatar-fallback"]')
+        ?.getAttribute("class") ?? "";
+    expect(fallbackClass("Ada Lovelace")).toContain(avatarColorForUserId(OWNER.userId).background);
+    expect(fallbackClass("Bob Builder")).toContain(avatarColorForUserId(EDITOR.userId).background);
+    expect(fallbackClass("Ada Lovelace")).not.toBe(fallbackClass("Bob Builder"));
+  });
+
   it("shows a per-member pending state while removing and updates the list without refetching", async () => {
     const membersFetch = deferred<ReturnType<typeof membersPayload>>();
     const removal = deferred<{ ok: boolean }>();

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { ProfilePictureCard } from "@/components/account/profile-picture-card";
+import { avatarColorForUserId } from "@/lib/avatar-colors";
 import type { PremiumUser } from "@/lib/premium-types";
 
 const { uploadMock, removeMock } = vi.hoisted(() => ({
@@ -63,6 +64,29 @@ describe("ProfilePictureCard", () => {
     const { container } = renderCard({ ...USER, imageUrl: "/v1/images/avatar-1" });
     const image = container.querySelector("img");
     expect(image?.getAttribute("src")).toBe("/api/images/avatar-1");
+  });
+
+  it("shows coloured initials after the picture is removed", () => {
+    class LoadedImage {
+      complete = true;
+      naturalWidth = 1;
+      src = "";
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("Image", LoadedImage);
+    const { container, rerender } = renderCard({ ...USER, imageUrl: "/v1/images/avatar-1" });
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/images/avatar-1");
+
+    rerender(
+      <ProfilePictureCard user={{ ...USER, imageUrl: null }} onProfileChanged={onProfileChanged} />,
+    );
+
+    expect(container.querySelector("img")).toBeNull();
+    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+    expect(fallback?.textContent).toBe("AS");
+    expect(fallback?.getAttribute("class")).toContain(avatarColorForUserId(USER.id).background);
+    expect(fallback?.getAttribute("class")).toContain("text-white");
   });
 
   it("offers upload when no picture is configured", () => {

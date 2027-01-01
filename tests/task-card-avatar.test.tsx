@@ -5,6 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TaskCard } from "@/components/board/task-card";
+import { avatarColorForUserId } from "@/lib/avatar-colors";
 import type { BoardColumn, Task } from "@/lib/types";
 
 afterEach(() => {
@@ -92,6 +93,9 @@ describe("TaskCard assignee avatar", () => {
     );
     expect(screen.getByRole("img", { name: "Alice Smith" })).toBeTruthy();
     expect(screen.getByText("AS")).toBeTruthy();
+    const fallback = document.querySelector('[data-slot="avatar-fallback"]');
+    expect(fallback?.getAttribute("class")).toContain(avatarColorForUserId("u1").background);
+    expect(fallback?.getAttribute("class")).toContain("text-white");
     expect(screen.queryByText("Alice Smith")).toBeNull();
   });
 

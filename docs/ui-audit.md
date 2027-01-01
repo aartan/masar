@@ -1,6 +1,6 @@
 # Masar UI/UX Audit
 
-Status: **draft — findings presented for review (2027-01-01)**
+Status: **implementation in progress — Phase 2 and Phase 3 fixes landed (2027-01-01)**
 Scope: all 8 routes, layout shell, shared components and overlays, light + dark
 themes, desktop (1280×720) / tablet (834×1112) / mobile (390×844).
 Spec: `spec/SPEC-ui-audit.md` · Plan: `tasks/plan.md` · Brand: `DESIGN.md` ·
@@ -16,21 +16,20 @@ Product: `PRODUCT.md`.
    (CDP, Playwright's build) scanning each route at 1280×720 and 390×844:
    contrast and typography computed from rendered pixels.
 3. **Browser inspection** — Playwright screenshot harness (`scripts/
-audit-screenshots.ts`, 78 captures: 9 routes × 2 themes × 3 viewports +
-   interaction states) and DOM audit (touch targets, heading order, overflow,
-   accessible names, focus indicators, console errors).
-4. **Visual review** — independent vision-model review of 24 key screenshots
-   (cramped calendar cells corroborated at all viewports; everything else
-   rendered clean).
+audit-screenshots.ts`, 9 routes × 2 themes × 3 viewports + interaction
+   states) and DOM audit (touch targets, heading order, overflow, accessible
+   names, focus indicators, console errors).
+4. **Visual review** — independent vision-model review of 24 screenshots
+   (initial pass) and before/after comparison of 9 pairs (verification pass).
 5. **Manual WCAG 2.2 AA pass** on top of the above.
 
-Honest limits: no human eye has reviewed the screenshots yet (the reviewer
-model reports what it sees; you can inspect `docs/assets/ui-audit/` when
-archived or the staging set). Claude Code hooks were not exercised (no Claude
-Code on this machine). Electron-native window states (frameless drag band,
-traffic lights) were not rendered; the web SPA in a desktop-sized viewport was.
+Honest limits: no human eye has reviewed the screenshots (the reviewer model
+reports what it sees; all captures are archived under `docs/assets/ui-audit/`
+for your inspection). Claude Code hooks were not exercised (no Claude Code on
+this machine). Electron-native window states (frameless drag band, traffic
+lights) were not rendered; the web SPA in a desktop-sized viewport was.
 
-## Findings
+## Findings and status
 
 Severity: **Critical** (blocks task completion) · **High** (significant
 difficulty or WCAG AA failure) · **Medium** (annoyance/workaround or systemic
@@ -38,25 +37,33 @@ drift) · **Low** (polish).
 
 ### Systemic
 
-| ID  | Sev    | Finding                                                                                                                                                    | Where                                                                                                                                                                                     | Evidence                                                                                                                                                |
-| --- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S1  | High   | **No typographic scale: 356 arbitrary `text-[Npx]` values**, functional text down to 10px                                                                  | every route; e.g. `sidebar.tsx` ("workspace" 10px), `shared/task-meta.tsx` (10px/10.5px), `calendar/*` (10px), `overview-page.tsx` (10.5px kicker/body), `project-view.tsx` (10.5px meta) | detector: ~180 `undersized-ui-text` + 11 `tiny-text` across 9 scans; DOM audit confirms 10px/10.5px/11px instances                                      |
-| S2  | High   | **Calendar month grid illegibility**: 10px task labels, 12px leading, cramped cells, truncation                                                            | `components/calendar/*`                                                                                                                                                                   | detector: 57 findings on calendar alone; vision review: overlapping/cramped labels at desktop, tablet and mobile; dark-mode secondary text hard to read |
-| S3  | Medium | **dnd-kit sensor arrays recreated every render** → React dev warning flood + attach/detach churn on each render                                            | `layout/sidebar.tsx:402`, `board/board-view.tsx:341`                                                                                                                                      | console errors on every route load (dozens per session)                                                                                                 |
-| S4  | Medium | **Sidebar icon buttons are 20×20** — below WCAG 2.5.8's 24×24 CSS px unless the spacing exception provably applies                                         | `layout/sidebar.tsx` (collapse, add project, add to project, more, reorder, move folder…)                                                                                                 | DOM audit: 10+ instances at 20×20, all routes                                                                                                           |
-| S5  | Medium | **Heading skip on boards**: h1 → h3 (column titles) → h4 (task cards), no h2                                                                               | `board/board-column.tsx` (or board view header)                                                                                                                                           | detector `skipped-heading`; DOM audit heading order                                                                                                     |
-| S6  | Medium | **Amber text at 4.46:1** — misses WCAG AA 4.5:1 by a hair                                                                                                  | overview metric card ("2 overdue right now"); `--warning` on `bg-warning/10`                                                                                                              | detector `low-contrast`: #bb4d00 on #fbf0df                                                                                                             |
-| S7  | Low    | **Kicker-above-heading pattern**: 10.5px uppercase-ish label directly above h1/h2 ("Friday, January 1" / "Good afternoon.", "SETTINGS", "Sync", "Project") | overview, account, conflicts, project pages                                                                                                                                               | detector `kicker-above-heading` ×5 scans                                                                                                                |
+| ID  | Sev  | Finding                                                                                                                     | Where                                                 | Status                                                                                                                                                                                                                    |
+| --- | ---- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | High | No typographic scale: 356 arbitrary `text-[Npx]` values, functional text down to 10px (~180 detector hits)                  | every route                                           | **Fixed** — `text-2xs` (11px) + `text-body` (13px) tokens in `@theme`; all sizes <15px consolidated (193/109 instances); tailwind-merge configured so the custom tokens don't swallow text-colour classes (see F1 below)  |
+| S2  | High | Calendar month grid illegibility: 10px labels, cramped cells (57 detector hits)                                             | `components/calendar/*`                               | **Fixed** — chip text 11px with looser leading (`leading-3.5`), `py-0.5`, `gap-1` cell spacing; detector: calendar 59 → **0**; e2e calendar specs green                                                                   |
+| S3  | Med  | dnd-kit sensor arrays recreated every render (console flood, attach/detach churn)                                           | `sidebar.tsx:402`, `board-view.tsx:341`               | **Fixed** — stable module-level options + memoized sensor arrays; console noise reduced from dozens per render to one dev-mode warning per DndContext mount (upstream `useSensorSetup` deps design — documented residual) |
+| S4  | Med  | Sidebar icon buttons 20×20 below WCAG 2.5.8                                                                                 | `sidebar.tsx`                                         | **Fixed** — hit areas now 24px; DOM audit: 0 undersized targets, 0 circle overlaps (was 1)                                                                                                                                |
+| S5  | Med  | Heading skip h1→h3 on boards                                                                                                | `board-column.tsx`, `task-card.tsx`, `board-view.tsx` | **Fixed** — columns h2, task titles h3; detector `skipped-heading` gone                                                                                                                                                   |
+| S6  | Med  | Label palette contrast: all 6 label colours failed 4.5:1 in both themes (2.9–3.7:1; detector only surfaced amber at 4.46:1) | `globals.css` label tokens                            | **Fixed** — light fg darkened / dark bg deepened per colour; all 12 pairs now ≥4.6:1 (computed)                                                                                                                           |
+| S7  | Low  | Kicker-above-heading pattern (10.5px uppercase labels above h1s)                                                            | overview, account, conflicts, project                 | **Fixed** — kickers removed; overview date folded into the sub-line                                                                                                                                                       |
 
 ### Isolated
 
-| ID  | Sev | Finding                                                                                                                         | Where                                            | Evidence                                                |
-| --- | --- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------- |
-| I1  | Low | **Nested cards** (card inside card) — overview metric cards; board columns read as cards within the board                       | `overview-page.tsx`, `board/*`                   | detector `nested-cards` ×3 (+4 more) desktop, ×2 mobile |
-| I2  | Low | **Side-tab accent border** on a rounded element (project view)                                                                  | `project-view.tsx`                               | detector `side-tab`                                     |
-| I3  | Low | **Mobile stragglers**: single-word last lines ("first.", "projects.") in overview metric descriptions                           | `overview-page.tsx`                              | detector `straggler` ×2 at 390×844                      |
-| I4  | Low | **409 GET /api/sync/conflicts on every workspace page in local mode** — console noise + wasted request; UI handles the response | `src/server/routes/sync.ts` (`requireSyncScope`) | network trace; errors.json                              |
-| I5  | Low | **Sidebar list rows overflow their container by ~8px** (526 > 518)                                                              | `layout/sidebar.tsx`                             | DOM audit; no visible clipping observed on mobile       |
+| ID  | Sev | Finding                                                                  | Where                                            | Status                                                                                                                                                                                                                       |
+| --- | --- | ------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I1  | Low | Nested cards (effort tiles in card; board columns read as cards)         | `overview-page.tsx`, `board-column.tsx`          | **Fixed** — effort tiles flattened (no border/bg); column lanes borderless tinted regions; empty-state decorative blur blob removed (brand anti-glow)                                                                        |
+| I2  | Low | Side-tab accent border on rounded element                                | `project-overview-parts.tsx`, `project-view.tsx` | **Not reproducible** — the flagged elements are a folder-tree connector line and a segmented-control divider, both intentional affordances; removing them would harm hierarchy. Recorded as a detector over-match, accepted. |
+| I3  | Low | Mobile stragglers (single-word last lines)                               | `overview-page.tsx`                              | **Fixed** — `text-balance` on section descriptions and metric details                                                                                                                                                        |
+| I4  | Low | 409 GET /api/sync/conflicts in local mode (console noise; UI handles it) | `src/server/routes/sync.ts`                      | **Deferred** (user decision — sync boundary)                                                                                                                                                                                 |
+| I5  | Low | Sidebar list rows overflowing container by ~8px                          | `sidebar.tsx`                                    | **Fixed / not reproducible** — current DOM audit shows zero overflowing elements; sidebar 263/263px                                                                                                                          |
+
+### Found during implementation
+
+| ID  | Sev  | Finding                                                                                                                                                                                                            | Status                                                                                                                         |
+| --- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| F1  | High | tailwind-merge misclassified the new `text-body`/`text-2xs` font-size tokens as text colours, silently dropping `text-primary-foreground` — the primary "New task" button rendered Ink-on-Trail-Green at **1.8:1** | **Fixed** — `extendTailwindMerge` with an explicit `font-size` classGroup for `2xs`/`body`; regression test `tests/cn.test.ts` |
+| F2  | Low  | Pre-existing flaky e2e: `board.spec.ts:581` (card drag under sort orders) fails intermittently on this machine — reproduced identically with and without the audit changes; passes with retry                      | **Documented** — pre-existing, not caused by this initiative; flagged for the team                                             |
+| F3  | Low  | Residual dnd-kit mount-time dev warning (upstream `useSensorSetup` maps sensors into effect deps; their source carries a TO-DO)                                                                                    | **Documented** — cosmetic dev-only; no runtime churn                                                                           |
 
 ### Not reproducible / checked clean
 
@@ -64,13 +71,23 @@ drift) · **Low** (polish).
   account, project at 390×844 (DOM audit).
 - Unnamed controls: **none** — every icon-only button carries an accessible
   name.
-- Focus visibility after Tab: ring visible (`box-shadow` ring on
-  focus-visible); global `:focus-visible` outline exists.
+- Focus visibility after Tab: ring visible; global `:focus-visible` outline
+  exists.
 - Source pattern slop (gradients, glows, hex, emoji, Inter/Roboto,
   ai-color-palette): **clean**.
 - Reduced-motion kill-switch present in `globals.css`.
 
-### Strengths to preserve
+## Detector before → after (rendered scans)
+
+| Route                                  | Before                                                            | After                                              |
+| -------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------- |
+| Overview                               | 43 (37 undersized, kicker, tiny-text, low-contrast, nested-cards) | 1 (11px meta row at the approved floor — accepted) |
+| Space/board                            | 29 (25 undersized, nested-cards ×3, skipped-heading)              | **0**                                              |
+| Calendar                               | 59 (57 undersized, tiny-text)                                     | **0**                                              |
+| Account / conflicts / delete / project | 3–18 each                                                         | **0**                                              |
+| Mobile overview / space                | 44 / 16                                                           | **0**                                              |
+
+## Strengths to preserve
 
 - Disciplined token usage (oklch palette, radius scale, label palette,
   elevation tokens); themes switch cleanly.
@@ -78,41 +95,35 @@ drift) · **Low** (polish).
 - Empty/loading/error states are consistent and accessibly labelled.
 - No decorative gradients/glows anywhere; calm, on-brand surfaces.
 
-## Why it matters / design principles
+## Verification performed
 
-- S1–S2: legibility is the work surface itself (brand principle: "calm over
-  spectacle"; PRODUCT.md accessibility commitment; detector's 11px functional
-  floor).
-- S4–S6: WCAG 2.2 AA is Masar's permanent standard (PRODUCT.md) — 2.5.8 target
-  size, 1.4.3 contrast, 1.3.1 heading semantics.
-- S7–I2: The Quiet Path — hierarchy and restraint (DESIGN.md Do's and Don'ts:
-  no kickers-as-decoration, no nested cards, no accent side-tabs).
-- S3: engineering hygiene — console spam masks real errors and churns sensors.
+- `npm run verify` green (lint, typecheck, 1159 unit tests, build) after each
+  increment.
+- `npm run test:e2e`: 164 passed, 1 pre-existing flake (F2, passes with retry).
+- Rendered detector re-scans: see table above.
+- DOM audits: touch targets 0 violations, heading order fixed, sidebar overflow
+  cleared, mobile overflow none.
+- Before/after screenshot pairs archived in `docs/assets/ui-audit/{before,after}/`
+  (9 pairs, light theme, desktop + mobile) — independent vision review of the
+  pairs performed; human review invited.
+- Label palette contrast recomputed: all 12 fg/bg pairs ≥4.6:1.
 
-## Proposed implementation phases
+## Remaining backlog (deferred)
 
-- **Phase 2 — Foundations** (systemic): S1 type scale (define a small scale in
-  `@theme`, raise functional text to ≥11px, body ≥12.5px — **brand-sensitive:
-  requires your approval of the exact scale**), S4 hit targets, S5 heading
-  semantics, S6 contrast token (**token change — approval**), S7 kicker
-  pattern, I1/I2 surface flattening (**visual-system change — approval**).
-- **Phase 3 — Routes**: S2 calendar pass (calendar route group), I3 stragglers
-  (overview), S3 dnd sensors (sidebar + board).
-- **Deferred / decision needed**: I4 touches the sync boundary
-  (`masar-sync-development`); recommend deferring unless you want the API
-  change. I5 verify visually; likely scrollbar-gutter, cosmetic.
-
-Each phase runs before/after screenshots + full suites (`npm run verify`,
-`npm run test:e2e`), and the detector re-run must show counts dropping.
+- I4: skip the conflicts fetch in non-sync workspaces (sync boundary).
+- Optional: extract a shared `CountChip` once it has a second real consumer
+  (currently single-consumer duplication; padding unified instead).
+- Consolidate the remaining arbitrary sizes ≥15px (display numerals) into
+  tokens opportunistically.
+- Consider the impeccable detector in CI (`--sarif` + CodeQL upload) as a
+  permanent quality gate.
 
 ## Evidence index
 
-- Staging screenshots: `/tmp/opencode/ui-audit/<theme>/<viewport>/*.png`
-  (archived to `docs/assets/ui-audit/` at Phase 4).
-- Detector scans: `/tmp/opencode/detect/<route>[-mobile].json` (rule ids,
+- Screenshots: `docs/assets/ui-audit/before/`, `docs/assets/ui-audit/after/`.
+- Detector scans: `/tmp/opencode/detect/<route>[-after].json` (rule ids,
   selectors, computed ratios).
-- Console/DOM audit: `/tmp/opencode/ui-audit/errors.json`,
+- Console/DOM audits: `/tmp/opencode/ui-audit/errors.json`,
   `/tmp/opencode/dom-audit.json`.
-- Reproduce: `npm run audit:setup` (not yet wired; see scripts), `npm run dev`,
-  `npx tsx scripts/audit-screenshots.ts`, `npx impeccable detect --cdp 9222
---target "Masar" --json`.
+- Reproduce: `npm run audit:setup`, `npm run dev`, `npm run audit:screenshots`,
+  `npx impeccable detect --cdp 9222 --target "Masar" --json`.

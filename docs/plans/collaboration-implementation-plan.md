@@ -8,7 +8,7 @@
    stamping from session + author-scoped edit/delete enforcement at routing.
    Tests: author spoofing rejected; legacy comments (`author_id = null`)
    untouched; contract doc update per the coordinated procedure.
-2. **Threading + edit/delete UI** (task detail sheet), owner moderation.
+2. **Threading + edit/delete UI** (task detail sheet), author-only ownership.
    Tests: parent/reply invariants; soft-delete placeholder; cross-entity reply
    rejection.
 3. **Whiteboard + note comments** — Excalidraw sidebar + pinned markers;
@@ -62,8 +62,9 @@ exact revisions, conflict placements and fan-out states:
    rows and re-replicates authoritative rows; authoritative data never
    destroyed).
 10. Permission matrix (viewer content-push rejected / viewer comment accepted;
-    editor deleting another's comment rejected; owner moderation; editor
-    mutating the project entity rejected; cross-project parent rejected).
+    editor, viewer and owner deleting another's comment rejected; owner editing
+    another's comment rejected; editor mutating the project entity rejected;
+    cross-project parent rejected).
 11. Concurrency/deadlock (simultaneous member pushes complete under sorted
     lock ordering).
 12. Regression: the entire existing causal-resolution suite passes unchanged.

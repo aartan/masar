@@ -7,8 +7,8 @@ import { comments } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import {
   DELETED_COMMENT_BODY,
+  commentPermissionContext,
   commentPermissions,
-  isCommentProjectOwner,
 } from "@/lib/server/comment-permissions";
 import { getSyncUserIdentity } from "@/lib/server/desktop";
 import type { Comment } from "@/lib/types";
@@ -136,14 +136,12 @@ export async function listComments(
     .from(comments)
     .where(eq(comments.taskId, taskId))
     .orderBy(asc(comments.createdAt));
-  // Reads are scoped to the caller's own boards, so every listed comment sits
-  // in a project the workspace user owns or is a member of.
-  const owner = await isCommentProjectOwner(database, {
+  const context = await commentPermissionContext(database, {
     taskId,
     whiteboardId: null,
     noteId: null,
   });
-  return rows.map((row) => serializeComment(row, commentPermissions(row, owner)));
+  return rows.map((row) => serializeComment(row, commentPermissions(row, context)));
 }
 
 export async function listBoardComments(
@@ -165,12 +163,12 @@ export async function listBoardComments(
     .from(comments)
     .where(eq(column, boardId))
     .orderBy(asc(comments.createdAt));
-  const owner = await isCommentProjectOwner(database, {
+  const context = await commentPermissionContext(database, {
     taskId: null,
     whiteboardId: type === "whiteboard" ? boardId : null,
     noteId: type === "note" ? boardId : null,
   });
-  return rows.map((row) => serializeComment(row, commentPermissions(row, owner)));
+  return rows.map((row) => serializeComment(row, commentPermissions(row, context)));
 }
 
 export async function updateComment(
@@ -180,7 +178,8 @@ export async function updateComment(
   database: AppDatabase = getDb(),
 ): Promise<Comment> {
   const comment = await assertCommentWritable(database, commentId, ownerId);
-  const { canEdit } = commentPermissions(comment, await isCommentProjectOwner(database, comment));
+  const context = await commentPermissionContext(database, comment);
+  const { canEdit } = commentPermissions(comment, context);
   if (!canEdit) {
     throw new ApiError("Only the author can edit this comment.", 403);
   }
@@ -203,9 +202,10 @@ export async function deleteComment(
   database: AppDatabase = getDb(),
 ): Promise<{ softDeleted: boolean; comment?: Comment }> {
   const comment = await assertCommentWritable(database, commentId, ownerId);
-  const { canDelete } = commentPermissions(comment, await isCommentProjectOwner(database, comment));
+  const context = await commentPermissionContext(database, comment);
+  const { canDelete } = commentPermissions(comment, context);
   if (!canDelete) {
-    throw new ApiError("Only the author or the project owner can delete this comment.", 403);
+    throw new ApiError("Only the author can delete this comment.", 403);
   }
   const [reply] = await database
     .select({ id: comments.id })
@@ -223,7 +223,7 @@ export async function deleteComment(
     const updatedRow = { ...comment, body: DELETED_COMMENT_BODY, deleted: true, updatedAt: now };
     return {
       softDeleted: true,
-      comment: serializeComment(updatedRow, commentPermissions(comment, true)),
+      comment: serializeComment(updatedRow, commentPermissions(comment, context)),
     };
   }
   await database.delete(comments).where(eq(comments.id, commentId));

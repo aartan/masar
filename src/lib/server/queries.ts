@@ -570,7 +570,7 @@ export async function assertCommentWritable(
   ownerId: string,
 ) {
   const comment = await requireComment(database, commentId, ownerId);
-  // Comments are open to viewers: only the author/owner checks in the comment
+  // Comments are open to viewers: only the author-only checks in the comment
   // service restrict mutations here.
   const options = { commentsOnly: true };
   if (comment.taskId) {

@@ -141,6 +141,31 @@ describe("viewer permission resolution", () => {
     expect(await workspaceRole(test.db, project.id)).toBe("owner");
   });
 
+  it("resolves the role for the requested project across multiple memberships", async () => {
+    process.env.MASAR_SYNC_USER_ID = ME;
+    const { project: sharedProject } = await seedProject();
+    const ownProject = await createProject({ name: "Own project" }, LOCAL_USER_ID, test.db);
+    await test.db.insert(projectMemberships).values([
+      {
+        projectId: sharedProject.id,
+        userId: ME,
+        role: "editor",
+        name: "Ada Lovelace",
+        email: "ada@example.test",
+      },
+      {
+        projectId: ownProject.id,
+        userId: ME,
+        role: "owner",
+        name: "Ada Lovelace",
+        email: "ada@example.test",
+      },
+    ]);
+
+    expect(await workspaceRole(test.db, sharedProject.id)).toBe("editor");
+    expect(await workspaceRole(test.db, ownProject.id)).toBe("owner");
+  });
+
   it("populates the membership cache when an invitation is accepted", async () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     const { project } = await seedProject();

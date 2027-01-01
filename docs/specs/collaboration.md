@@ -41,7 +41,7 @@ lightweight notification trigger for sync.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Project-level sharing; schema stays forward-compatible for team workspaces later                                                                                                                                            |
 | 2   | Shared projects appear in the collaborator's existing account workspace as normal local-first projects (full SQLite replica, offline editing), visually distinguished, original owner identity preserved                    |
-| 3   | Fixed roles **Owner / Editor / Viewer**, per project, applying to all nested content; exactly one owner; viewers can comment; authors can edit/delete their own comments; owner moderates                                   |
+| 3   | Fixed roles **Owner / Editor / Viewer**, per project, applying to all nested content; exactly one owner; viewers can comment; comments are editable and deletable by their author only, regardless of project role          |
 | 4   | **All participants premium**; the existing per-caller Stripe entitlement gate stays untouched; no carve-outs, no free collaborator access, no role-based billing                                                            |
 | 5   | **Email invitations**, server-managed: pending → accept/decline, 7-day expiry, cancel/resend, dedupe; claimable only by the matching authenticated account; premium required at acceptance                                  |
 | 6   | Comments: **server-assigned author identity** (never client-claimed), comments on **tasks, whiteboards and notes**, **threaded replies**; mentions deferred                                                                 |
@@ -69,6 +69,8 @@ lightweight notification trigger for sync.
   whiteboards and all other content; no per-entity permissions):
   - **Owner** — exactly one per project. Full access; invites/removes
     collaborators; changes roles; transfers ownership; deletes the project.
+    Comment edits and deletes remain author-only; project ownership grants no
+    moderation rights over other authors' comments.
   - **Editor** — full read/write on project content; comments; edits/deletes
     own comments.
   - **Viewer** — read-only; can comment; edits/deletes own comments.
@@ -88,9 +90,11 @@ lightweight notification trigger for sync.
 
 - Every comment has an author identity **assigned and validated server-side**;
   client-supplied author identity is never trusted. Author name/avatar display
-  where available. Authors can edit and delete their own comments; project
-  owners have moderation rights. Existing "anyone deletes anything" behaviour
-  is replaced.
+  where available. Only the comment's author can edit or delete it, regardless
+  of project role; project owners, editors and viewers have no moderation
+  override. Legacy comments without an author id are mutable only in an
+  unshared single-user workspace; in shared projects authorship cannot be
+  established and mutation is denied.
 - Comments exist on **tasks, whiteboards and notes**. Existing task comments
   are reused and extended; BlockNote's built-in comment capabilities are
   investigated for notes; whiteboards get a comments sidebar with pinned

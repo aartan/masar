@@ -153,9 +153,12 @@ interface CommentData {
 The server never trusts client-supplied identity: a **new** comment is
 stamped with the session account (`author_id` = user id, `author` = display
 name, truncated to 80 chars); an **update** keeps the stored author; legacy
-rows without `author_id` stay legacy (no fabricated identities). Clients
-applying comments must render the stored author identity and must not assume
-the comment's `author` string identifies the local account.
+rows without `author_id` stay legacy (no fabricated identities). Only the
+stored comment author may update or delete a comment; project roles never
+override comment ownership, and legacy comments without `author_id` cannot be
+mutated in shared projects. Clients applying comments must render the stored
+author identity and must not assume the comment's `author` string identifies
+the local account.
 
 ### Conflicts
 

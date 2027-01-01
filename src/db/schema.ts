@@ -475,6 +475,7 @@ export const comments = sqliteTable(
     parentId: text("parent_id"),
     body: text("body").notNull(),
     deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+    edited: integer("edited", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
   },

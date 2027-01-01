@@ -63,7 +63,7 @@ const PROJECT_SCOPED_SELECTS: Record<TableName, string> = {
              join boards b on b.id = t.board_id
              where b.project_id = ? or b.folder_id in (select id from folders where project_id = ?)`,
   comments: `select c.id, c.task_id, c.whiteboard_id, c.note_id, c.author, c.author_id, c.parent_id,
-                    c.body, c.deleted, c.created_at, c.updated_at
+                    c.body, c.deleted, c.edited, c.created_at, c.updated_at
              from comments c
              where c.task_id in (
                      select t.id from tasks t

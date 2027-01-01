@@ -130,6 +130,7 @@ describe("exportWorkspace", () => {
       id: "comment-a",
       taskId: "task-a",
       body: "Body",
+      edited: true,
       createdAt: new Date(1_000),
     });
     await test.db.insert(schema.taskImages).values({
@@ -195,7 +196,11 @@ describe("exportWorkspace", () => {
     });
     expect(backup.workspace.task_labels).toEqual([{ task_id: "task-a", label_id: "label-a" }]);
     expect(backup.workspace.subtasks[0]).toMatchObject({ id: "subtask-a", completed: false });
-    expect(backup.workspace.comments[0]).toMatchObject({ id: "comment-a", author: "You" });
+    expect(backup.workspace.comments[0]).toMatchObject({
+      id: "comment-a",
+      author: "You",
+      edited: true,
+    });
     expect(backup.workspace.task_images[0]).toMatchObject({
       id: "image-a",
       url: "data:image/png;base64,AAAA",

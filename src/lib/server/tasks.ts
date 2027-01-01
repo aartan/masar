@@ -74,6 +74,7 @@ export function serializeComment(
     parentId?: string | null;
     body: string;
     deleted?: boolean;
+    edited?: boolean;
     createdAt: Date;
     updatedAt?: Date | null;
   },
@@ -90,9 +91,7 @@ export function serializeComment(
     body: row.body,
     deleted: row.deleted ?? false,
     createdAt: row.createdAt.toISOString(),
-    edited:
-      (row.updatedAt ?? row.createdAt).getTime() > row.createdAt.getTime() &&
-      !(row.deleted ?? false),
+    edited: Boolean(row.edited) && !(row.deleted ?? false),
     canEdit: permissions.canEdit,
     canDelete: permissions.canDelete,
   };

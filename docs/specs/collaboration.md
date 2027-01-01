@@ -107,6 +107,11 @@ lightweight notification trigger for sync.
   data model, author identity and timestamps on replies, replies preserved
   when a parent is deleted (soft-delete placeholder), invalid reply
   relationships (cross-project, cross-entity) rejected.
+- **Edited status** is an explicit comment marker, distinct from the
+  server-owned synchronization `updated_at`. New comments start unedited; only
+  a genuine body change marks them edited, and the marker survives refresh,
+  sync, replication, backups and imports. Older clients and backups without
+  the marker remain compatible and default to unedited.
 - Legacy comments migrate without fabricated identities: existing rows keep
   their author string and gain `author_id = null`; new comments carry identity.
 - Existing offline comment behaviour is preserved.

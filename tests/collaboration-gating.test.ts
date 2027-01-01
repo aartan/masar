@@ -11,7 +11,7 @@ import { getClient, getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard } from "@/lib/server/boards";
 import { createColumn } from "@/lib/server/columns";
-import { createComment, listComments } from "@/lib/server/comments";
+import { createComment, listComments, updateComment } from "@/lib/server/comments";
 import {
   cachedMembers,
   forgetMember,
@@ -184,6 +184,13 @@ describe("revocation retention export", () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     const { project, board, column, task } = await seedTask();
     await seedMembership(project.id, "editor");
+    const comment = await createComment(
+      { taskId: task.id },
+      { body: "Original" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    await updateComment(comment.id, { body: "Revised" }, LOCAL_USER_ID, test.db);
 
     // Simulate a synced mirror: no pending rows except one offline edit.
     await getClient().execute("delete from sync_changes");
@@ -251,7 +258,11 @@ describe("revocation retention export", () => {
     expect(files).toHaveLength(1);
     const exported = JSON.parse(readFileSync(join(removedDir, files[0]!), "utf8")) as {
       format: string;
-      workspace: { projects: Array<{ id: string }>; tasks: Array<{ title: string }> };
+      workspace: {
+        projects: Array<{ id: string }>;
+        tasks: Array<{ title: string }>;
+        comments: Array<{ id: string; edited: number }>;
+      };
     };
     expect(exported.format).toBe("masar-backup");
     expect(exported.workspace.projects).toEqual(
@@ -259,6 +270,9 @@ describe("revocation retention export", () => {
     );
     expect(exported.workspace.tasks).toEqual(
       expect.arrayContaining([expect.objectContaining({ title: "Offline edit" })]),
+    );
+    expect(exported.workspace.comments).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: comment.id, edited: 1 })]),
     );
   });
 

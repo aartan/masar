@@ -343,6 +343,22 @@ describe("edited flag", () => {
     expect(listed).toMatchObject({ body: "Revised", edited: true });
   });
 
+  it("keeps untouched comments unedited after reload and ignores no-op updates", async () => {
+    process.env.MASAR_SYNC_USER_ID = ME;
+    process.env.MASAR_SYNC_USER_NAME = "Ada Lovelace";
+    const task = await seedTask();
+    const created = await createComment({ taskId: task.id }, { body: "Draft" }, owner.id, test.db);
+    expect(created.edited).toBe(false);
+
+    const [listed] = await listComments(task.id, owner.id, test.db);
+    expect(listed).toMatchObject({ body: "Draft", edited: false });
+
+    const unchanged = await updateComment(created.id, { body: "Draft" }, owner.id, test.db);
+    expect(unchanged.edited).toBe(false);
+    const [reloaded] = await listComments(task.id, owner.id, test.db);
+    expect(reloaded).toMatchObject({ body: "Draft", edited: false });
+  });
+
   it("never flags a soft-deleted parent as edited", async () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     process.env.MASAR_SYNC_USER_NAME = "Ada Lovelace";

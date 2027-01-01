@@ -107,6 +107,7 @@ export async function createComment(
     parentId: input.parentId ?? null,
     body: input.body,
     deleted: false,
+    edited: false,
     createdAt: now,
     updatedAt: now,
   });
@@ -119,6 +120,7 @@ export async function createComment(
       parentId: input.parentId ?? null,
       body: input.body,
       deleted: false,
+      edited: false,
       createdAt: now,
     },
     { canEdit: true, canDelete: true },
@@ -183,15 +185,19 @@ export async function updateComment(
   if (!canEdit) {
     throw new ApiError("Only the author can edit this comment.", 403);
   }
-  // Strictly later than creation so the `edited` flag is deterministic even
-  // for same-millisecond edits.
+  if (input.body === comment.body) {
+    return serializeComment(comment, { canEdit: true, canDelete: true });
+  }
+  // Strictly later than creation so synchronization timestamps stay monotonic
+  // even for same-millisecond edits. `edited` is an explicit marker, not
+  // derived from the sync-owned timestamp.
   const now = new Date(Math.max(Date.now(), comment.createdAt.getTime() + 1));
   await database
     .update(comments)
-    .set({ body: input.body, updatedAt: now })
+    .set({ body: input.body, updatedAt: now, edited: true })
     .where(eq(comments.id, commentId));
   return serializeComment(
-    { ...comment, body: input.body, updatedAt: now },
+    { ...comment, body: input.body, updatedAt: now, edited: true },
     { canEdit: true, canDelete: true },
   );
 }

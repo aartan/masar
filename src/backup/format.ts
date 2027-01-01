@@ -156,6 +156,7 @@ const commentSchema = z
     parent_id: z.string().min(1).max(120).nullable().optional(),
     body: z.string().min(1).max(2_000),
     deleted: z.boolean().optional(),
+    edited: z.boolean().optional(),
     created_at: timestampMs,
     updated_at: nullableTimestamp,
   })

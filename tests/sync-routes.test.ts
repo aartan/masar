@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { eq } from "drizzle-orm";
 
 import { createLocalApp } from "@/server/app";
-import { boards, columns, folders, projects, taskDependencies, tasks } from "@/db/schema";
+import { boards, columns, comments, folders, projects, taskDependencies, tasks } from "@/db/schema";
 import { getDb } from "@/db";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { createBoard, getBoardDetail } from "@/lib/server/boards";
@@ -353,6 +353,8 @@ describe("import local workspace", () => {
              VALUES ('local-column-1', 'local-board-1', 'To Do', 0, 0, ${timestamp}, ${timestamp})`,
           `INSERT INTO tasks (id, board_id, column_id, title, priority, position, created_at, updated_at)
              VALUES ('local-task-1', 'local-board-1', 'local-column-1', 'Local task', 'high', 0, ${timestamp}, ${timestamp})`,
+          `INSERT INTO comments (id, task_id, author, body, deleted, edited, created_at, updated_at)
+             VALUES ('local-comment-1', 'local-task-1', 'You', 'Already edited', 0, 1, ${timestamp}, ${timestamp + 1})`,
         ],
         "write",
       );
@@ -402,6 +404,11 @@ describe("import local workspace", () => {
 
       const [task] = await test.db.select().from(tasks).where(eq(tasks.id, "local-task-1"));
       expect(task?.title).toBe("Local task");
+      const [comment] = await test.db
+        .select()
+        .from(comments)
+        .where(eq(comments.id, "local-comment-1"));
+      expect(comment?.edited).toBe(true);
 
       // The triggers queue the imported rows for the next sync push.
       const pending = await listPendingChanges(0, 500);
@@ -416,6 +423,11 @@ describe("import local workspace", () => {
           .map((change) => change.entityId)
           .sort(),
       ).toEqual(["local-folder-child", "local-folder-root"]);
+      expect(
+        pending.find(
+          (change) => change.entityType === "comment" && change.entityId === "local-comment-1",
+        )?.data,
+      ).toMatchObject({ edited: 1 });
 
       const [sourceBoard] = await source.db
         .select()

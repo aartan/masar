@@ -52,7 +52,7 @@ export function CalendarDayView({
               <h2 className="font-display text-[16px] font-semibold tracking-[-0.02em]">
                 {format(cursor, "EEEE")}
               </h2>
-              <p className="mt-0.5 text-2xs text-muted-foreground">
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 {format(cursor, "MMMM d, yyyy")} · {tasks.length}{" "}
                 {tasks.length === 1 ? "task" : "tasks"}
                 {openCount !== tasks.length ? ` · ${openCount} open` : ""}

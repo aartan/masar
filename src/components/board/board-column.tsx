@@ -192,7 +192,7 @@ export function BoardColumn({
           <h2 className="truncate text-body font-semibold tracking-[-0.01em] text-foreground/90">
             {column.name}
           </h2>
-          <span className="ms-0.5 shrink-0 rounded-full bg-foreground/5 px-1.5 py-px text-2xs font-medium tabular-nums text-muted-foreground">
+          <span className="ms-0.5 shrink-0 rounded-full bg-foreground/5 px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
             {countLabel}
           </span>
         </div>

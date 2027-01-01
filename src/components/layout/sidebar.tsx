@@ -7,7 +7,6 @@ import {
   pointerWithin,
   useDroppable,
   useSensor,
-  useSensors,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -145,6 +144,16 @@ interface DragData {
   /** Parent folder of a folder row, or null for a root-level row. */
   parentId?: string | null;
 }
+
+// Module-level so the dnd-kit sensor instances stay stable across renders
+// (fresh options objects recreate the sensors and re-run DndContext's effects).
+const POINTER_SENSOR_OPTIONS = {
+  activationConstraint: { distance: 5 },
+  // Only a drag handle starts a drag, so clicking a board link navigates.
+  bypassActivationConstraint: ({ event }: { event: Event }) =>
+    event.target instanceof Element && Boolean(event.target.closest("[data-drag-handle]")),
+};
+const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
 
 type RenameTargetType = "project" | "folder" | "space";
 
@@ -399,16 +408,11 @@ export function SidebarContent({
     return map;
   }, [boards, folders, projects]);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 5 },
-      // Only a drag handle starts a drag, so clicking a board link navigates.
-      bypassActivationConstraint: ({ event }) =>
-        event.target instanceof Element && Boolean(event.target.closest("[data-drag-handle]")),
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
+  const pointerSensor = useSensor(PointerSensor, POINTER_SENSOR_OPTIONS);
+  const keyboardSensor = useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS);
+  const sensors = React.useMemo(
+    () => [pointerSensor, keyboardSensor],
+    [pointerSensor, keyboardSensor],
   );
 
   const [activeType, setActiveType] = React.useState<DragData["type"] | null>(null);

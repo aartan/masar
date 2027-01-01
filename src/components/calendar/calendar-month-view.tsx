@@ -138,7 +138,7 @@ function MonthDayCell({
         )}
       </div>
 
-      <div className="mt-0.5 hidden min-h-0 flex-col gap-0.5 sm:flex">
+      <div className="mt-0.5 hidden min-h-0 flex-col gap-1 sm:flex">
         {visibleTasks.map((task) => (
           <CalendarTaskChip
             key={task.id}
@@ -152,7 +152,7 @@ function MonthDayCell({
             type="button"
             onClick={() => onOpenDay(date)}
             aria-label={`Show ${hiddenCount} more tasks on ${format(date, "MMMM d")}`}
-            className="w-fit rounded px-1 text-2xs leading-3 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="w-fit rounded px-1 text-2xs leading-3.5 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             +{hiddenCount} more
           </button>

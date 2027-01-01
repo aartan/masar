@@ -44,7 +44,7 @@ export function UnscheduledPanel({
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-xs font-semibold tracking-[-0.01em]">Unscheduled</h2>
-          <p className="mt-0.5 text-2xs text-muted-foreground">Tasks without a due date</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Tasks without a due date</p>
         </div>
         <Badge
           variant="muted"

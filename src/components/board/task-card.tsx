@@ -189,7 +189,7 @@ export function TaskCard({
 
       <h3
         className={cn(
-          "mt-1.5 text-body leading-[1.4] font-medium text-foreground",
+          "mt-1.5 text-body leading-[1.4] font-medium text-balance text-foreground",
           column.isDone && "text-muted-foreground",
         )}
       >

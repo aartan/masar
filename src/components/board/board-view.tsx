@@ -11,7 +11,6 @@ import {
   closestCorners,
   pointerWithin,
   useSensor,
-  useSensors,
   type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
@@ -95,6 +94,11 @@ type DragData = {
   taskId?: string;
   columnId?: string;
 };
+
+// Module-level so the dnd-kit sensor instances stay stable across renders.
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
+const NO_SENSORS: never[] = [];
 
 type ViewMode = "board" | "list";
 
@@ -338,11 +342,11 @@ export function BoardView({
   const defaultColumnId =
     columns.find((column) => column.name.toLowerCase() === "to do")?.id ?? columns[0]?.id;
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
+  const pointerSensor = useSensor(PointerSensor, POINTER_SENSOR_OPTIONS);
+  const keyboardSensor = useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS);
+  const sensors = React.useMemo(
+    () => [pointerSensor, keyboardSensor],
+    [pointerSensor, keyboardSensor],
   );
 
   const collisionDetection = React.useCallback<CollisionDetection>(
@@ -1196,7 +1200,7 @@ export function BoardView({
         {view === "board" ? (
           <DndContext
             id="masar-board"
-            sensors={readOnly || selectionActive ? [] : sensors}
+            sensors={readOnly || selectionActive ? NO_SENSORS : sensors}
             collisionDetection={collisionDetection}
             onDragStart={handleDragStart}
             onDragOver={handleDragOver}
@@ -1464,7 +1468,9 @@ function TaskDragOverlay({
           ))}
         </div>
       )}
-      <h3 className="text-body leading-[1.4] font-medium text-foreground">{task.title}</h3>
+      <h3 className="text-body leading-[1.4] font-medium text-balance text-foreground">
+        {task.title}
+      </h3>
       <div className="mt-2.5 flex items-center gap-2">
         <PriorityBars priority={task.priority} />
         <SizeBadge size={task.complexity} />

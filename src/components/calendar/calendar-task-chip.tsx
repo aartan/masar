@@ -52,7 +52,7 @@ export function CalendarTaskChip({
       className={cn(
         "group/calendar-task relative flex w-full min-w-0 touch-none items-start gap-1.5 rounded-md border border-l-2 border-border/65 bg-card text-left outline-none transition-[background-color,border-color,box-shadow,opacity] hover:border-border hover:shadow-soft focus-visible:ring-2 focus-visible:ring-ring",
         task.dueDate ? STATUS_BORDER[status] : "border-l-border/70",
-        detailed ? "px-2 py-1.5" : "items-center px-1.5 py-px",
+        detailed ? "px-2 py-1.5" : "items-center px-1.5 py-0.5",
         card && "rounded-lg px-2.5 py-2 shadow-soft",
         isDragging && "opacity-30",
         className,
@@ -65,7 +65,7 @@ export function CalendarTaskChip({
           <span
             className={cn(
               "min-w-0 font-medium",
-              detailed ? "line-clamp-2 text-xs leading-snug" : "truncate text-2xs leading-3",
+              detailed ? "line-clamp-2 text-xs leading-snug" : "truncate text-2xs leading-3.5",
               task.columnDone
                 ? "text-muted-foreground line-through decoration-muted-foreground/50"
                 : "text-foreground",

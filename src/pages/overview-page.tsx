@@ -218,7 +218,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
                 <div className="mb-2 flex items-end justify-between gap-3">
                   <div>
                     <PageSectionTitle>Projects</PageSectionTitle>
-                    <p className="-mt-2 text-xs text-muted-foreground">
+                    <p className="-mt-2 text-xs text-balance text-muted-foreground">
                       Progress across every project in this workspace.
                     </p>
                   </div>
@@ -279,7 +279,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
                 <CardHeader className="flex-row items-center justify-between pb-1">
                   <div>
                     <PageSectionTitle>Upcoming</PageSectionTitle>
-                    <p className="-mt-2 text-xs text-muted-foreground">
+                    <p className="-mt-2 text-xs text-balance text-muted-foreground">
                       Open tasks with due dates, soonest first.
                     </p>
                   </div>
@@ -329,7 +329,9 @@ function OverviewContent({ data }: { data: DashboardData }) {
               <Card className="animate-rise" style={{ animationDelay: "60ms" }}>
                 <CardHeader className="pb-1">
                   <PageSectionTitle>Space progress</PageSectionTitle>
-                  <p className="-mt-2 text-xs text-muted-foreground">Completed work by space.</p>
+                  <p className="-mt-2 text-xs text-balance text-muted-foreground">
+                    Completed work by space.
+                  </p>
                 </CardHeader>
                 <CardContent className="space-y-4 pt-3">
                   {data.boardStats.map((board) => {
@@ -382,7 +384,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
               <Card className="animate-rise" style={{ animationDelay: "100ms" }}>
                 <CardHeader className="pb-1">
                   <PageSectionTitle>Workload by priority</PageSectionTitle>
-                  <p className="-mt-2 text-xs text-muted-foreground">
+                  <p className="-mt-2 text-xs text-balance text-muted-foreground">
                     All {data.totals.tasks} tasks, including completed work.
                   </p>
                 </CardHeader>
@@ -416,7 +418,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
               <Card className="animate-rise" style={{ animationDelay: "140ms" }}>
                 <CardHeader className="pb-1">
                   <PageSectionTitle>Recent activity</PageSectionTitle>
-                  <p className="-mt-2 text-xs text-muted-foreground">
+                  <p className="-mt-2 text-xs text-balance text-muted-foreground">
                     Recent task, whiteboard and note updates across projects.
                   </p>
                 </CardHeader>
@@ -483,7 +485,7 @@ function EffortBreakdownCard({ data }: { data: DashboardData }) {
           <div className="flex items-end justify-between gap-3">
             <div>
               <PageSectionTitle>Effort Breakdown</PageSectionTitle>
-              <p className="-mt-2 text-xs text-muted-foreground">
+              <p className="-mt-2 text-xs text-balance text-muted-foreground">
                 Points across all tasks, including completed work.
               </p>
             </div>
@@ -498,7 +500,7 @@ function EffortBreakdownCard({ data }: { data: DashboardData }) {
               {totalEffort}
             </p>
             <p className="mt-1.5 text-xs text-muted-foreground">Total Effort</p>
-            <p className="mt-3 text-2xs text-muted-foreground">
+            <p className="mt-3 text-xs text-muted-foreground">
               {estimatedTasks} estimated · {data.totals.unestimatedTasks} unestimated
             </p>
           </div>
@@ -740,7 +742,7 @@ function MetricCard({
         </p>
         <p
           className={cn(
-            "mt-2 text-2xs",
+            "mt-2 text-xs text-balance",
             tone === "warning"
               ? "text-destructive"
               : tone === "success"

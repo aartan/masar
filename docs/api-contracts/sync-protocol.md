@@ -263,6 +263,9 @@ from the event's natural identity (comment id, audit id, accepted task
 revision plus role/action for task people), so retries and replays cannot
 create duplicates. Task people notifications are inserted in the same apply
 transaction as the accepted task change and ping recipients post-commit.
+Notification row writes are best-effort and isolated to a savepoint: a failed
+notification insert never rolls back the accepted sync change or membership
+lifecycle mutation.
 
 ### Events (Server-Sent Events)`GET /v1/events` (session auth) streams lightweight triggers:
 

@@ -76,8 +76,8 @@ type TestWindow = Window & {
   };
 };
 
-function cardTitle(page: Page, name: string | RegExp) {
-  return page.locator('[data-slot="card-title"]', { hasText: name });
+function heading(page: Page, name: string | RegExp, level: 2 | 3) {
+  return page.getByRole("heading", { name, level });
 }
 
 test("validates sign in, signs in through the bridge and signs out", async ({ page }) => {
@@ -113,7 +113,7 @@ test("validates sign in, signs in through the bridge and signs out", async ({ pa
   );
 
   await page.goto("/account");
-  await expect(cardTitle(page, "Sign in")).toBeVisible();
+  await expect(heading(page, "Sign in", 3)).toBeVisible();
 
   const form = page.locator("form").filter({ has: page.locator("#account-email") });
   const submit = form.getByRole("button", { name: "Sign in", exact: true });
@@ -134,8 +134,11 @@ test("validates sign in, signs in through the bridge and signs out", async ({ pa
   await page.getByLabel("Password").fill("correct-horse");
   await submit.click();
 
-  await expect(cardTitle(page, "Ada Lovelace")).toBeVisible();
+  await expect(heading(page, "Ada Lovelace", 3)).toBeVisible();
   await expect(page.getByText("ada@example.test", { exact: true })).toBeVisible();
+  await expect(heading(page, "Account", 2)).toBeVisible();
+  await expect(heading(page, "Import & Export", 2)).toBeVisible();
+  await expect(heading(page, "Danger zone", 2)).toBeVisible();
   await expect(page.getByRole("link", { name: "Delete account" })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as TestWindow).__accountCalls?.sync ?? 0))
@@ -145,7 +148,8 @@ test("validates sign in, signs in through the bridge and signs out", async ({ pa
   expect(calls?.login).toEqual([{ email: "ada@example.test", password: "correct-horse" }]);
 
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(cardTitle(page, "Cloud Sync")).toBeVisible();
+  await expect(heading(page, "Cloud Sync", 2)).toBeVisible();
+  await expect(heading(page, "Danger zone", 2)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Delete account" })).toHaveCount(0);
   expect(await page.evaluate(() => (window as TestWindow).__accountCalls?.logout)).toBe(1);
 });
@@ -181,7 +185,7 @@ test("registers a new account after validating name and password", async ({ page
 
   await page.goto("/account");
   await page.getByRole("button", { name: "Register", exact: true }).click();
-  await expect(cardTitle(page, "Create an account")).toBeVisible();
+  await expect(heading(page, "Create an account", 3)).toBeVisible();
 
   const form = page.locator("form").filter({ has: page.locator("#account-email") });
   const submit = form.getByRole("button", {
@@ -207,7 +211,7 @@ test("registers a new account after validating name and password", async ({ page
   await page.getByLabel("Password").fill("long-enough");
   await submit.click();
 
-  await expect(cardTitle(page, "New Person")).toBeVisible();
+  await expect(heading(page, "New Person", 3)).toBeVisible();
   await expect(page.getByText("new@example.test", { exact: true })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as TestWindow).__accountCalls?.sync ?? 0))
@@ -255,7 +259,7 @@ test("imports local work, refreshes status and opens billing actions", async ({ 
   }, EXPIRED_STATUS);
 
   await page.goto("/account");
-  await expect(cardTitle(page, "Grace Hopper")).toBeVisible();
+  await expect(heading(page, "Grace Hopper", 3)).toBeVisible();
   await expect(page.getByText("Your subscription ended on October 1, 2026.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Manage billing" })).toBeVisible();
 
@@ -281,7 +285,7 @@ test("imports local work, refreshes status and opens billing actions", async ({ 
       checkoutCount: 1,
       portalCount: 1,
     });
-  await expect(cardTitle(page, "Grace Hopper")).toBeVisible();
+  await expect(heading(page, "Grace Hopper", 3)).toBeVisible();
 });
 
 test("shows the deleted notice and removes the query string", async ({ page }) => {
@@ -292,5 +296,5 @@ test("shows the deleted notice and removes the query string", async ({ page }) =
   await expect(page.getByRole("status")).toContainText(
     "Your Masar account and all synced data were permanently deleted.",
   );
-  await expect(cardTitle(page, "Sign in")).toBeVisible();
+  await expect(heading(page, "Sign in", 3)).toBeVisible();
 });

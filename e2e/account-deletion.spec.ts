@@ -54,7 +54,7 @@ test("account settings links to the dedicated deletion view and cancel returns",
   await installAccountBridge(page);
   await page.goto("/account");
 
-  await expect(page.getByText("Danger zone")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Danger zone", level: 2 })).toBeVisible();
   await expect(page.getByText("Permanently remove your account and synced data.")).toBeVisible();
 
   await page.getByRole("link", { name: "Delete account", exact: true }).click();

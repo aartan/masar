@@ -1,13 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Image as ImageIcon, Loader2, Trash2, Upload } from "lucide-react";
+import { Loader2, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { errorMessage } from "@/lib/client-api";
 import {
   localAvatarUrl,
@@ -17,13 +16,11 @@ import {
 } from "@/lib/client-profile";
 import { IMAGE_ACCEPT } from "@/lib/image-file";
 import type { PremiumUser } from "@/lib/premium-types";
-import { cn } from "@/lib/utils";
 
 /**
- * Profile picture management for the connected premium account: view the
- * current picture, preview a new selection, save or cancel, replace and
- * remove. The parent owns the premium status and receives every successful
- * profile change so the avatar updates immediately everywhere.
+ * Profile identity and picture controls for the connected account. The parent
+ * owns the premium status and receives every successful profile change so the
+ * avatar updates immediately everywhere.
  */
 export function ProfilePictureCard({
   user,
@@ -95,79 +92,94 @@ export function ProfilePictureCard({
   const imageUrl = pending ? previewUrl : localAvatarUrl(user.imageUrl);
 
   return (
-    <Card className="mt-6">
-      <CardHeader className="gap-2">
-        <CardTitle className="flex items-center gap-2">
-          <ImageIcon className="size-4 text-primary" aria-hidden="true" />
-          Profile picture
-        </CardTitle>
-        <CardDescription>Shown next to your tasks and comments in shared projects.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="flex items-center gap-4">
+    <>
+      <div className="p-5 sm:p-6">
+        <div className="flex items-start gap-4 sm:gap-5">
           <UserAvatar
             name={user.name}
             userId={user.id}
             imageUrl={imageUrl}
-            className={cn("size-16 shrink-0", pending && "opacity-90")}
-            fallbackClassName="text-[22px]"
+            className="size-16 shrink-0 sm:size-20"
+            fallbackClassName="text-2xl font-semibold"
           />
-          <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => inputRef.current?.click()}
-                disabled={busy !== null}
-              >
-                {busy === "upload" ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Upload className="size-3.5" />
-                )}
-                {hasPicture ? "Replace" : "Upload"}
-              </Button>
-              {hasPicture && !pending && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setConfirmRemove(true)}
-                  disabled={busy !== null}
-                >
-                  {busy === "remove" ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="size-3.5" />
-                  )}
-                  Remove
-                </Button>
-              )}
-            </div>
-            {pending && (
-              <div className="flex items-center gap-2">
-                <Button size="sm" onClick={() => void save()} disabled={busy !== null}>
-                  Save picture
-                </Button>
-                <Button variant="ghost" size="sm" onClick={cancel} disabled={busy !== null}>
-                  Cancel
-                </Button>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+              <div className="min-w-0 pt-0.5">
+                <h3 className="truncate text-lg leading-snug font-semibold tracking-[-0.02em] text-foreground">
+                  {user.name}
+                </h3>
+                <p className="mt-0.5 truncate text-body text-muted-foreground">{user.email}</p>
               </div>
-            )}
-            <p className="text-2xs leading-relaxed text-muted-foreground">
-              JPEG, PNG or WebP, up to 5 MB. Cropped to a square automatically.
+              <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+                  <Button
+                    variant="outline"
+                    className="w-full sm:w-auto"
+                    onClick={() => inputRef.current?.click()}
+                    disabled={busy !== null}
+                  >
+                    {busy === "upload" ? (
+                      <Loader2 className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Upload aria-hidden="true" />
+                    )}
+                    {hasPicture ? "Replace" : "Upload"}
+                  </Button>
+                  {hasPicture && !pending && (
+                    <Button
+                      variant="outline"
+                      className="w-full sm:w-auto"
+                      onClick={() => setConfirmRemove(true)}
+                      disabled={busy !== null}
+                    >
+                      {busy === "remove" ? (
+                        <Loader2 className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 aria-hidden="true" />
+                      )}
+                      Remove
+                    </Button>
+                  )}
+                </div>
+                {pending && (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+                    <Button
+                      className="w-full sm:w-auto"
+                      onClick={() => void save()}
+                      disabled={busy !== null}
+                    >
+                      {busy === "upload" && <Loader2 className="animate-spin" aria-hidden="true" />}
+                      Save picture
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="w-full sm:w-auto"
+                      onClick={cancel}
+                      disabled={busy !== null}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+            <p className="mt-3 max-w-xl text-xs leading-relaxed text-muted-foreground">
+              {pending
+                ? "New picture selected. Previewing before saving — cancel to keep your current picture."
+                : "Shown next to your tasks and comments in shared projects. JPEG, PNG or WebP, up to 5 MB. Cropped to a square automatically."}
             </p>
           </div>
-          <input
-            ref={inputRef}
-            type="file"
-            accept={IMAGE_ACCEPT}
-            className="hidden"
-            aria-label="Choose a profile picture"
-            disabled={busy !== null}
-            onChange={selectFile}
-          />
         </div>
-      </CardContent>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={IMAGE_ACCEPT}
+          className="hidden"
+          aria-label="Choose a profile picture"
+          disabled={busy !== null}
+          onChange={selectFile}
+        />
+      </div>
       <ConfirmDialog
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
@@ -177,6 +189,6 @@ export function ProfilePictureCard({
         onConfirm={() => void remove()}
         loading={busy === "remove"}
       />
-    </Card>
+    </>
   );
 }

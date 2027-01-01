@@ -31,6 +31,19 @@ const NON_PAN_TARGET_SELECTOR = [
 
 const PAN_THRESHOLD = 4;
 
+/**
+ * Scroll coordinates run from 0 to +max in LTR, but from -max to 0 in RTL.
+ * Keeping both bounds explicit lets physical left/right actions and drag
+ * panning use the same arithmetic in either direction.
+ */
+function getScrollBounds(element: HTMLElement): { min: number; max: number; wheelSign: 1 | -1 } {
+  const maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
+  const isRtl = window.getComputedStyle(element).direction === "rtl";
+  return isRtl
+    ? { min: -maxScroll, max: 0, wheelSign: -1 }
+    : { min: 0, max: maxScroll, wheelSign: 1 };
+}
+
 function prefersReducedMotion(): boolean {
   return (
     typeof window.matchMedia === "function" &&
@@ -75,11 +88,11 @@ export function useBoardHorizontalScroll(contentKey: string | number = 0) {
       applyScrollState(NO_SCROLL_STATE);
       return;
     }
-    const maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
+    const { min, max } = getScrollBounds(element);
     applyScrollState({
-      hasOverflow: maxScroll > 1,
-      canScrollLeft: element.scrollLeft > 1,
-      canScrollRight: element.scrollLeft < maxScroll - 1,
+      hasOverflow: max - min > 1,
+      canScrollLeft: element.scrollLeft > min + 1,
+      canScrollRight: element.scrollLeft < max - 1,
     });
   }, [applyScrollState]);
 
@@ -123,12 +136,13 @@ export function useBoardHorizontalScroll(contentKey: string | number = 0) {
     function handleWheel(event: WheelEvent) {
       if (event.defaultPrevented || event.ctrlKey) return;
       if (element.scrollWidth <= element.clientWidth + 1) return;
+      const { wheelSign } = getScrollBounds(element);
 
       if (event.shiftKey) {
         const rawDelta = event.deltaY !== 0 ? event.deltaY : event.deltaX;
         if (rawDelta === 0) return;
         event.preventDefault();
-        element.scrollLeft += normalizeDelta(rawDelta, event.deltaMode);
+        element.scrollLeft += wheelSign * normalizeDelta(rawDelta, event.deltaMode);
         updateScrollState();
         return;
       }
@@ -146,7 +160,7 @@ export function useBoardHorizontalScroll(contentKey: string | number = 0) {
       }
 
       event.preventDefault();
-      element.scrollLeft += normalizeDelta(event.deltaY, event.deltaMode);
+      element.scrollLeft += wheelSign * normalizeDelta(event.deltaY, event.deltaMode);
       updateScrollState();
     }
 
@@ -196,8 +210,8 @@ export function useBoardHorizontalScroll(contentKey: string | number = 0) {
         setIsPanning(true);
       }
       const nextScrollLeft = pan.startScrollLeft - dx;
-      const maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
-      element.scrollLeft = Math.min(maxScroll, Math.max(0, nextScrollLeft));
+      const { min, max } = getScrollBounds(element);
+      element.scrollLeft = Math.min(max, Math.max(min, nextScrollLeft));
       updateScrollState();
     }
 

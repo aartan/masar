@@ -71,10 +71,11 @@ test("reorders a column by dragging its header and persists the order", async ({
     const target = page.getByRole("region", { name: `${second.name} column`, exact: true });
     const sourceSection = page.locator(`section[data-column-id="${first.id}"]`);
     const targetSection = page.locator(`section[data-column-id="${second.id}"]`);
-    const sourceBox = await source.boundingBox();
-    if (!sourceBox) throw new Error("Missing column header geometry");
-    // The whole non-action header drags, not just the small grip icon.
-    expect(sourceBox.width).toBeGreaterThan(100);
+    await expect(
+      page
+        .getByRole("region", { name: `${first.name} column`, exact: true })
+        .getByRole("heading", { name: first.name }),
+    ).toBeVisible();
 
     const handle = source.locator("[data-column-drag-handle]");
     await expect(handle).toHaveCSS("opacity", "0");

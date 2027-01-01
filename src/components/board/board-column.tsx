@@ -132,6 +132,7 @@ export function BoardColumn({
     filtersActive && tasks.length !== totalTaskCount
       ? `${tasks.length}/${totalTaskCount}`
       : `${totalTaskCount}`;
+
   function getReorderHint(): string | undefined {
     if (!dragDisabled) return `Drag to reorder ${column.name}`;
     if (readOnly) return undefined;
@@ -156,45 +157,45 @@ export function BoardColumn({
       )}
     >
       <header className="group/header flex items-center gap-1 px-2.5 pt-2.5 pb-1.5">
-        <button
-          ref={setActivatorNodeRef}
-          type="button"
-          className={cn(
-            "group/drag flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md text-start outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-60",
-            dragDisabled
-              ? "cursor-not-allowed"
-              : "cursor-grab touch-none hover:bg-accent/40 active:cursor-grabbing",
-          )}
-          aria-label={`Reorder ${column.name} column`}
-          title={getReorderHint()}
-          {...attributes}
-          {...listeners}
-          disabled={dragDisabled}
-        >
-          <GripVertical
-            data-column-drag-handle=""
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <button
+            ref={setActivatorNodeRef}
+            type="button"
             className={cn(
-              "size-3.5 shrink-0 transition-[color,opacity]",
-              isDragging
-                ? "opacity-100"
-                : "opacity-0 group-hover/header:opacity-100 group-focus-visible/drag:opacity-100 pointer-coarse:opacity-100",
-              dragDisabled
-                ? "text-muted-foreground/30"
-                : "text-muted-foreground/55 group-hover/header:text-muted-foreground",
+              "group/drag grid size-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-60",
+              dragDisabled ? "cursor-not-allowed" : "cursor-grab touch-none active:cursor-grabbing",
             )}
-          />
+            aria-label={`Reorder ${column.name} column`}
+            title={getReorderHint()}
+            {...attributes}
+            {...listeners}
+            disabled={dragDisabled}
+          >
+            <GripVertical
+              data-column-drag-handle=""
+              className={cn(
+                "size-3.5 transition-[color,opacity]",
+                isDragging
+                  ? "opacity-100"
+                  : "opacity-0 group-hover/header:opacity-100 group-focus-visible/drag:opacity-100 pointer-coarse:opacity-100",
+                dragDisabled
+                  ? "text-muted-foreground/30"
+                  : "text-muted-foreground/55 group-hover/header:text-muted-foreground",
+              )}
+            />
+          </button>
           {column.isDone ? (
             <CheckCircle2 className="size-3.5 shrink-0 text-primary/70" />
           ) : (
             <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/25" />
           )}
-          <span className="truncate text-[12.5px] font-semibold tracking-[-0.01em] text-foreground/90">
+          <h3 className="truncate text-[12.5px] font-semibold tracking-[-0.01em] text-foreground/90">
             {column.name}
-          </span>
+          </h3>
           <span className="ms-0.5 shrink-0 rounded-full bg-foreground/5 px-1.5 py-px text-[10px] font-medium tabular-nums text-muted-foreground">
             {countLabel}
           </span>
-        </button>
+        </div>
         {!readOnly && (
           <div className="ms-auto flex shrink-0 items-center gap-0.5">
             <button

@@ -17,7 +17,11 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import {
+  SortableContext,
+  horizontalListSortingStrategy,
+  sortableKeyboardCoordinates,
+} from "@dnd-kit/sortable";
 import {
   ChevronLeft,
   ChevronRight,
@@ -133,6 +137,10 @@ export function BoardView({
   const { boards, refreshBoards } = useWorkspace();
   const [board, setBoard] = React.useState<BoardSummary>(initialData.board);
   const [columns, setColumns] = React.useState<BoardColumnType[]>(initialData.columns);
+  const columnSortableIds = React.useMemo(
+    () => columns.map((column) => `col:${column.id}`),
+    [columns],
+  );
   const [tasks, setTasks] = React.useState<Task[]>(initialData.tasks);
   const [labels, setLabels] = React.useState<Label[]>(initialData.labels);
   const [boardSort, setBoardSort] = useBoardSortPreference(board.id);
@@ -1206,44 +1214,46 @@ export function BoardView({
                   (boardIsPanning ? "cursor-grabbing select-none" : "cursor-grab"),
               )}
             >
-              {columns.map((column, index) => (
-                <BoardColumn
-                  key={column.id}
-                  column={column}
-                  tasks={getFilteredColumnTasks(tasks, column.id, filters)}
-                  totalTaskCount={getOrderedTasks(tasks, column.id).length}
-                  columns={columns}
-                  labels={labels}
-                  filtersActive={filtersActive}
-                  dragDisabled={dragDisabled}
-                  readOnly={readOnly}
-                  selectionMode={selectionActive}
-                  selectedTaskIds={selectedTaskIdSet}
-                  onToggleTaskSelection={toggleTaskSelection}
-                  canMoveLeft={index > 0}
-                  canMoveRight={index < columns.length - 1}
-                  onOpenNewTask={(columnId) => {
-                    setNewTaskColumnId(columnId);
-                    setNewTaskOpen(true);
-                  }}
-                  onCreateInline={createInlineTask}
-                  onEditColumn={(target) => {
-                    setEditingColumn(target);
-                    setColumnDialogOpen(true);
-                  }}
-                  onToggleDone={(target) => void toggleColumnDone(target)}
-                  onMoveColumn={moveColumnByDirection}
-                  onDeleteColumn={(target) => setDeleteColumnTarget(target)}
-                  onClearFilters={() => handleFiltersChange({ ...EMPTY_FILTERS })}
-                  taskHandlers={{
-                    onOpenTask: openTask,
-                    onDuplicateTask: (task) => void duplicateTask(task),
-                    onMoveTask: (taskId, columnId) => void moveTask(taskId, columnId),
-                    onMoveTaskToBoard: (task, boardId) => void moveTaskToBoard(task, boardId),
-                    onDeleteTask: (task) => setDeleteTaskTarget(task),
-                  }}
-                />
-              ))}
+              <SortableContext items={columnSortableIds} strategy={horizontalListSortingStrategy}>
+                {columns.map((column, index) => (
+                  <BoardColumn
+                    key={column.id}
+                    column={column}
+                    tasks={getFilteredColumnTasks(tasks, column.id, filters)}
+                    totalTaskCount={getOrderedTasks(tasks, column.id).length}
+                    columns={columns}
+                    labels={labels}
+                    filtersActive={filtersActive}
+                    dragDisabled={dragDisabled}
+                    readOnly={readOnly}
+                    selectionMode={selectionActive}
+                    selectedTaskIds={selectedTaskIdSet}
+                    onToggleTaskSelection={toggleTaskSelection}
+                    canMoveLeft={index > 0}
+                    canMoveRight={index < columns.length - 1}
+                    onOpenNewTask={(columnId) => {
+                      setNewTaskColumnId(columnId);
+                      setNewTaskOpen(true);
+                    }}
+                    onCreateInline={createInlineTask}
+                    onEditColumn={(target) => {
+                      setEditingColumn(target);
+                      setColumnDialogOpen(true);
+                    }}
+                    onToggleDone={(target) => void toggleColumnDone(target)}
+                    onMoveColumn={moveColumnByDirection}
+                    onDeleteColumn={(target) => setDeleteColumnTarget(target)}
+                    onClearFilters={() => handleFiltersChange({ ...EMPTY_FILTERS })}
+                    taskHandlers={{
+                      onOpenTask: openTask,
+                      onDuplicateTask: (task) => void duplicateTask(task),
+                      onMoveTask: (taskId, columnId) => void moveTask(taskId, columnId),
+                      onMoveTaskToBoard: (task, boardId) => void moveTaskToBoard(task, boardId),
+                      onDeleteTask: (task) => setDeleteTaskTarget(task),
+                    }}
+                  />
+                ))}
+              </SortableContext>
 
               {!readOnly && (
                 <button
@@ -1466,7 +1476,10 @@ function TaskDragOverlay({
 
 function ColumnDragOverlay({ column, count }: { column: BoardColumnType; count: number }) {
   return (
-    <div className="w-[300px] rotate-[1deg] cursor-grabbing rounded-2xl border border-border/80 bg-muted/60 p-3 shadow-float backdrop-blur">
+    <div
+      data-column-drag-overlay=""
+      className="w-[300px] rotate-[1deg] cursor-grabbing rounded-2xl border border-border/80 bg-muted/60 p-3 shadow-float backdrop-blur"
+    >
       <div className="flex items-center gap-2">
         <span className="size-1.5 rounded-full bg-primary/60" />
         <span className="text-[12.5px] font-semibold">{column.name}</span>

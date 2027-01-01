@@ -19,6 +19,14 @@ import {
 } from "@/lib/client-profile";
 import type { PremiumUser } from "@/lib/premium-types";
 
+/** One logical upload attempt; retries reuse it, new selections rotate it. */
+function createUploadAttemptKey(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return `avatar-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 /**
  * Profile identity and picture controls for the connected account. The parent
  * owns the premium status and receives every successful profile change so the
@@ -35,6 +43,7 @@ export function ProfilePictureCard({
   const selectionRef = React.useRef(0);
   const messageId = React.useId();
   const [pending, setPending] = React.useState<File | null>(null);
+  const [uploadKey, setUploadKey] = React.useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [fileError, setFileError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<"upload" | "remove" | null>(null);
@@ -75,11 +84,13 @@ export function ProfilePictureCard({
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(URL.createObjectURL(validation.file));
     setPending(validation.file);
+    setUploadKey(createUploadAttemptKey());
   }
 
   function cancel() {
     selectionRef.current += 1;
     setPending(null);
+    setUploadKey(null);
     setPreviewUrl(null);
     setFileError(null);
   }
@@ -90,7 +101,10 @@ export function ProfilePictureCard({
     setFileError(null);
     setBusy("upload");
     try {
-      const profile = await uploadProfileAvatar(pending);
+      const profile = await uploadProfileAvatar(
+        pending,
+        uploadKey ? { idempotencyKey: uploadKey } : {},
+      );
       onProfileChanged(profile);
       cancel();
       toast.success("Profile picture updated");
@@ -109,6 +123,7 @@ export function ProfilePictureCard({
       const profile = await removeProfileAvatar();
       onProfileChanged(profile);
       setConfirmRemove(false);
+      setUploadKey(null);
       setFileError(null);
       toast.success("Profile picture removed");
     } catch (error) {

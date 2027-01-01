@@ -48,6 +48,8 @@ export interface ClientProfile {
 
 export interface UploadProfileAvatarOptions {
   onProgress?: (fraction: number | null) => void;
+  /** Identifies one logical upload attempt; reused only for retries of it. */
+  idempotencyKey?: string;
 }
 
 /**
@@ -73,6 +75,7 @@ export async function uploadProfileAvatar(
       options.onProgress?.(progress.phase === "uploading" ? progress.fraction : null);
     },
     "/api/profile/avatar",
+    options.idempotencyKey,
   );
   if (!result.ok) {
     throw new ClientApiError(

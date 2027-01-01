@@ -92,6 +92,61 @@ describe("profile avatar proxy routes", () => {
     expect(form.get("file")).toBeInstanceOf(File);
   });
 
+  it("derives a stable fallback key when the caller omits it", async () => {
+    const keys: string[] = [];
+    stubFetch((_url, init) => {
+      keys.push((init.headers as Record<string, string>)["Idempotency-Key"] ?? "");
+      return Response.json({ profile: PROFILE }, { status: 201 });
+    });
+
+    const first = await request("/api/profile/avatar", {
+      method: "POST",
+      body: avatarBody(),
+    });
+    const second = await request("/api/profile/avatar", {
+      method: "POST",
+      body: avatarBody(),
+    });
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it("forwards the upload attempt idempotency key", async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    stubFetch((url, init) => {
+      calls.push({ url, init });
+      return Response.json({ profile: PROFILE }, { status: 201 });
+    });
+
+    const response = await request("/api/profile/avatar", {
+      method: "POST",
+      headers: { "Idempotency-Key": "attempt-key-1" },
+      body: avatarBody(),
+    });
+
+    expect(response.status).toBe(201);
+    expect(calls[0]?.init.headers).toMatchObject({
+      "Idempotency-Key": "attempt-key-1",
+    });
+  });
+
+  it("rejects an oversized idempotency key before calling the premium API", async () => {
+    const fetchMock = stubFetch(() => Response.json({}));
+
+    const response = await request("/api/profile/avatar", {
+      method: "POST",
+      headers: { "Idempotency-Key": "x".repeat(201) },
+      body: avatarBody(),
+    });
+
+    expect(response.status).toBe(422);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("removes an avatar", async () => {
     const calls: string[] = [];
     stubFetch((url, init) => {

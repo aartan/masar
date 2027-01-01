@@ -1,9 +1,12 @@
 import { Hono } from "hono";
+import { z } from "zod";
 
 import { ApiError, handleRouteError, jsonOk } from "@/lib/api";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/image-file";
 import { requireApiUser } from "@/lib/server/auth";
 import { premiumProfileClient } from "@/lib/server/profile";
+
+const idempotencyKeySchema = z.string().trim().min(1).max(200);
 
 /** Proxies profile-picture operations to the Premium API. */
 export const profileRoutes = new Hono();
@@ -39,12 +42,18 @@ profileRoutes.post("/profile/avatar", async (c) => {
       throw new ApiError("This profile picture is too large to upload.", 413);
     }
 
+    const rawIdempotencyKey = c.req.header("idempotency-key");
+    const idempotencyKey =
+      rawIdempotencyKey === undefined ? undefined : idempotencyKeySchema.parse(rawIdempotencyKey);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const profile = await client.uploadAvatar({
-      bytes,
-      contentType: file.type,
-      filename: file.name,
-    });
+    const profile = await client.uploadAvatar(
+      {
+        bytes,
+        contentType: file.type,
+        filename: file.name,
+      },
+      { idempotencyKey },
+    );
     return jsonOk({ profile }, 201);
   } catch (error) {
     return handleRouteError(error);

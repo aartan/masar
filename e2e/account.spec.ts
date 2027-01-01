@@ -307,6 +307,170 @@ test("shows the deleted notice and removes the query string", async ({ page }) =
   await expect(heading(page, "Sign in", 3)).toBeVisible();
 });
 
+test("removes and re-uploads a profile picture across navigation and reload", async ({ page }) => {
+  const status = {
+    ...ACTIVE_STATUS,
+    user: {
+      ...ACTIVE_STATUS.user,
+      imageUrl: "/v1/images/avatar-0",
+    },
+  };
+  await installDesktopBridge(page, { premiumStatus: status });
+  // Mirror the main process refreshing the stored session snapshot from
+  // /v1/auth/me (served by the local /api/me proxy in this browser stand-in).
+  await page.addInitScript(() => {
+    const bridge = (
+      window as unknown as {
+        masarDesktop?: {
+          getPremiumStatus?: () => Promise<{
+            user?: Record<string, unknown>;
+            [key: string]: unknown;
+          }>;
+        };
+      }
+    ).masarDesktop;
+    if (!bridge?.getPremiumStatus) return;
+    const original = bridge.getPremiumStatus.bind(bridge);
+    bridge.getPremiumStatus = async () => {
+      const current = await original();
+      try {
+        const body = (await fetch("/api/me").then((response) => response.json())) as {
+          user?: { id?: string; name?: string; email?: string; imageUrl?: string | null };
+        };
+        if (!body.user?.id) return current;
+        const imageUrl =
+          typeof body.user.imageUrl === "string"
+            ? body.user.imageUrl.replace(/^\/api\/images\//, "/v1/images/")
+            : null;
+        return {
+          ...current,
+          user: {
+            ...current.user,
+            id: body.user.id,
+            name: body.user.name,
+            email: body.user.email,
+            imageUrl,
+          },
+        };
+      } catch {
+        return current;
+      }
+    };
+  });
+
+  let currentImageId: string | null = "avatar-0";
+  let uploadVersion = 0;
+  const uploadKeys: string[] = [];
+
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        user: {
+          id: "user-ada",
+          name: "Ada Lovelace",
+          email: "ada@example.test",
+          imageUrl: currentImageId ? `/api/images/${currentImageId}` : null,
+          imageStorage: true,
+        },
+      }),
+    }),
+  );
+  await page.route("**/api/profile/avatar", async (route) => {
+    const method = route.request().method();
+    const profileBase = {
+      id: "user-ada",
+      name: "Ada Lovelace",
+      email: "ada@example.test",
+    };
+    if (method === "POST") {
+      uploadKeys.push(route.request().headers()["idempotency-key"] ?? "");
+      uploadVersion += 1;
+      currentImageId = `avatar-${uploadVersion}`;
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          profile: { ...profileBase, imageUrl: `/v1/images/${currentImageId}` },
+        }),
+      });
+      return;
+    }
+    if (method === "DELETE") {
+      currentImageId = null;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ profile: { ...profileBase, imageUrl: null } }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.route(/\/api\/images\/avatar-\d+$/, (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: PNG }),
+  );
+
+  await page.goto("/account");
+
+  const settingsAvatar = page.locator('main button[aria-label*="profile picture"] img');
+  const sidebarAvatar = page.locator(
+    '#workspace-sidebar [role="img"][aria-label="Ada Lovelace"] img',
+  );
+  await expect(settingsAvatar).toHaveAttribute("src", "/api/images/avatar-0");
+  await expect(sidebarAvatar).toHaveAttribute("src", "/api/images/avatar-0");
+
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove picture" }).click();
+  await expect(settingsAvatar).toHaveCount(0);
+  await expect(sidebarAvatar).toHaveCount(0);
+  await expect(
+    page.locator(
+      '#workspace-sidebar [role="img"][aria-label="Ada Lovelace"] [data-slot="avatar-fallback"]',
+    ),
+  ).toHaveText("AL");
+
+  const [firstChooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Upload profile picture" }).click(),
+  ]);
+  await firstChooser.setFiles({ name: "avatar.png", mimeType: "image/png", buffer: PNG });
+  await page.getByRole("button", { name: "Save picture" }).click();
+  await expect(settingsAvatar).toHaveAttribute("src", "/api/images/avatar-1");
+  await expect(sidebarAvatar).toHaveAttribute("src", "/api/images/avatar-1");
+  expect(uploadKeys).toHaveLength(1);
+  expect(uploadKeys[0]).toBeTruthy();
+
+  await page.getByRole("link", { name: "Overview" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(sidebarAvatar).toHaveAttribute("src", "/api/images/avatar-1");
+  await page.getByRole("button", { name: "Settings menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(settingsAvatar).toHaveAttribute("src", "/api/images/avatar-1");
+  await expect(sidebarAvatar).toHaveAttribute("src", "/api/images/avatar-1");
+
+  await page.reload();
+  await expect(settingsAvatar).toHaveAttribute("src", "/api/images/avatar-1");
+  await expect(sidebarAvatar).toHaveAttribute("src", "/api/images/avatar-1");
+
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove picture" }).click();
+  await expect(settingsAvatar).toHaveCount(0);
+  const [secondChooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Upload profile picture" }).click(),
+  ]);
+  await secondChooser.setFiles({ name: "avatar.png", mimeType: "image/png", buffer: PNG });
+  await page.getByRole("button", { name: "Save picture" }).click();
+  await expect(settingsAvatar).toHaveAttribute("src", "/api/images/avatar-2");
+  await expect(sidebarAvatar).toHaveAttribute("src", "/api/images/avatar-2");
+  expect(uploadKeys).toHaveLength(2);
+  expect(uploadKeys[1]).toBeTruthy();
+  expect(uploadKeys[1]).not.toBe(uploadKeys[0]);
+});
+
 test("opens the profile picture picker from the avatar by mouse and keyboard", async ({ page }) => {
   await installDesktopBridge(page, { premiumStatus: ACTIVE_STATUS });
   await page.goto("/account");

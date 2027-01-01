@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   AVATAR_FORMAT_MESSAGE,
   AVATAR_IMAGE_ACCEPT,
   AVATAR_INVALID_MESSAGE,
   AVATAR_SIZE_MESSAGE,
+  uploadProfileAvatar,
   validateProfileAvatarFile,
 } from "@/lib/client-profile";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/image-file";
@@ -15,6 +16,52 @@ const GIF_BYTES = Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
 function fileFrom(bytes: Uint8Array, name: string, type: string): File {
   return new File([new Uint8Array(bytes)], name, { type });
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const UPLOADED_PROFILE = {
+  id: "user-1",
+  name: "Alice Smith",
+  email: "alice@example.test",
+  imageUrl: "/v1/images/avatar-2",
+};
+
+function stubUploadFetch() {
+  const fetchMock = vi.fn(async () =>
+    Response.json({ profile: UPLOADED_PROFILE }, { status: 201 }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+describe("uploadProfileAvatar", () => {
+  it("forwards an explicit upload attempt key to the local proxy", async () => {
+    const fetchMock = stubUploadFetch();
+
+    const profile = await uploadProfileAvatar(fileFrom(PNG_BYTES, "avatar.png", "image/png"), {
+      idempotencyKey: "attempt-key-1",
+    });
+
+    expect(profile).toEqual(UPLOADED_PROFILE);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe("/api/profile/avatar");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({ "Idempotency-Key": "attempt-key-1" });
+    expect(init.body).toBeInstanceOf(FormData);
+  });
+
+  it("omits the key header when no attempt key is supplied", async () => {
+    const fetchMock = stubUploadFetch();
+
+    await uploadProfileAvatar(fileFrom(PNG_BYTES, "avatar.png", "image/png"));
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers).toBeUndefined();
+  });
+});
 
 describe("validateProfileAvatarFile", () => {
   it("exposes the avatar-specific picker formats", () => {

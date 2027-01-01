@@ -629,6 +629,30 @@ export const workspaceMeta = sqliteTable("workspace_meta", {
 });
 
 /**
+ * Account-scoped notification state. Rows are monotonic additions (`read`,
+ * `dismissed`, `invite_dismissed`); `pending` marks changes the cloud has not
+ * yet confirmed. Pending rows are cleared only after a successful state
+ * acknowledgement, while acknowledged rows remain as the local monotonic
+ * overlay that prevents stale retrieval responses from reverting state.
+ * Never synced through the workspace outbox.
+ */
+export const notificationStates = sqliteTable(
+  "notification_states",
+  {
+    accountId: text("account_id").notNull(),
+    kind: text("kind").notNull(),
+    targetId: text("target_id").notNull(),
+    pending: integer("pending", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.accountId, table.kind, table.targetId] }),
+    index("notification_states_pending_idx").on(table.accountId, table.pending),
+  ],
+);
+
+/**
  * Local cache of a shared project's members (roles and display identities),
  * refreshed from the premium API. Server-authoritative; this copy exists so
  * gating and badges work offline. Never synced.

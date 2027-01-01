@@ -632,7 +632,7 @@ export function NoteView({
                   role="status"
                   aria-live="polite"
                 >
-                  <div className="flex items-center gap-2 text-[12.5px]">
+                  <div className="flex items-center gap-2 text-body">
                     <span className="size-4 animate-pulse rounded-full bg-muted" />
                     Loading note…
                   </div>
@@ -735,7 +735,7 @@ function NoteLoadError({
           {icon}
         </span>
         <h1 className="font-display mt-4 text-xl font-semibold">{title}</h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{message}</p>
+        <p className="mt-2 text-body leading-relaxed text-muted-foreground">{message}</p>
         <Button className="mt-5" onClick={onAction}>
           {actionLabel}
         </Button>

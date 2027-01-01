@@ -124,7 +124,7 @@ export function TaskCard({
               <LabelChip key={label.id} label={label} />
             ))}
             {extraLabels > 0 && (
-              <span className="text-[10px] font-medium text-muted-foreground">+{extraLabels}</span>
+              <span className="text-2xs font-medium text-muted-foreground">+{extraLabels}</span>
             )}
           </div>
         </div>
@@ -187,16 +187,16 @@ export function TaskCard({
         )}
       </div>
 
-      <h4
+      <h3
         className={cn(
-          "mt-1.5 text-[13px] leading-[1.4] font-medium text-foreground",
+          "mt-1.5 text-body leading-[1.4] font-medium text-foreground",
           column.isDone && "text-muted-foreground",
         )}
       >
         {task.title}
-      </h4>
+      </h3>
       {task.description && (
-        <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-muted-foreground">
+        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
           {task.description}
         </p>
       )}
@@ -212,7 +212,7 @@ export function TaskCard({
           {task.subtaskCount > 0 && (
             <span
               className={cn(
-                "inline-flex items-center gap-0.5 text-[10px] tabular-nums",
+                "inline-flex items-center gap-0.5 text-2xs tabular-nums",
                 subtaskComplete && "text-success",
               )}
               title={`${task.subtaskDoneCount} of ${task.subtaskCount} subtasks complete`}
@@ -223,7 +223,7 @@ export function TaskCard({
           )}
           {task.imageCount > 0 && (
             <span
-              className="inline-flex items-center gap-0.5 text-[10px] tabular-nums"
+              className="inline-flex items-center gap-0.5 text-2xs tabular-nums"
               title={`${task.imageCount} images`}
             >
               <ImageIcon className="size-3" />
@@ -232,7 +232,7 @@ export function TaskCard({
           )}
           {task.commentCount > 0 && (
             <span
-              className="inline-flex items-center gap-0.5 text-[10px] tabular-nums"
+              className="inline-flex items-center gap-0.5 text-2xs tabular-nums"
               title={`${task.commentCount} comments`}
             >
               <MessageSquare className="size-3" />

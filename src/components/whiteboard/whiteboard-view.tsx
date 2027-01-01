@@ -902,7 +902,7 @@ export function WhiteboardView({
           <h1 className="font-display mt-4 text-xl font-semibold">
             Could not load this whiteboard
           </h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{loadError}</p>
+          <p className="mt-2 text-body leading-relaxed text-muted-foreground">{loadError}</p>
           <Button className="mt-5" onClick={() => window.location.reload()}>
             Reload
           </Button>
@@ -920,7 +920,7 @@ export function WhiteboardView({
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate font-display text-[15px] font-semibold">{board.name}</h1>
               {readOnly && (
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <span className="rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
                   {/* The Access gate never pairs read-only with a null reason. */}
                   {readOnlyLabel(readOnlyReason ?? "unknown")}
                 </span>
@@ -992,7 +992,7 @@ export function WhiteboardView({
                   role="status"
                   aria-live="polite"
                 >
-                  <div className="flex items-center gap-2 text-[12.5px]">
+                  <div className="flex items-center gap-2 text-body">
                     <Skeleton className="size-5 rounded-full" />
                     Loading whiteboard…
                   </div>

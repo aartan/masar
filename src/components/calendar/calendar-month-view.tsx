@@ -36,7 +36,7 @@ export function CalendarMonthView({
           {WEEKDAY_LABELS.map((label) => (
             <div
               key={label}
-              className="px-1.5 py-2 text-center text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase sm:px-2 sm:text-left"
+              className="px-1.5 py-2 text-center text-2xs font-semibold tracking-[0.1em] text-muted-foreground uppercase sm:px-2 sm:text-left"
             >
               <span className="sm:hidden">{label.slice(0, 1)}</span>
               <span className="hidden sm:inline">{label}</span>
@@ -101,7 +101,7 @@ function MonthDayCell({
           aria-label={`Open ${format(date, "EEEE, MMMM d, yyyy")}`}
           title="Open day"
           className={cn(
-            "grid size-5 place-items-center rounded-full text-[10px] font-medium tabular-nums transition-colors hover:bg-accent",
+            "grid size-5 place-items-center rounded-full text-2xs font-medium tabular-nums transition-colors hover:bg-accent",
             today
               ? "bg-primary text-primary-foreground hover:bg-primary/90"
               : currentMonth
@@ -112,7 +112,7 @@ function MonthDayCell({
           {format(date, "d")}
         </button>
         {tasks.length > 0 && (
-          <span className="text-[10px] tabular-nums text-muted-foreground sm:hidden">
+          <span className="text-2xs tabular-nums text-muted-foreground sm:hidden">
             {tasks.length}
           </span>
         )}
@@ -131,7 +131,7 @@ function MonthDayCell({
             type="button"
             onClick={() => onOpenDay(date)}
             aria-label={`Show ${hiddenCount} more tasks on ${format(date, "MMMM d")}`}
-            className="text-[10px] leading-none font-medium text-muted-foreground hover:text-foreground"
+            className="text-2xs leading-none font-medium text-muted-foreground hover:text-foreground"
           >
             +{hiddenCount} more
           </button>
@@ -152,7 +152,7 @@ function MonthDayCell({
             type="button"
             onClick={() => onOpenDay(date)}
             aria-label={`Show ${hiddenCount} more tasks on ${format(date, "MMMM d")}`}
-            className="w-fit rounded px-1 text-[10px] leading-3 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="w-fit rounded px-1 text-2xs leading-3 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             +{hiddenCount} more
           </button>

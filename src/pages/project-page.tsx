@@ -68,7 +68,7 @@ export function ProjectPage() {
             <h1 className="font-display mt-4 text-xl font-semibold">
               Synchronising “{pendingProject.name}”
             </h1>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+            <p className="mt-2 text-body leading-relaxed text-muted-foreground">
               This shared project is downloading to your workspace. It becomes available as soon as
               the synchronisation finishes.
             </p>
@@ -91,7 +91,7 @@ export function ProjectPage() {
               <FolderKanban className="size-5" />
             </span>
             <h1 className="font-display mt-4 text-xl font-semibold">Project could not be loaded</h1>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+            <p className="mt-2 text-body leading-relaxed text-muted-foreground">
               {error ?? "This project may have been deleted."}
             </p>
             <div className="mt-5 flex justify-center gap-2">

@@ -48,7 +48,7 @@ export function NoteOutline({
     >
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-1.5">
         {headings.length === 0 ? (
-          <p className="px-2.5 py-3 text-[12px] leading-relaxed text-muted-foreground">
+          <p className="px-2.5 py-3 text-xs leading-relaxed text-muted-foreground">
             No headings yet. Headings you add appear here for quick navigation.
           </p>
         ) : (
@@ -58,7 +58,7 @@ export function NoteOutline({
                 <button
                   type="button"
                   className={cn(
-                    "w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[12.5px] leading-snug text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
+                    "w-full truncate rounded-lg px-2.5 py-1.5 text-left text-body leading-snug text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
                     heading.level === 2 && "pl-6",
                     heading.level >= 3 && "pl-9",
                     heading.level === 1 && "font-medium text-foreground",

@@ -92,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <h1 className="font-display text-xl font-semibold">
               Masar could not open the workspace
             </h1>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{error}</p>
+            <p className="mt-2 text-body leading-relaxed text-muted-foreground">{error}</p>
             <Button className="mt-5" onClick={() => void refresh()}>
               Try again
             </Button>
@@ -205,7 +205,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {conflictCount > 0 && (
           <div
             className={cn(
-              "flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/25 bg-warning/10 px-4 py-2 text-[12px]",
+              "flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/25 bg-warning/10 px-4 py-2 text-xs",
               desktopChrome && "mt-3",
             )}
           >

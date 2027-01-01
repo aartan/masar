@@ -34,14 +34,14 @@ export function EmptyState({
         <Icon className={compact ? "size-4" : "size-5"} strokeWidth={1.7} />
       </div>
       <div className="space-y-1">
-        <p className={cn("font-medium text-foreground", compact ? "text-[13px]" : "text-sm")}>
+        <p className={cn("font-medium text-foreground", compact ? "text-body" : "text-sm")}>
           {title}
         </p>
         {description && (
           <p
             className={cn(
               "mx-auto max-w-sm leading-relaxed text-muted-foreground",
-              compact ? "text-[11.5px]" : "text-[13px]",
+              compact ? "text-xs" : "text-body",
             )}
           >
             {description}
@@ -57,7 +57,7 @@ export function Kbd({ children, className }: { children: React.ReactNode; classN
   return (
     <kbd
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded border border-border/80 bg-card px-1 font-mono text-[10px] font-medium text-muted-foreground shadow-[0_1px_0_oklch(0.2_0.01_150/0.06)]",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded border border-border/80 bg-card px-1 font-mono text-2xs font-medium text-muted-foreground shadow-[0_1px_0_oklch(0.2_0.01_150/0.06)]",
         className,
       )}
     >
@@ -75,7 +75,7 @@ export function PageSectionTitle({
 }) {
   return (
     <div className="mb-3 flex items-end justify-between gap-4">
-      <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">{children}</h2>
+      <h2 className="text-body font-semibold tracking-[-0.01em] text-foreground">{children}</h2>
       {action}
     </div>
   );

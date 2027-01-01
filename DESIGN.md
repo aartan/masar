@@ -19,6 +19,9 @@ typography:
     fontFamily: "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     fontSize: "13px"
     lineHeight: 1.55
+  micro:
+    fontFamily: "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontSize: "11px"
   display:
     fontFamily: "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     letterSpacing: "-0.035em"
@@ -140,9 +143,15 @@ spacing and colour, not an imported face.
 - **Display / Headline** (system, 600, tracking −0.035em via `.font-display`):
   page and section titles; 17–20px in current usage.
 - **Title** (600, 15px, tracking −0.01em): card titles, dialog titles.
-- **Body** (regular/medium, 13px, ~1.55): default reading and control text.
-- **Label** (medium, 11px): badges, chips and meta text.
-- **Micro** (10–11px, tabular numerals): counts, identifiers, timestamps.
+- **Body** (regular/medium, 13px via `text-body`, ~1.55): default reading and
+  control text.
+- **Label** (medium, 11px via `text-2xs`): badges, chips and meta text.
+- **Micro** (11px floor, tabular numerals): counts, identifiers, timestamps.
+
+Type-scale utilities: `text-2xs` (11px) and `text-body` (13px) join the default
+Tailwind scale (`text-xs` 12px, `text-sm` 14px, `text-base` 16px). Arbitrary
+`text-[Npx]` values below 11px are banned for functional text; arbitrary sizes
+above the scale are reserved for display numerals.
 
 ## Layout
 
@@ -163,7 +172,8 @@ Depth comes primarily from tonal layering and surface differentiation. Cards
 sit on the page rather than floating above it: flat surfaces with a subtle 1px
 hairline border are the baseline, with soft shadows added lightly. Stronger
 elevation is reserved for overlays that genuinely need separation (dialogs,
-popovers, menus).
+popovers, menus). Kanban lanes are flat tinted regions (no border); task cards
+inside them carry the hairline + soft shadow.
 
 **Shadow Vocabulary:**
 
@@ -220,8 +230,8 @@ add heavier shadows, glows or layered floating containers.
 - **Do** keep surfaces flat with hairline borders; reach for `soft`/`float`
   shadows only where the component already uses them.
 - **Do** reserve pill shapes for badges, chips, avatars and dots.
-- **Do** use the system stack and the sizes above (13px body, 15px titles,
-  11px labels, 10px micro).
+- **Do** use the system stack and the size scale above (13px body, 15px
+  titles, 11px labels/micro, 16px base for larger copy).
 - **Do** pair every icon-only control with an accessible name; keep focus
   rings visible (WCAG 2.2 AA is a permanent standard).
 - **Do** honour `prefers-reduced-motion` (the global kill-switch exists).

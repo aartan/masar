@@ -106,7 +106,7 @@ export function FilterBar({
           onChange={(event) => update({ query: event.target.value })}
           placeholder="Search this space…"
           aria-label="Search tasks on this space"
-          className="h-8 bg-card/60 pl-8 text-[12.5px]"
+          className="h-8 bg-card/60 pl-8 text-body"
         />
         {filters.query && (
           <button
@@ -232,7 +232,7 @@ export function FilterBar({
       </FilterMenu>
 
       <div className="ml-auto flex items-center gap-2">
-        <span className="hidden text-[11px] tabular-nums text-muted-foreground sm:inline">
+        <span className="hidden text-2xs tabular-nums text-muted-foreground sm:inline">
           {active
             ? `${visibleCount} of ${totalCount}`
             : `${totalCount} task${totalCount === 1 ? "" : "s"}`}
@@ -243,7 +243,7 @@ export function FilterBar({
               variant="ghost"
               size="sm"
               aria-label="Sort tasks"
-              className="h-8 gap-1.5 px-2 text-[12px] text-muted-foreground"
+              className="h-8 gap-1.5 px-2 text-xs text-muted-foreground"
             >
               <ArrowUpDown className="size-3.5" />
               <span className="hidden sm:inline">{SORT_LABELS[filters.sort]}</span>
@@ -299,12 +299,12 @@ export function FilterBar({
             variant="ghost"
             size="sm"
             onClick={() => onChange({ ...EMPTY_FILTERS })}
-            className="h-8 gap-1.5 px-2 text-[12px] text-muted-foreground"
+            className="h-8 gap-1.5 px-2 text-xs text-muted-foreground"
           >
             <CircleX className="size-3.5" />
             Clear
             {activeCount > 0 && (
-              <span className="grid size-4 place-items-center rounded-full bg-accent text-[9px] font-semibold text-accent-foreground">
+              <span className="grid size-4 place-items-center rounded-full bg-accent text-2xs font-semibold text-accent-foreground">
                 {activeCount}
               </span>
             )}
@@ -332,7 +332,7 @@ function FilterMenu({
         <button
           type="button"
           className={cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors",
+            "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors",
             active
               ? "border-primary/30 bg-primary/8 text-primary"
               : "border-border bg-card/50 text-muted-foreground hover:bg-accent/60 hover:text-foreground",

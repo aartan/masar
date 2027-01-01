@@ -52,8 +52,8 @@ function AvatarFrame({
         <AvatarFallback
           className={cn(
             color
-              ? `${color.background} text-[8px] font-semibold ${color.text}`
-              : "bg-muted text-[8px] font-semibold text-muted-foreground",
+              ? `${color.background} text-2xs font-semibold ${color.text}`
+              : "bg-muted text-2xs font-semibold text-muted-foreground",
             deleted && "text-muted-foreground/80",
             fallbackClassName,
           )}

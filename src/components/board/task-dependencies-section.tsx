@@ -31,13 +31,13 @@ function DependencyRow({ info }: { info: TaskDependencyInfo }) {
       <div className="min-w-0 flex-1">
         <p
           className={cn(
-            "truncate text-[12.5px] font-medium",
+            "truncate text-body font-medium",
             info.done && "text-muted-foreground line-through",
           )}
         >
           {info.title}
         </p>
-        <p className="truncate text-[10.5px] text-muted-foreground">
+        <p className="truncate text-2xs text-muted-foreground">
           {info.projectName ? `${info.projectName} › ` : ""}
           {info.boardName} · {info.columnName}
         </p>
@@ -139,7 +139,7 @@ export function TaskDependenciesSection({
     <>
       <section className="mt-6 border-t border-border/60 pt-5">
         <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <h3 className="flex items-center gap-1.5 text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             Dependencies
             {task.isBlocked && <BlockedBadge waitingOnCount={task.waitingOnCount} />}
           </h3>
@@ -148,7 +148,7 @@ export function TaskDependenciesSection({
               variant="ghost"
               size="sm"
               onClick={openPicker}
-              className="h-7 gap-1 px-2 text-[11.5px] text-muted-foreground"
+              className="h-7 gap-1 px-2 text-xs text-muted-foreground"
             >
               <Plus className="size-3.5" />
               Add dependency
@@ -158,9 +158,9 @@ export function TaskDependenciesSection({
 
         <div className="mt-2.5 space-y-3">
           <div>
-            <h4 className="text-[11px] font-medium text-muted-foreground">Depends on</h4>
+            <h4 className="text-2xs font-medium text-muted-foreground">Depends on</h4>
             {dependencies.length === 0 ? (
-              <p className="mt-1 text-[11.5px] text-muted-foreground/80">
+              <p className="mt-1 text-xs text-muted-foreground/80">
                 This task can start immediately.
               </p>
             ) : (
@@ -194,7 +194,7 @@ export function TaskDependenciesSection({
 
           {dependents.length > 0 && (
             <div>
-              <h4 className="text-[11px] font-medium text-muted-foreground">Blocked by</h4>
+              <h4 className="text-2xs font-medium text-muted-foreground">Blocked by</h4>
               <ul className="mt-1.5 space-y-0.5">
                 {dependents.map((info) => (
                   <li
@@ -226,23 +226,23 @@ export function TaskDependenciesSection({
               onChange={(event) => void searchCandidates(event.target.value)}
               placeholder="Search tasks by title or ID…"
               aria-label="Search tasks to depend on"
-              className="h-8 bg-card/60 pl-8 text-[12.5px]"
+              className="h-8 bg-card/60 pl-8 text-body"
             />
           </div>
           <div className="scrollbar-thin max-h-72 min-h-16 overflow-y-auto">
             {searchError ? (
-              <p className="px-1 py-2 text-[12px] text-destructive">{searchError}</p>
+              <p className="px-1 py-2 text-xs text-destructive">{searchError}</p>
             ) : searching ? (
               <div className="flex items-center justify-center py-4" role="status" aria-busy="true">
                 <Loader2 className="size-4 animate-spin text-muted-foreground" />
                 <span className="sr-only">Searching</span>
               </div>
             ) : results === null ? (
-              <p className="px-1 py-2 text-[12px] text-muted-foreground">
+              <p className="px-1 py-2 text-xs text-muted-foreground">
                 Type to search any task in your workspace.
               </p>
             ) : results.length === 0 ? (
-              <p className="px-1 py-2 text-[12px] text-muted-foreground">No matching tasks.</p>
+              <p className="px-1 py-2 text-xs text-muted-foreground">No matching tasks.</p>
             ) : (
               <ul className="space-y-0.5 py-1">
                 {results.map((candidate) => (
@@ -261,10 +261,10 @@ export function TaskDependenciesSection({
                         )}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12.5px] font-medium">
+                        <span className="block truncate text-body font-medium">
                           {candidate.title}
                         </span>
-                        <span className="block truncate text-[10.5px] text-muted-foreground">
+                        <span className="block truncate text-2xs text-muted-foreground">
                           {candidate.projectName ? `${candidate.projectName} › ` : ""}
                           {candidate.boardName} · {candidate.columnName}
                         </span>

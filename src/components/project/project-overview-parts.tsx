@@ -77,10 +77,8 @@ export function BoardCard({ board, onOpen }: { board: BoardSummary; onOpen: () =
       <div className="flex items-center gap-2.5">
         <IconTile icon={meta.icon} tone={meta.tone} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-medium text-foreground">
-            {board.name}
-          </span>
-          <span className="block truncate text-[11px] text-muted-foreground">
+          <span className="block truncate text-sm font-medium text-foreground">{board.name}</span>
+          <span className="block truncate text-2xs text-muted-foreground">
             {meta.label}
             {isMarkdownNote ? " · Markdown" : ""} · Updated {formatRelative(board.updatedAt)}
           </span>
@@ -90,7 +88,7 @@ export function BoardCard({ board, onOpen }: { board: BoardSummary; onOpen: () =
 
       {board.type === "kanban" ? (
         <div className="mt-auto pt-3">
-          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+          <div className="flex items-center justify-between text-2xs text-muted-foreground">
             <span>
               {board.doneCount}/{board.taskCount} done · {plural(board.columnCount, "column")}
             </span>
@@ -104,7 +102,7 @@ export function BoardCard({ board, onOpen }: { board: BoardSummary; onOpen: () =
           </div>
         </div>
       ) : (
-        <p className="mt-auto line-clamp-1 pt-3 text-[11.5px] text-muted-foreground">
+        <p className="mt-auto line-clamp-1 pt-3 text-xs text-muted-foreground">
           {board.description?.trim() ||
             (board.type === "note"
               ? isMarkdownNote
@@ -167,10 +165,10 @@ export function FolderSection({
             )}
           />
           <IconTile icon={expanded ? FolderOpen : Folder} tone={FOLDER_TONE} size="sm" />
-          <span className="min-w-0 truncate text-[13.5px] font-semibold text-foreground">
+          <span className="min-w-0 truncate text-sm font-semibold text-foreground">
             {folder.name}
           </span>
-          <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground sm:inline">
+          <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground sm:inline">
             {folderCount > 0 && `${plural(folderCount, "folder")} · `}
             {plural(spaceCount, "space")}
           </span>
@@ -240,7 +238,7 @@ export function FolderSection({
           )}
 
           {childCount === 0 && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-border px-3 py-2.5 text-[11.5px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
               <span>Empty folder</span>
               {!archived && (
                 <>
@@ -294,8 +292,8 @@ export function ProjectRootRow({
   return (
     <div className="group/folder flex h-12 items-center gap-2 rounded-lg pr-1 pl-1">
       <IconTile icon={FolderKanban} tone={PROJECT_TONE} />
-      <span className="min-w-0 truncate text-[14px] font-semibold text-foreground">{name}</span>
-      <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground sm:inline">
+      <span className="min-w-0 truncate text-sm font-semibold text-foreground">{name}</span>
+      <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground sm:inline">
         {plural(folderCount, "folder")} · {plural(spaceCount, "space")}
       </span>
       <span className="flex-1" />
@@ -354,7 +352,7 @@ export function StatTile({
     >
       <p
         className={cn(
-          "text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase",
+          "text-2xs font-semibold tracking-[0.08em] text-muted-foreground uppercase",
           tone === "destructive" && "text-destructive",
         )}
       >
@@ -368,7 +366,7 @@ export function StatTile({
       >
         {value}
       </p>
-      {hint && <div className="mt-1 truncate text-[11px] text-muted-foreground">{hint}</div>}
+      {hint && <div className="mt-1 truncate text-2xs text-muted-foreground">{hint}</div>}
       {children}
     </div>
   );

@@ -292,7 +292,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
     <PageSurface className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-border/60 bg-background/65 backdrop-blur">
         <div className="px-4 view-header-pad sm:px-6">
-          <div className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+          <div className="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <Link to="/" className="transition-colors hover:text-foreground">
               Workspace
             </Link>
@@ -308,7 +308,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
               <h1 className="font-display truncate text-[24px] leading-tight font-semibold tracking-[-0.03em] sm:text-[27px]">
                 Calendar
               </h1>
-              <p className="mt-1 text-[11.5px] text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {scheduledTasks.length} scheduled · {unscheduledTasks.length} unscheduled
               </p>
             </div>
@@ -349,7 +349,7 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
               </Button>
               <span
                 aria-live="polite"
-                className="min-w-[128px] text-center text-[12px] font-semibold tracking-[-0.01em] text-foreground/85 sm:min-w-[150px]"
+                className="min-w-[128px] text-center text-xs font-semibold tracking-[-0.01em] text-foreground/85 sm:min-w-[150px]"
               >
                 {periodLabel}
               </span>
@@ -363,12 +363,12 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
               >
                 <ChevronRight className="size-3.5" />
               </Button>
-              <Button variant="ghost" size="xs" onClick={goToToday} className="ml-1 text-[11px]">
+              <Button variant="ghost" size="xs" onClick={goToToday} className="ml-1 text-2xs">
                 Today
               </Button>
             </div>
 
-            <div className="ml-auto hidden items-center gap-3 text-[10px] text-muted-foreground sm:flex">
+            <div className="ml-auto hidden items-center gap-3 text-2xs text-muted-foreground sm:flex">
               <LegendDot className="bg-rose-500" label="Overdue" />
               <LegendDot className="bg-amber-500" label="Today" />
               <LegendDot className="bg-emerald-500" label="Completed" />
@@ -438,10 +438,10 @@ export function CalendarView({ initialData }: { initialData: CalendarData }) {
                 className="flex h-full w-full flex-col items-center gap-3 bg-background/35 px-1 py-4 text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
               >
                 <PanelRightOpen className="size-4" />
-                <span className="text-[10px] font-semibold tracking-[0.16em] uppercase [writing-mode:vertical-rl]">
+                <span className="text-2xs font-semibold tracking-[0.16em] uppercase [writing-mode:vertical-rl]">
                   Unscheduled
                 </span>
-                <Badge variant="muted" className="px-1.5 text-[10px] tabular-nums">
+                <Badge variant="muted" className="px-1.5 text-2xs tabular-nums">
                   {unscheduledTasks.length}
                 </Badge>
               </button>
@@ -500,7 +500,7 @@ function ViewModeButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors",
+        "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-2xs font-medium transition-colors",
         active
           ? "bg-background text-foreground shadow-sm"
           : "text-muted-foreground hover:text-foreground",

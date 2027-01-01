@@ -73,9 +73,9 @@ export function WorkspaceLabelsDialog({
           </DialogDescription>
         </DialogHeader>
         {loading ? (
-          <p className="py-2 text-[12px] text-muted-foreground">Loading labels…</p>
+          <p className="py-2 text-xs text-muted-foreground">Loading labels…</p>
         ) : loadError ? (
-          <p className="py-2 text-[12px] text-destructive">{loadError}</p>
+          <p className="py-2 text-xs text-destructive">{loadError}</p>
         ) : (
           <LabelSettingsSection
             labels={labels}

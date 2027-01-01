@@ -21,8 +21,8 @@ export function SubscribeSection({ busy, onCheckout }: SubscribeActionProps) {
     <div className="mt-8 border-t border-border/60 pt-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[12.5px] font-medium text-foreground/80">Subscribe</p>
-          <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+          <p className="text-body font-medium text-foreground/80">Subscribe</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             Start a subscription to unlock cloud sync across your devices.
           </p>
         </div>

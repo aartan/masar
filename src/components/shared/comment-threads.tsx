@@ -181,12 +181,12 @@ export function CommentThreads({
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11.5px] font-medium">{comment.author}</span>
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-xs font-medium">{comment.author}</span>
+            <span className="text-2xs text-muted-foreground">
               {formatRelative(comment.createdAt)}
             </span>
             {comment.edited && !comment.deleted && (
-              <span className="text-[10px] text-muted-foreground italic">Edited</span>
+              <span className="text-2xs text-muted-foreground italic">Edited</span>
             )}
             {comment.canEdit && !comment.deleted && (
               <button
@@ -232,7 +232,7 @@ export function CommentThreads({
                 onChange={(event) => setEditBody(event.target.value)}
                 rows={2}
                 maxLength={2000}
-                className="min-h-[56px] text-[12px]"
+                className="min-h-[56px] text-xs"
                 autoFocus
                 aria-label="Edit comment body"
                 onKeyDown={(event) => {
@@ -250,7 +250,7 @@ export function CommentThreads({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="h-7 text-[11.5px]"
+                  className="h-7 text-xs"
                   onClick={() => {
                     setEditingId(null);
                     setEditBody("");
@@ -261,7 +261,7 @@ export function CommentThreads({
                 <Button
                   type="submit"
                   size="sm"
-                  className="h-7 text-[11.5px]"
+                  className="h-7 text-xs"
                   disabled={!editBody.trim() || busy}
                 >
                   {busy && <Loader2 className="size-3 animate-spin" />}
@@ -272,7 +272,7 @@ export function CommentThreads({
           ) : (
             <p
               className={cn(
-                "mt-1 rounded-lg rounded-tl-sm bg-muted/45 px-2.5 py-2 text-[12px] leading-relaxed whitespace-pre-wrap",
+                "mt-1 rounded-lg rounded-tl-sm bg-muted/45 px-2.5 py-2 text-xs leading-relaxed whitespace-pre-wrap",
                 comment.deleted ? "text-muted-foreground/70 italic" : "text-foreground/85",
                 targetCommentId === comment.id && "comment-target-highlight",
               )}
@@ -288,7 +288,7 @@ export function CommentThreads({
                   replyTo?.id === comment.id ? null : { id: comment.id, author: comment.author },
                 )
               }
-              className="mt-1 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+              className="mt-1 text-2xs font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               Reply
             </button>
@@ -296,7 +296,7 @@ export function CommentThreads({
           {mayComment && !comment.deleted && replyTo?.id === comment.id && (
             <form onSubmit={addComment} className="mt-2">
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate text-[10.5px] text-muted-foreground">
+                <span className="min-w-0 truncate text-2xs text-muted-foreground">
                   Replying to{" "}
                   <span className="font-medium text-foreground/80">{replyTo.author}</span>
                 </span>
@@ -315,7 +315,7 @@ export function CommentThreads({
                 placeholder={`Reply to ${replyTo.author}…`}
                 rows={2}
                 maxLength={2000}
-                className="min-h-[56px] text-[12px]"
+                className="min-h-[56px] text-xs"
                 autoFocus
                 onKeyDown={(event) => {
                   if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -331,7 +331,7 @@ export function CommentThreads({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="h-7 text-[11.5px]"
+                  className="h-7 text-xs"
                   onClick={cancelReply}
                 >
                   Cancel
@@ -339,7 +339,7 @@ export function CommentThreads({
                 <Button
                   type="submit"
                   size="sm"
-                  className="h-7 text-[11.5px]"
+                  className="h-7 text-xs"
                   disabled={!replyBody.trim() || busy}
                 >
                   {busy && <Loader2 className="size-3 animate-spin" />}
@@ -377,7 +377,7 @@ export function CommentThreads({
             placeholder="Leave a comment…"
             rows={2}
             maxLength={2000}
-            className="min-h-[64px] text-[12px]"
+            className="min-h-[64px] text-xs"
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                 event.preventDefault();
@@ -386,14 +386,14 @@ export function CommentThreads({
             }}
           />
           <div className="mt-1.5 flex items-center justify-between">
-            <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+            <span className="flex items-center gap-1 text-2xs text-muted-foreground">
               ⌘↵ to comment
             </span>
             <Button
               type="submit"
               size="sm"
               disabled={!commentBody.trim() || busy}
-              className="h-7 text-[11.5px]"
+              className="h-7 text-xs"
             >
               {busy && <Loader2 className="size-3 animate-spin" />}
               Comment

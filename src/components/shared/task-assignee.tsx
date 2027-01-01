@@ -59,7 +59,7 @@ function PersonLabel({
 }) {
   if (!person) {
     return (
-      <span className={cn("text-[12px] text-muted-foreground", className)}>{copy.emptyLabel}</span>
+      <span className={cn("text-xs text-muted-foreground", className)}>{copy.emptyLabel}</span>
     );
   }
   const warning = warningFor(person, completed, copy);
@@ -72,13 +72,13 @@ function PersonLabel({
         userId={person.id}
         className="size-5 shrink-0"
       />
-      <span className="truncate text-[12px] text-foreground">{person.name}</span>
+      <span className="truncate text-xs text-foreground">{person.name}</span>
       {warning && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Badge
               variant="outline"
-              className="h-5 shrink-0 border-warning/25 bg-warning/10 px-1.5 text-[10px] text-warning"
+              className="h-5 shrink-0 border-warning/25 bg-warning/10 px-1.5 text-2xs text-warning"
               title={warning}
               aria-label={`Former collaborator. ${warning}`}
             >
@@ -175,7 +175,7 @@ function TaskPersonField({
       value={displayedPerson?.id ?? NONE}
       onValueChange={(value) => void onAssign(value === NONE ? null : value)}
     >
-      <SelectTrigger className="h-8 min-w-0 text-[12.5px]">
+      <SelectTrigger className="h-8 min-w-0 text-body">
         <span className="min-w-0 flex-1 text-left">{renderLabel(displayedPerson)}</span>
       </SelectTrigger>
       <SelectContent>

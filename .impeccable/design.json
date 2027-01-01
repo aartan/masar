@@ -57,7 +57,11 @@
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Default reading and control text at 13px."
+        "purpose": "Default reading and control text at 13px (text-body)."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Badges, chips, counts, identifiers; 11px floor (text-2xs), never below."
       },
       "mono": {
         "displayName": "Label Mono",
@@ -167,7 +171,7 @@
       "refersTo": "label-chip",
       "description": "Task label in the six-colour palette.",
       "html": "<span class=\"ds-chip label-sage\"><span class=\"ds-chip-dot\"></span>Design</span>",
-      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 500; } .label-sage { background: oklch(0.93 0.04 150); color: oklch(0.37 0.065 152); } .ds-chip-dot { width: 6px; height: 6px; border-radius: 999px; background: oklch(0.55 0.1 152); }"
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 500; } .label-sage { background: oklch(0.93 0.04 150); color: oklch(0.28 0.065 152); } .ds-chip-dot { width: 6px; height: 6px; border-radius: 999px; background: oklch(0.55 0.1 152); }"
     },
     {
       "name": "Dialog",
@@ -222,7 +226,7 @@
       "Do use the established tokens (trail-green, paper-warmth, stone-*, label palette) for all colours.",
       "Do keep surfaces flat with hairline borders; reach for soft/float shadows only where the component already uses them.",
       "Do reserve pill shapes for badges, chips, avatars and dots.",
-      "Do use the system stack and the sizes above (13px body, 15px titles, 11px labels, 10px micro).",
+      "Do use the system stack and the size scale above (13px body, 15px titles, 11px labels/micro, 16px base for larger copy).",
       "Do pair every icon-only control with an accessible name; keep focus rings visible (WCAG 2.2 AA is a permanent standard).",
       "Do honour prefers-reduced-motion (the global kill-switch exists)."
     ],
@@ -238,6 +242,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "f93277e20418bd9d134dd42075a1e4c3bbd369bcb3bb92cf0e68f9de3a061bcb"
+    "digest": "03053faa60d4c3f3104ca4a7e921ef3e913128668503af84db600b427de5775d"
   }
 }

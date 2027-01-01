@@ -46,7 +46,7 @@ export function CalendarPage() {
             <CalendarDays className="size-5" />
           </span>
           <h1 className="font-display mt-4 text-xl font-semibold">Calendar could not be loaded</h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+          <p className="mt-2 text-body leading-relaxed text-muted-foreground">
             {error ?? "Your workspace could not be reached. Please try again."}
           </p>
           <div className="mt-5 flex justify-center gap-2">

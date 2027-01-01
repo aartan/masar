@@ -690,15 +690,15 @@ export function SidebarContent({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="group flex h-9 w-full items-center gap-2 rounded-lg border border-sidebar-border bg-background/50 px-2.5 text-[13px] text-muted-foreground shadow-[0_1px_0_oklch(1_0_0/0.4)_inset] transition-colors hover:border-sidebar-border/80 hover:bg-background/80 hover:text-foreground"
+            className="group flex h-9 w-full items-center gap-2 rounded-lg border border-sidebar-border bg-background/50 px-2.5 text-body text-muted-foreground shadow-[0_1px_0_oklch(1_0_0/0.4)_inset] transition-colors hover:border-sidebar-border/80 hover:bg-background/80 hover:text-foreground"
           >
             <Search className="size-3.5 opacity-70" />
             <span>Search</span>
             <span className="ml-auto flex items-center gap-0.5">
-              <Kbd className="h-[18px] min-w-[18px] border-sidebar-border bg-sidebar text-[9px]">
+              <Kbd className="h-[18px] min-w-[18px] border-sidebar-border bg-sidebar text-2xs">
                 ⌘
               </Kbd>
-              <Kbd className="h-[18px] min-w-[18px] border-sidebar-border bg-sidebar text-[9px]">
+              <Kbd className="h-[18px] min-w-[18px] border-sidebar-border bg-sidebar text-2xs">
                 K
               </Kbd>
             </span>
@@ -744,7 +744,7 @@ export function SidebarContent({
           )}
         >
           {!collapsed && (
-            <span className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+            <span className="text-2xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
               Projects
             </span>
           )}
@@ -755,7 +755,7 @@ export function SidebarContent({
                   <button
                     type="button"
                     onClick={toggleAllProjects}
-                    className="grid size-5 place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                    className="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
                     aria-label={allProjectsCollapsed ? "Expand all" : "Collapse all"}
                   >
                     {allProjectsCollapsed ? (
@@ -777,7 +777,7 @@ export function SidebarContent({
                   onClick={() => setCreateProjectOpen(true)}
                   className={cn(
                     "grid place-items-center text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                    collapsed ? "size-8 rounded-lg" : "size-5 rounded",
+                    collapsed ? "size-8 rounded-lg" : "size-6 rounded",
                   )}
                   aria-label="Create project"
                 >
@@ -810,13 +810,11 @@ export function SidebarContent({
             )
           ) : active.length === 0 && archived.length === 0 ? (
             <div className="mx-2 rounded-lg border border-dashed border-sidebar-border px-3 py-4 text-center">
-              <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                No projects yet.
-              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">No projects yet.</p>
               <button
                 type="button"
                 onClick={() => setCreateProjectOpen(true)}
-                className="mt-1.5 text-[11.5px] font-medium text-primary hover:underline"
+                className="mt-1.5 text-xs font-medium text-primary hover:underline"
               >
                 Create your first project
               </button>
@@ -885,12 +883,12 @@ export function SidebarContent({
                     }}
                     className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent/60"
                   >
-                    <span className="grid size-6 shrink-0 place-items-center rounded-md bg-sidebar-accent text-sidebar-foreground">
+                    <span className="grid size-5 shrink-0 place-items-center rounded-md bg-sidebar-accent text-sidebar-foreground">
                       <Loader2 className="size-3 animate-spin" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px] font-medium">{pending.name}</span>
-                      <span className="block truncate text-[10px] text-muted-foreground">
+                      <span className="block truncate text-xs font-medium">{pending.name}</span>
+                      <span className="block truncate text-2xs text-muted-foreground">
                         Synchronising…
                       </span>
                     </span>
@@ -938,7 +936,7 @@ export function SidebarContent({
                   userId={user.id}
                   imageUrl={localAvatarUrl(user.imageUrl)}
                   className={collapsed ? "size-9" : "size-7"}
-                  fallbackClassName={collapsed ? "text-[11px]" : "text-[10px]"}
+                  fallbackClassName={collapsed ? "text-2xs" : "text-2xs"}
                 />
                 {collapsed && sync?.phase === "error" && (
                   <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-warning ring-2 ring-sidebar" />
@@ -947,7 +945,7 @@ export function SidebarContent({
               {!collapsed && (
                 <>
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 truncate text-[12px] font-medium">
+                    <p className="flex items-center gap-1.5 truncate text-xs font-medium">
                       <span className="truncate">{user.name}</span>
                       {sync?.phase === "error" && (
                         <TriangleAlert
@@ -997,7 +995,7 @@ export function SidebarContent({
               Settings
             </DropdownMenuItem>
             {sync?.lastSyncedAt && (
-              <DropdownMenuLabel className="text-[10px] font-normal text-muted-foreground">
+              <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">
                 Last synced{" "}
                 {new Date(sync.lastSyncedAt).toLocaleTimeString([], {
                   hour: "2-digit",
@@ -1006,7 +1004,7 @@ export function SidebarContent({
               </DropdownMenuLabel>
             )}
             {sync && sync.rejectedChanges > 0 && (
-              <DropdownMenuLabel className="text-[10px] font-normal text-warning">
+              <DropdownMenuLabel className="text-2xs font-normal text-warning">
                 {sync.rejectedChanges === 1
                   ? "1 change couldn't sync — your access to a shared project changed."
                   : `${sync.rejectedChanges} changes couldn't sync — your access to a shared project changed.`}
@@ -1252,7 +1250,7 @@ function SortableProjectGroup({
         <ContextMenuTrigger asChild disabled={renaming}>
           <div
             className={cn(
-              "flex h-8 items-center gap-1 rounded-lg pr-1 text-[13px] transition-colors",
+              "flex h-8 items-center gap-1 rounded-lg pr-1 text-body transition-colors",
               projectActive
                 ? "bg-sidebar-accent text-sidebar-accent-foreground"
                 : "text-sidebar-foreground/90 hover:bg-sidebar-accent/50",
@@ -1262,7 +1260,7 @@ function SortableProjectGroup({
             <button
               type="button"
               onClick={onToggleExpanded}
-              className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:text-sidebar-foreground"
+              className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:text-sidebar-foreground"
               aria-label={expanded ? "Collapse project" : "Expand project"}
               aria-expanded={expanded}
             >
@@ -1292,7 +1290,7 @@ function SortableProjectGroup({
               >
                 <span className="truncate">{project.name}</span>
                 {project.boardCount > 0 && (
-                  <span className="ml-auto text-[10px] tabular-nums text-muted-foreground">
+                  <span className="ml-auto text-2xs tabular-nums text-muted-foreground">
                     {project.boardCount}
                   </span>
                 )}
@@ -1303,7 +1301,7 @@ function SortableProjectGroup({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/project:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
+                    className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/project:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
                     aria-label={`Add to ${project.name}`}
                     title="Add a space or folder"
                   >
@@ -1326,7 +1324,7 @@ function SortableProjectGroup({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground sm:text-muted-foreground/0 sm:group-hover/project:text-muted-foreground sm:group-focus-within/project:text-muted-foreground"
+                  className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground sm:text-muted-foreground/0 sm:group-hover/project:text-muted-foreground sm:group-focus-within/project:text-muted-foreground"
                   aria-label={`More actions for ${project.name}`}
                 >
                   <MoreHorizontal className="size-3.5" />
@@ -1342,7 +1340,7 @@ function SortableProjectGroup({
               ref={setActivatorNodeRef}
               type="button"
               data-drag-handle=""
-              className="grid size-5 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground/0 transition-colors group-hover/project:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground active:cursor-grabbing"
+              className="grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground/0 transition-colors group-hover/project:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground active:cursor-grabbing"
               aria-label={`Reorder project ${project.name}`}
               {...attributes}
               {...listeners}
@@ -1544,7 +1542,7 @@ function SortableFolderNode({
             ref={setNodeRef}
             style={{ transform: CSS.Transform.toString(transform), transition }}
             className={cn(
-              "flex h-8 items-center gap-1 rounded-lg pr-1 text-[13px] transition-colors",
+              "flex h-8 items-center gap-1 rounded-lg pr-1 text-body transition-colors",
               pathname === `/projects/${projectId}` && "text-sidebar-foreground/80",
               isOver && dragging && "ring-2 ring-primary/40",
               isDragging && "relative z-20 opacity-60",
@@ -1554,7 +1552,7 @@ function SortableFolderNode({
             <button
               type="button"
               onClick={() => onToggleFolder(folder.id)}
-              className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:text-sidebar-foreground"
+              className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:text-sidebar-foreground"
               aria-label={expanded ? `Collapse ${folder.name}` : `Expand ${folder.name}`}
               aria-expanded={expanded}
             >
@@ -1584,7 +1582,7 @@ function SortableFolderNode({
                 <Icon className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate">{folder.name}</span>
                 {spaceCount > 0 && (
-                  <span className="ml-auto text-[10px] tabular-nums text-muted-foreground">
+                  <span className="ml-auto text-2xs tabular-nums text-muted-foreground">
                     {spaceCount}
                   </span>
                 )}
@@ -1595,7 +1593,7 @@ function SortableFolderNode({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/folder:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
+                    className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground/50 transition-colors group-hover/folder:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground"
                     aria-label={`Add to ${folder.name}`}
                     title="Add a space or folder"
                   >
@@ -1618,7 +1616,7 @@ function SortableFolderNode({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground sm:text-muted-foreground/0 sm:group-hover/folder:text-muted-foreground sm:group-focus-within/folder:text-muted-foreground"
+                  className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground sm:text-muted-foreground/0 sm:group-hover/folder:text-muted-foreground sm:group-focus-within/folder:text-muted-foreground"
                   aria-label={`More actions for ${folder.name}`}
                 >
                   <MoreHorizontal className="size-3.5" />
@@ -1634,7 +1632,7 @@ function SortableFolderNode({
               ref={setActivatorNodeRef}
               type="button"
               data-drag-handle=""
-              className="grid size-5 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground/0 transition-colors group-hover/folder:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing"
+              className="grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground/0 transition-colors group-hover/folder:text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing"
               aria-label={`Move folder ${folder.name}`}
               title="Drag to reorder or move into another folder"
               {...attributes}
@@ -1735,7 +1733,7 @@ function ArchivedSection({
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex h-7 w-full items-center gap-1.5 rounded-lg px-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase transition-colors hover:text-sidebar-foreground"
+        className="flex h-7 w-full items-center gap-1.5 rounded-lg px-2 text-2xs font-medium tracking-wide text-muted-foreground uppercase transition-colors hover:text-sidebar-foreground"
         aria-expanded={open}
       >
         <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
@@ -1777,7 +1775,7 @@ function ArchivedSection({
                 <ContextMenuTrigger asChild>
                   <li
                     data-project-id={project.id}
-                    className="group/archived flex h-8 items-center gap-1 rounded-lg px-2 text-[12.5px] text-muted-foreground"
+                    className="group/archived flex h-8 items-center gap-1 rounded-lg px-2 text-body text-muted-foreground"
                   >
                     <Archive className="size-3.5 shrink-0 opacity-50" />
                     <button
@@ -1793,7 +1791,7 @@ function ArchivedSection({
                           <button
                             type="button"
                             onClick={() => onRestore(project)}
-                            className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                            className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
                             aria-label={`Restore ${project.name}`}
                           >
                             <ArchiveRestore className="size-3.5" />
@@ -1804,7 +1802,7 @@ function ArchivedSection({
                       <button
                         type="button"
                         onClick={() => onDelete(project)}
-                        className="grid size-5 place-items-center rounded text-muted-foreground/0 transition-colors group-hover/archived:text-muted-foreground hover:bg-sidebar-accent hover:text-destructive"
+                        className="grid size-6 place-items-center rounded text-muted-foreground/0 transition-colors group-hover/archived:text-muted-foreground hover:bg-sidebar-accent hover:text-destructive"
                         aria-label={`Delete ${project.name}`}
                       >
                         <Trash2 className="size-3.5" />
@@ -1841,7 +1839,7 @@ function CompactProjectLink({
             onClick={onNavigate}
             aria-label={project.name}
             className={cn(
-              "mx-auto grid size-9 place-items-center rounded-lg text-[11px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              "mx-auto grid size-9 place-items-center rounded-lg text-2xs font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
               active
                 ? "bg-sidebar-accent text-sidebar-accent-foreground"
                 : "bg-sidebar-accent/35 text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-foreground",
@@ -1959,7 +1957,7 @@ function SortableBoardLink({
         <ContextMenuTrigger asChild disabled={renaming}>
           <div
             className={cn(
-              "flex h-8 items-center gap-1 rounded-lg pr-1 text-[13px] transition-colors",
+              "flex h-8 items-center gap-1 rounded-lg pr-1 text-body transition-colors",
               active
                 ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
                 : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
@@ -1996,7 +1994,7 @@ function SortableBoardLink({
                 {board.type === "kanban" && board.taskCount > 0 && (
                   <span
                     className={cn(
-                      "ml-auto text-[10px] tabular-nums",
+                      "ml-auto text-2xs tabular-nums",
                       active ? "text-sidebar-accent-foreground/80" : "text-muted-foreground",
                     )}
                   >
@@ -2009,7 +2007,7 @@ function SortableBoardLink({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground sm:text-muted-foreground/0 sm:group-hover/board:text-muted-foreground sm:group-focus-within/board:text-muted-foreground"
+                  className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:text-sidebar-foreground sm:text-muted-foreground/0 sm:group-hover/board:text-muted-foreground sm:group-focus-within/board:text-muted-foreground"
                   aria-label={`More actions for ${board.name}`}
                 >
                   <MoreHorizontal className="size-3.5" />
@@ -2025,7 +2023,7 @@ function SortableBoardLink({
               ref={setActivatorNodeRef}
               type="button"
               data-drag-handle=""
-              className="grid size-5 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing sm:text-muted-foreground/0 sm:group-hover/board:text-muted-foreground sm:group-focus-within/board:text-muted-foreground"
+              className="grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing sm:text-muted-foreground/0 sm:group-hover/board:text-muted-foreground sm:group-focus-within/board:text-muted-foreground"
               aria-label={`Reorder space ${board.name}`}
               title="Drag to reorder or move between projects"
               {...attributes}
@@ -2075,7 +2073,7 @@ function SidebarLink({
           >
             <Icon className="size-4 opacity-80" />
             {badge ? (
-              <span className="absolute -top-0.5 -right-0.5 grid min-w-3.5 place-items-center rounded-full bg-warning px-1 text-[9px] font-semibold tabular-nums text-background ring-2 ring-sidebar">
+              <span className="absolute -top-0.5 -right-0.5 grid min-w-3.5 place-items-center rounded-full bg-warning px-1 text-2xs font-semibold tabular-nums text-background ring-2 ring-sidebar">
                 {badge}
               </span>
             ) : null}
@@ -2091,7 +2089,7 @@ function SidebarLink({
       to={href}
       onClick={onClick}
       className={cn(
-        "flex h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] transition-colors",
+        "flex h-8 items-center gap-2.5 rounded-lg px-2 text-body transition-colors",
         active
           ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
           : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
@@ -2100,7 +2098,7 @@ function SidebarLink({
       <Icon className="size-4 opacity-70" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {badge ? (
-        <span className="ml-auto rounded-full bg-warning/10 px-1.5 py-px text-[10px] font-semibold tabular-nums text-warning">
+        <span className="ml-auto rounded-full bg-warning/10 px-1.5 py-px text-2xs font-semibold tabular-nums text-warning">
           {badge}
         </span>
       ) : null}

@@ -23,7 +23,7 @@ export function LabelChip({
   return (
     <span
       className={cn(
-        `${LABEL_COLOR_CLASS[label.color]} label-chip inline-flex h-[19px] max-w-[130px] items-center gap-1 truncate rounded-full px-1.5 text-[10px] font-medium`,
+        `${LABEL_COLOR_CLASS[label.color]} label-chip inline-flex h-[19px] max-w-[130px] items-center gap-1 truncate rounded-full px-1.5 text-2xs font-medium`,
         className,
       )}
     >
@@ -47,7 +47,7 @@ export function SizeBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-[18px] shrink-0 items-center rounded-md border px-1.5 text-[10px] font-semibold tracking-wide",
+        "inline-flex h-[18px] shrink-0 items-center rounded-md border px-1.5 text-2xs font-semibold tracking-wide",
         SIZE_BADGE_CLASS[size],
         className,
       )}
@@ -111,7 +111,7 @@ export function BlockedBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full bg-warning/10 px-1.5 py-0.5 text-[10.5px] font-medium text-warning",
+        "inline-flex items-center gap-1 rounded-full bg-warning/10 px-1.5 py-0.5 text-2xs font-medium text-warning",
         className,
       )}
       title={`Blocked — waiting on ${waitingOnCount} incomplete task${waitingOnCount === 1 ? "" : "s"}`}
@@ -142,7 +142,7 @@ export function DueDateChip({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums",
+        "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-2xs font-medium tabular-nums",
         overdue
           ? "bg-destructive/10 text-destructive"
           : today

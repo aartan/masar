@@ -194,13 +194,11 @@ function CreateBoardForm({
                     : "border-border hover:bg-accent/60",
                 )}
               >
-                <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                <span className="flex items-center gap-1.5 text-body font-medium">
                   <Icon className="size-4 shrink-0 opacity-80" />
                   {option.label}
                 </span>
-                <span className="text-[11px] leading-snug text-muted-foreground">
-                  {option.hint}
-                </span>
+                <span className="text-2xs leading-snug text-muted-foreground">{option.hint}</span>
               </button>
             );
           })}
@@ -226,7 +224,7 @@ function CreateBoardForm({
               </SelectContent>
             </Select>
           ) : (
-            <p className="rounded-lg border border-dashed border-border/70 px-3 py-2 text-[11.5px] text-muted-foreground">
+            <p className="rounded-lg border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
               A General project will be created for this board.
             </p>
           )}

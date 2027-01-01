@@ -65,9 +65,7 @@ export function CalendarTaskChip({
           <span
             className={cn(
               "min-w-0 font-medium",
-              detailed
-                ? "line-clamp-2 text-[11.5px] leading-snug"
-                : "truncate text-[10px] leading-3",
+              detailed ? "line-clamp-2 text-xs leading-snug" : "truncate text-2xs leading-3",
               task.columnDone
                 ? "text-muted-foreground line-through decoration-muted-foreground/50"
                 : "text-foreground",
@@ -80,7 +78,7 @@ export function CalendarTaskChip({
           )}
         </span>
         {detailed && (
-          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
+          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
             <span className="min-w-0 truncate">{task.boardName}</span>
             <span className="text-muted-foreground">·</span>
             <span className="shrink-0">{task.columnName}</span>
@@ -101,9 +99,9 @@ export function CalendarTaskDragOverlay({ task }: { task: CalendarTask }) {
   return (
     <div className="w-[250px] rotate-[1deg] cursor-grabbing rounded-xl border border-border/80 bg-card p-2.5 shadow-float">
       <div className="flex items-center gap-1.5">
-        <span className="truncate text-[12px] font-medium">{task.title}</span>
+        <span className="truncate text-xs font-medium">{task.title}</span>
       </div>
-      <div className="mt-1.5 flex items-center gap-2 pl-3 text-[10px] text-muted-foreground">
+      <div className="mt-1.5 flex items-center gap-2 pl-3 text-2xs text-muted-foreground">
         <span className="truncate">{task.boardName}</span>
         <span className="text-muted-foreground">/</span>
         <span className="truncate">{task.columnName}</span>

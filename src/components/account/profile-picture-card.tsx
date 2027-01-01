@@ -153,7 +153,7 @@ export function ProfilePictureCard({
                 </Button>
               </div>
             )}
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
+            <p className="text-2xs leading-relaxed text-muted-foreground">
               JPEG, PNG or WebP, up to 5 MB. Cropped to a square automatically.
             </p>
           </div>

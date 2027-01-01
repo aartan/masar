@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NotificationCenter } from "@/components/layout/notification-center";
@@ -89,6 +89,20 @@ function renderCenter() {
   );
 }
 
+function LocationDisplay() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
+
+function renderCenterWithLocation() {
+  return render(
+    <MemoryRouter>
+      <NotificationCenter collapsed />
+      <LocationDisplay />
+    </MemoryRouter>,
+  );
+}
+
 describe("NotificationCenter", () => {
   it("counts synthesized invitation rows in the unread badge", async () => {
     renderCenter();
@@ -162,6 +176,79 @@ describe("NotificationCenter", () => {
 
     expect(await screen.findByText("You left Shared")).toBeDefined();
     expect(screen.getByText("You were removed from Shared")).toBeDefined();
+  });
+
+  it("renders task assignment and removal notifications with role-specific copy", async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") {
+        return {
+          notifications: [
+            remoteRow("n-1", "task_assignee_assigned"),
+            remoteRow("n-2", "task_assignee_removed"),
+            remoteRow("n-3", "task_owner_assigned"),
+            remoteRow("n-4", "task_owner_removed"),
+          ],
+          dismissedInviteIds: [],
+        };
+      }
+      return { ok: true };
+    });
+    useSharedProjectsMock.mockReturnValue({
+      enabled: true,
+      loaded: true,
+      sharedProjectIds: new Set(["p1"]),
+      invites: [],
+      refresh: vi.fn(),
+    });
+    renderCenter();
+
+    const trigger = await screen.findByTitle("Notifications (4 unread)");
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+    expect(
+      await screen.findByText("Alice assigned you to a task in “Board” in Shared"),
+    ).toBeDefined();
+    expect(
+      screen.getByText("Alice removed you as an assignee from a task in “Board” in Shared"),
+    ).toBeDefined();
+    expect(
+      screen.getByText("Alice assigned you as the owner of a task in “Board” in Shared"),
+    ).toBeDefined();
+    expect(
+      screen.getByText("Alice removed you as the owner of a task in “Board” in Shared"),
+    ).toBeDefined();
+  });
+
+  it("opens the task board for task assignment notifications", async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === "/api/notifications") {
+        return {
+          notifications: [remoteRow("n-task", "task_owner_assigned")],
+          dismissedInviteIds: [],
+        };
+      }
+      if (path === "/api/tasks/t-1/board") return { boardId: "b-1" };
+      if (path === "/api/projects/p1") return { project: { id: "p1" } };
+      return { ok: true };
+    });
+    useSharedProjectsMock.mockReturnValue({
+      enabled: true,
+      loaded: true,
+      sharedProjectIds: new Set(["p1"]),
+      invites: [],
+      refresh: vi.fn(),
+    });
+    renderCenterWithLocation();
+
+    const trigger = await screen.findByTitle("Notifications (1 unread)");
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(
+      await screen.findByText("Alice assigned you as the owner of a task in “Board” in Shared"),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe("/boards/b-1?task=t-1"),
+    );
   });
 
   it("marks a voluntary-leave notification read without navigating", async () => {

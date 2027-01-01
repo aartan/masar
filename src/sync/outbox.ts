@@ -5,6 +5,7 @@ import {
   assertSyncEntityType,
   type AcceptedSyncChange,
   type LocalSyncChange,
+  type SyncEntityType,
   type SyncStateView,
 } from "@/sync/contract";
 
@@ -127,6 +128,26 @@ export async function getSyncState(): Promise<SyncStateView> {
   };
 }
 
+/**
+ * SQLite has no boolean storage type, so JSON captured by triggers serializes
+ * flags as integer 0/1. Normalize comment flags to the boolean wire contract
+ * when reading the outbox so existing pending rows also sync cleanly.
+ */
+function normalizePendingData(
+  entityType: SyncEntityType,
+  data: Record<string, unknown>,
+): Record<string, unknown> {
+  if (entityType !== "comment") return data;
+  let normalized = data;
+  for (const field of ["deleted", "edited"] as const) {
+    const value = normalized[field];
+    if (typeof value === "number") {
+      normalized = { ...normalized, [field]: value === 1 };
+    }
+  }
+  return normalized;
+}
+
 export async function listPendingChanges(
   afterId: number,
   limit: number,
@@ -139,18 +160,19 @@ export async function listPendingChanges(
     args: [afterId, limit],
   });
   return result.rows.map((row) => {
+    const entityType = assertSyncEntityType(String(row.entity_type));
     let data: Record<string, unknown> = {};
     try {
       const parsed = JSON.parse(String(row.data ?? "{}"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        data = parsed as Record<string, unknown>;
+        data = normalizePendingData(entityType, parsed as Record<string, unknown>);
       }
     } catch {
       /* Defensive: corrupt outbox rows are surfaced as empty data. */
     }
     return {
       id: Number(row.id),
-      entityType: assertSyncEntityType(String(row.entity_type)),
+      entityType,
       entityId: String(row.entity_id),
       deleted: Number(row.deleted) === 1,
       data,

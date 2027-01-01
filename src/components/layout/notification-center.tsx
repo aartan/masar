@@ -51,6 +51,26 @@ function notificationCopy(notification: NotificationRow): string {
       const preview = notification.commentPreview ? `: “${notification.commentPreview}”` : "";
       return `${notification.actorName ?? "Someone"} replied to your comment${board} in ${project}${preview}`;
     }
+    case "task_assignee_assigned": {
+      const board = notification.boardName ? ` in “${notification.boardName}”` : "";
+      const project = notification.projectName ?? "a shared project";
+      return `${notification.actorName ?? "Someone"} assigned you to a task${board} in ${project}`;
+    }
+    case "task_assignee_removed": {
+      const board = notification.boardName ? ` in “${notification.boardName}”` : "";
+      const project = notification.projectName ?? "a shared project";
+      return `${notification.actorName ?? "Someone"} removed you as an assignee from a task${board} in ${project}`;
+    }
+    case "task_owner_assigned": {
+      const board = notification.boardName ? ` in “${notification.boardName}”` : "";
+      const project = notification.projectName ?? "a shared project";
+      return `${notification.actorName ?? "Someone"} assigned you as the owner of a task${board} in ${project}`;
+    }
+    case "task_owner_removed": {
+      const board = notification.boardName ? ` in “${notification.boardName}”` : "";
+      const project = notification.projectName ?? "a shared project";
+      return `${notification.actorName ?? "Someone"} removed you as the owner of a task${board} in ${project}`;
+    }
     case "invite":
       return `${notification.actorName ?? "Someone"} invited you to collaborate on the ${notification.projectName ?? "a project"} project`;
     case "role_changed":
@@ -218,6 +238,12 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     const isSpaceComment =
       (notification.type === "comment" || notification.type === "reply") &&
       notification.entityId != null;
+    const isTaskAssignment =
+      notification.type === "task_assignee_assigned" ||
+      notification.type === "task_assignee_removed" ||
+      notification.type === "task_owner_assigned" ||
+      notification.type === "task_owner_removed";
+    const isSpaceTarget = isSpaceComment || (isTaskAssignment && notification.entityId != null);
     let spaceAvailable = false;
     let boardId: string | null = null;
     let taskId: string | null = null;
@@ -236,12 +262,13 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
         : Promise.resolve(null),
     ]);
 
-    if (isSpaceComment) {
+    if (isSpaceTarget) {
       if (notification.entityType === "task" && taskBoard) {
         boardId = taskBoard.boardId;
         taskId = notification.entityId;
         spaceAvailable = true;
       } else if (
+        isSpaceComment &&
         (notification.entityType === "whiteboard" || notification.entityType === "note") &&
         spaceExists
       ) {
@@ -253,7 +280,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     const projectAvailable = projectExists != null;
 
     const route = planNotificationRoute({
-      hasSpaceTarget: isSpaceComment,
+      hasSpaceTarget: isSpaceTarget,
       spaceAvailable,
       boardId,
       taskId,

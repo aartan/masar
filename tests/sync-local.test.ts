@@ -20,7 +20,7 @@ import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
 import { addTaskImage } from "@/lib/server/task-images";
 import { createTask, reorderTasks } from "@/lib/server/tasks";
 import { createSubtask } from "@/lib/server/subtasks";
-import { createComment, listComments } from "@/lib/server/comments";
+import { createComment, listComments, updateComment } from "@/lib/server/comments";
 import { deriveTaskCode } from "@/lib/server/task-codes";
 import { updateProject } from "@/lib/server/projects";
 import { applyRemoteChanges } from "@/sync/apply";
@@ -720,6 +720,31 @@ describe("local sync outbox", () => {
     });
     expect(wbComment.rows[0]?.whiteboard_id).toBe("remote-wb-board");
     expect(wbComment.rows[0]?.note_id).toBeNull();
+  });
+
+  it("queues comment flags as booleans in the outbox payload", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard("Comment flag contract");
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Comment flags" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const comment = await createComment(
+      { taskId: task.id },
+      { body: "Original" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    await updateComment(comment.id, { body: "Edited" }, LOCAL_USER_ID, test.db);
+
+    const pending = await listPendingChanges(0, 500);
+    const change = pending
+      .filter((entry) => entry.entityType === "comment" && entry.entityId === comment.id)
+      .at(-1);
+    expect(change?.data.deleted).toBe(false);
+    expect(change?.data.edited).toBe(true);
   });
 
   it("applies comment edited markers independently of server-stamped updated_at", async () => {

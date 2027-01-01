@@ -166,8 +166,11 @@ the local account.
 comment. The server preserves a supplied `true`, marks older clients' real body
 changes as edited, and never sets `edited` just because it stamped its own
 `updated_at`; soft-deletion does not count as an edit. Comments from older
-clients or backups that omit `edited` are treated as unedited. The server
-continues to own `updated_at` for timestamps and conflict resolution.
+clients or backups that omit `edited` are treated as unedited. For compatibility
+with already-installed clients whose SQLite triggers serialized booleans as
+numerals, comment `deleted` and `edited` values of `0`/`1` are normalized to
+booleans by the server. The server continues to own `updated_at` for timestamps
+and conflict resolution.
 
 ### Conflicts
 
@@ -209,22 +212,32 @@ Deleting an account that owns shared projects is rejected with 409
 
 ### Notification recipients
 
-| Event               | Recipient                                                                                                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `comment`           | The content's creator (`created_by`), if still a project member. Unknown creator (legacy or imported content) falls back to the project owner. The commenter is always excluded. |
-| `reply`             | The replied-to comment's author, if still a project member. When that author also created the content, only the reply notification is sent.                                      |
-| `invite`            | The invited account, when it already exists.                                                                                                                                     |
-| `role_changed`      | The member whose role changed.                                                                                                                                                   |
-| `removed`           | The removed member.                                                                                                                                                              |
-| `left`              | The member who removed themselves (voluntary leave).                                                                                                                             |
-| `owner_transferred` | The previous owner and the new owner.                                                                                                                                            |
+| Event                    | Recipient                                                                                                                                                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `comment`                | The content's creator (`created_by`), if still a project member. The commenter is always excluded. Legacy/imported content without creator metadata produces no comment notification (there is no project-owner fallback).               |
+| `reply`                  | The replied-to comment's author, if still a project member. When that author also created the content, only the reply notification is sent.                                                                                              |
+| `task_assignee_assigned` | The user newly assigned as task assignee (`assignee_id`), if still a project member and not the actor making the change. Explicit assignment of another user during creation notifies.                                                   |
+| `task_assignee_removed`  | The previous task assignee when `assignee_id` is cleared or reassigned to someone else, unless that person is the actor.                                                                                                                 |
+| `task_owner_assigned`    | The user newly assigned as task owner (`owner_id`), if still a project member and not the actor making the change. The creator's automatic owner assignment is suppressed; explicit assignment of another user during creation notifies. |
+| `task_owner_removed`     | The previous task owner when `owner_id` is cleared or reassigned to someone else, unless that person is the actor.                                                                                                                       |
+| `invite`                 | The invited account, when it already exists.                                                                                                                                                                                             |
+| `role_changed`           | The member whose role changed.                                                                                                                                                                                                           |
+| `removed`                | The removed member.                                                                                                                                                                                                                      |
+| `left`                   | The member who removed themselves (voluntary leave).                                                                                                                                                                                     |
+| `owner_transferred`      | The previous owner and the new owner.                                                                                                                                                                                                    |
 
 Notification payload fields: `comment`/`reply` notifications carry
 `entityType`/`entityId` identifying the **content** the comment belongs to
 (`task`, `whiteboard` or `note`) and `commentId` identifying the exact comment
 row to highlight — the reply itself for replies, including nested replies.
-`projectId`/`projectName` identify the shared project. `boardName` is the name
-of the board containing the target and `commentPreview` is the comment body
+Task assignment/removal notifications carry `entityType: "task"` and the task
+`entityId` (`commentId` is null). A reassignment notifies both the previous
+person (removed) and the next person (assigned), and assignee and owner events
+are independent even when the same user changes both roles. The authenticated
+actor is always excluded: self-assignments and self-removals persist no
+notification for the actor while other affected users remain notified. `projectId`/
+`projectName` identify the shared project. `boardName` is the name of the
+board containing the target and `commentPreview` is the comment body
 single-lined and truncated to ~120 characters (`…` suffix); both are resolved
 against the **recipient's own workspace rows** and are `null` when the board
 or comment no longer exists there (deleted content, or access revoked after
@@ -233,7 +246,8 @@ field is missing (older servers omit them entirely). `actorName` falls back to
 "Deleted account" when the commenter's account is gone. Informational types
 (`removed`, `left`, `role_changed`, `owner_transferred`) carry no navigable target:
 clients mark them read without resolving a destination; `boardName` and
-`commentPreview` are `null` for them.
+`commentPreview` are `null` for them. Task assignment/removal notifications
+remain navigable to the task when it is locally available.
 
 Comment and reply recipients are resolved against `project_memberships`
 inside the apply transaction: a collaborator removed before the comment
@@ -250,8 +264,13 @@ may cap visual indentation, but must render rows at every depth (each row
 carries its own id for notification deep-links).
 
 Notifications are never broadcast to every project member. Dedupe keys derive
-from the event's natural identity (comment id, audit id), so retries and
-replays cannot create duplicates.
+from the event's natural identity (comment id, audit id, accepted task
+revision plus role/action for task people), so retries and replays cannot
+create duplicates. Task people notifications are inserted in the same apply
+transaction as the accepted task change and ping recipients post-commit.
+Notification row writes are best-effort and isolated to a savepoint: a failed
+notification insert never rolls back the accepted sync change or membership
+lifecycle mutation.
 
 ### Events (Server-Sent Events)`GET /v1/events` (session auth) streams lightweight triggers:
 

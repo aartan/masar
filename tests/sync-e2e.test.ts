@@ -1465,6 +1465,32 @@ describe("sync engine failure handling", () => {
     });
   });
 
+  it("clears a sync error after a later cycle succeeds", async () => {
+    const user = testUser("user-error-recovery");
+    const mirror = await freshDatabase();
+    let failOnce = true;
+    const client = {
+      ...clientFor(user),
+      async pullChanges(since: number, limit?: number) {
+        if (failOnce) {
+          failOnce = false;
+          throw new PremiumApiError("The sync server exploded.", 500);
+        }
+        return remote.pull(user.id, since, limit ?? 500);
+      },
+    };
+
+    await withApi(mirror, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      const failed = await engine.syncNow("startup");
+      expect(failed.phase).toBe("error");
+
+      const recovered = await engine.syncNow("manual");
+      expect(recovered.phase).toBe("idle");
+      expect(recovered.lastError).toBeNull();
+    });
+  });
+
   it("converges a replicated project across pull pages without parent skips or re-homing", async () => {
     const user = testUser("user-large-converge");
     const mirror = await freshDatabase();

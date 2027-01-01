@@ -42,6 +42,8 @@
     "test:e2e:open": "npm run build && tsx scripts/e2e-reset.ts && playwright test --headed",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
+    "audit:setup": "tsx scripts/audit-setup.ts",
+    "audit:screenshots": "tsx scripts/audit-screenshots.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
     "db:reset": "tsx scripts/reset.ts",

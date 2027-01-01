@@ -57,22 +57,30 @@ Source spec: spec/SPEC-ui-audit.md
 
 ## Phase 1: Audit
 
-- [ ] Task 5: PRODUCT.md + DESIGN.md
+- [x] Task 5: PRODUCT.md + DESIGN.md
   - Acceptance: `/impeccable init` context written to `PRODUCT.md` (local-first
     desktop PM app, offline-first, premium sync); `/impeccable document` captures
     the existing visual system in `DESIGN.md` (tokens, radii, typography,
     shadows, chips, both themes); both committed at repo root
   - Verify: root files match `src/styles/globals.css` spot-checks
   - Files: `PRODUCT.md`, `DESIGN.md`
+  - Note: user settled positioning (one workspace, multiple ways to work),
+    audience (team-first, solo as on-ramp), brand commitments and WCAG 2.2 AA
+    as durable standard; North Star "The Quiet Path"; Trail Green / Paper
+    Warmth / Stone naming; light-lift elevation. `.impeccable/design.json`
+    sidecar written + stamped.
 
-- [ ] Task 6: Rendered inspection setup
+- [x] Task 6: Rendered inspection setup
   - Acceptance: seeded dev DB + dev server; Playwright screenshot script captures
     all 8 routes × light/dark × 1280×720/834×1112/390×844 plus interaction
     spot-checks (keyboard nav, focus rings, dialogs/sheets/popovers)
   - Verify: screenshots exist for every route/viewport/theme combination
   - Files: `scripts/audit-screenshots.ts`, staging output
+  - Note: `scripts/audit-setup.ts` ensures the local user row + seeds sample
+    data (2 boards, 18 tasks, 10 labels); 78 screenshots captured; CDP
+    Chromium on :9222 for impeccable rendered scans.
 
-- [ ] Task 7: Detector + heuristics + critique/audit
+- [x] Task 7: Detector + heuristics + critique/audit
   - Acceptance: full `npx impeccable detect src/` triaged (intentional waivers
     documented); impeccable critique/audit applied per surface (overview,
     sidebar, board, calendar, project, note/whiteboard themed areas, account,
@@ -80,8 +88,13 @@ Source spec: spec/SPEC-ui-audit.md
     touch targets); URL-detect attempted via `CHROME_PATH` (fallback documented)
   - Verify: findings list with evidence (rule ids, file:line, screenshots)
   - Files: findings notes → `docs/ui-audit.md` draft
+  - Note: source detect = 0 pattern findings (verified detector fires via a
+    synthetic slop file); rendered scans via `detect --cdp 9222` (CHROME_PATH
+    URL mode couldn't attach — CDP mode used instead); DOM audit + console
+    trace + independent vision-model review of 24 screenshots; findings
+    consolidated in the report.
 
-- [ ] Task 8: Audit report draft
+- [x] Task 8: Audit report draft
   - Acceptance: `docs/ui-audit.md` with methodology, scope, findings (ID,
     route/component, files, evidence, impact, principle, severity, recommended
     fix, dependency/risk), systemic-vs-isolated section, proposed implementation

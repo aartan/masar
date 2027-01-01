@@ -131,7 +131,7 @@ function OverviewContent({ data }: { data: DashboardData }) {
             </h1>
             <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-muted-foreground">
               {data.totals.boards > 0
-                ? `A clear view of ${data.totals.boards} ${data.totals.boards === 1 ? "space" : "spaces"} and ${data.totals.open} open ${data.totals.open === 1 ? "task" : "tasks"}.`
+                ? `You have ${data.totals.boards} ${data.totals.boards === 1 ? "space" : "spaces"} and ${data.totals.open} open ${data.totals.open === 1 ? "task" : "tasks"}.`
                 : "Your workspace is ready for its first space."}
             </p>
           </div>

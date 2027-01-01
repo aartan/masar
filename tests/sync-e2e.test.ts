@@ -13,6 +13,7 @@ import { SyncEngine } from "../desktop/src/premium/sync-engine";
 import { PremiumApiError, type PremiumApiClient } from "../desktop/src/premium/client";
 import type { SyncStatus } from "@/lib/premium-types";
 import { createBoard, getBoardDetail, updateBoard } from "@/lib/server/boards";
+import { createComment, listComments, updateComment } from "@/lib/server/comments";
 import { createProject } from "@/lib/server/projects";
 import { createTask, updateTask } from "@/lib/server/tasks";
 import { saveWhiteboardScene } from "@/lib/server/whiteboards";
@@ -82,6 +83,8 @@ class FakeSyncApi {
   private revisions = new Map<string, number>();
   private conflictRows = new Map<string, Map<string, FakeConflict>>();
   private conflictSeq = 0;
+  /** The server owns time: accepted snapshots are stamped with this clock. */
+  private serverClock = Date.now();
   failNextPull = false;
   /** Commit the next push, then simulate a lost response. */
   loseNextPushResponse = false;
@@ -325,12 +328,17 @@ class FakeSyncApi {
           continue;
         }
         revision += 1;
+        this.serverClock = Math.max(Date.now(), this.serverClock + 1);
+        const stampedData =
+          !change.deleted && change.data && "updated_at" in change.data
+            ? { ...change.data, updated_at: this.serverClock }
+            : change.data;
         rows.set(key, {
           entityType: change.entityType,
           entityId: change.entityId,
           deleted: change.deleted,
-          data: change.data,
-          updatedAt: change.updatedAt,
+          data: stampedData,
+          updatedAt: new Date(this.serverClock).toISOString(),
           revision,
           lastClientId: clientId,
           lastClientSequence: change.clientSequence ?? null,
@@ -629,6 +637,74 @@ describe("cross-device premium sync lifecycle", () => {
       await engineFor(client, origin).syncNow("startup");
       const [row] = await getDb().select().from(boards);
       expect(row?.rememberViewport).toBe(true);
+    });
+  });
+
+  it("keeps comment edited status independent of server-stamped updated_at across devices", async () => {
+    const user = testUser("user-comment-edited");
+    const client = clientFor(user);
+    const mirrorA = await freshDatabase();
+    const mirrorB = await freshDatabase();
+    let taskId = "";
+    let commentId = "";
+
+    await withApi(mirrorA, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      await engine.syncNow("startup");
+      const board = await createBoard({ name: "Discussion" }, "local-user", getDb());
+      const { columns } = await getBoardDetail(board.id, "local-user", getDb());
+      const task = await createTask(
+        board.id,
+        { columnId: columns[0]!.id, title: "Conversation" },
+        "local-user",
+        getDb(),
+      );
+      taskId = task.id;
+      const created = await createComment(
+        { taskId },
+        { body: "Original comment" },
+        "local-user",
+        getDb(),
+      );
+      commentId = created.id;
+      expect(created.edited).toBe(false);
+
+      await engine.syncNow("local-change");
+      const [afterSync] = await listComments(taskId, "local-user", getDb());
+      expect(afterSync?.edited).toBe(false);
+    });
+
+    // The API stamps every accepted snapshot with its own clock, later than
+    // the client-created comment.
+    const stored = remote.entity(user.id, "comment", commentId);
+    expect(Number(stored?.data.updated_at)).toBeGreaterThan(Number(stored?.data.created_at));
+
+    await withApi(mirrorB, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("startup");
+      const [pulled] = await listComments(taskId, "local-user", getDb());
+      expect(pulled?.body).toBe("Original comment");
+      expect(pulled?.edited).toBe(false);
+    });
+
+    await withApi(mirrorA, user.id, async (origin) => {
+      const engine = engineFor(client, origin);
+      const updated = await updateComment(
+        commentId,
+        { body: "Revised comment" },
+        "local-user",
+        getDb(),
+      );
+      expect(updated.edited).toBe(true);
+      await engine.syncNow("local-change");
+      const [afterSync] = await listComments(taskId, "local-user", getDb());
+      expect(afterSync?.edited).toBe(true);
+    });
+
+    await withApi(mirrorB, user.id, async (origin) => {
+      await engineFor(client, origin).syncNow("pull");
+      const [pulled] = await listComments(taskId, "local-user", getDb());
+      expect(pulled?.body).toBe("Revised comment");
+      expect(pulled?.edited).toBe(true);
     });
   });
 

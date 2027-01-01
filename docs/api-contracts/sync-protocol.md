@@ -145,6 +145,7 @@ interface CommentData {
   parent_id: string | null; // reply target, must share the same target
   body: string; // 1–2,000 chars
   deleted: boolean; // soft-deleted parent; replies preserved
+  edited: boolean; // explicit edit marker; never derived from updated_at
   created_at: number;
   updated_at: number | null;
 }
@@ -153,9 +154,20 @@ interface CommentData {
 The server never trusts client-supplied identity: a **new** comment is
 stamped with the session account (`author_id` = user id, `author` = display
 name, truncated to 80 chars); an **update** keeps the stored author; legacy
-rows without `author_id` stay legacy (no fabricated identities). Clients
-applying comments must render the stored author identity and must not assume
-the comment's `author` string identifies the local account.
+rows without `author_id` stay legacy (no fabricated identities). Only the
+stored comment author may update or delete a comment; project roles never
+override comment ownership, and legacy comments without `author_id` cannot be
+mutated in shared projects. Clients applying comments must render the stored
+author identity and must not assume the comment's `author` string identifies
+the local account.
+
+`edited` is an explicit, monotonic edit-history marker. Clients set it to
+`true` only after a genuine body change and send `false` for a new or untouched
+comment. The server preserves a supplied `true`, marks older clients' real body
+changes as edited, and never sets `edited` just because it stamped its own
+`updated_at`; soft-deletion does not count as an edit. Comments from older
+clients or backups that omit `edited` are treated as unedited. The server
+continues to own `updated_at` for timestamps and conflict resolution.
 
 ### Conflicts
 

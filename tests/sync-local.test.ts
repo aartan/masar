@@ -20,7 +20,7 @@ import { saveNoteContent, saveNoteDocument } from "@/lib/server/notes";
 import { addTaskImage } from "@/lib/server/task-images";
 import { createTask, reorderTasks } from "@/lib/server/tasks";
 import { createSubtask } from "@/lib/server/subtasks";
-import { createComment } from "@/lib/server/comments";
+import { createComment, listComments } from "@/lib/server/comments";
 import { deriveTaskCode } from "@/lib/server/task-codes";
 import { updateProject } from "@/lib/server/projects";
 import { applyRemoteChanges } from "@/sync/apply";
@@ -720,6 +720,101 @@ describe("local sync outbox", () => {
     });
     expect(wbComment.rows[0]?.whiteboard_id).toBe("remote-wb-board");
     expect(wbComment.rows[0]?.note_id).toBeNull();
+  });
+
+  it("applies comment edited markers independently of server-stamped updated_at", async () => {
+    await prepareSync("remote-user-a");
+    const { board, detail } = await makeBoard();
+    const task = await createTask(
+      board.id,
+      { columnId: detail.columns[0]!.id, title: "Comments" },
+      LOCAL_USER_ID,
+      test.db,
+    );
+    const created = Date.now() - 5_000;
+    const stamped = Date.now();
+
+    const added = await applyRemoteChanges(1, [
+      {
+        entityType: "comment",
+        entityId: "remote-untouched-comment",
+        deleted: false,
+        data: {
+          id: "remote-untouched-comment",
+          task_id: task.id,
+          whiteboard_id: null,
+          note_id: null,
+          author: "Alice",
+          author_id: "remote-user-a",
+          parent_id: null,
+          body: "Untouched",
+          deleted: false,
+          edited: false,
+          created_at: created,
+          updated_at: stamped,
+        },
+        updatedAt: new Date(stamped).toISOString(),
+        revision: 1,
+      },
+    ]);
+    expect(added.applied).toBe(1);
+
+    const [untouched] = await listComments(task.id, LOCAL_USER_ID, test.db);
+    expect(untouched).toMatchObject({ body: "Untouched", edited: false });
+
+    const revisedAt = stamped + 1_000;
+    await applyRemoteChanges(2, [
+      {
+        entityType: "comment",
+        entityId: "remote-untouched-comment",
+        deleted: false,
+        data: {
+          id: "remote-untouched-comment",
+          task_id: task.id,
+          whiteboard_id: null,
+          note_id: null,
+          author: "Alice",
+          author_id: "remote-user-a",
+          parent_id: null,
+          body: "Revised",
+          deleted: false,
+          edited: true,
+          created_at: created,
+          updated_at: revisedAt,
+        },
+        updatedAt: new Date(revisedAt).toISOString(),
+        revision: 2,
+      },
+      {
+        entityType: "comment",
+        entityId: "remote-legacy-comment",
+        deleted: false,
+        data: {
+          id: "remote-legacy-comment",
+          task_id: task.id,
+          whiteboard_id: null,
+          note_id: null,
+          author: "Bob",
+          author_id: "remote-user-a",
+          parent_id: null,
+          body: "From an older client",
+          deleted: false,
+          created_at: created,
+          updated_at: stamped,
+        },
+        updatedAt: new Date(stamped).toISOString(),
+        revision: 3,
+      },
+    ]);
+
+    const listed = await listComments(task.id, LOCAL_USER_ID, test.db);
+    expect(listed.find((comment) => comment.id === "remote-untouched-comment")).toMatchObject({
+      body: "Revised",
+      edited: true,
+    });
+    // Older payloads omit the marker; they must default to unedited instead
+    // of falling back to the timestamp comparison.
+    expect(listed.find((comment) => comment.id === "remote-legacy-comment")?.edited).toBe(false);
   });
 
   it("applies a note and its comment from the same page without skipping", async () => {

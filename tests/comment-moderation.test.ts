@@ -72,21 +72,27 @@ describe("comment permissions", () => {
     expect(listed).toMatchObject({ canEdit: true, canDelete: true });
   });
 
-  it("treats legacy comments without an author id as the owner's own", async () => {
+  it("keeps local legacy comments editable in the single-user workspace", async () => {
     const task = await seedTask();
     await insertComment(task.id, { id: "legacy", authorId: null, author: "Ada" });
 
     const [listed] = await listComments(task.id, owner.id, test.db);
     expect(listed).toMatchObject({ authorId: null, canEdit: true, canDelete: true });
+
+    const updated = await updateComment("legacy", { body: "Updated" }, owner.id, test.db);
+    expect(updated.body).toBe("Updated");
+    await deleteComment("legacy", owner.id, test.db);
+    const [row] = await test.db.select().from(comments).where(eq(comments.id, "legacy"));
+    expect(row).toBeUndefined();
   });
 
-  it("flags another author's comment as owner-deletable but not editable", async () => {
+  it("flags another author's comment as neither editable nor deletable", async () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     const task = await seedTask();
     await insertComment(task.id, { id: "foreign", authorId: OTHER, author: "Someone Else" });
 
     const [listed] = await listComments(task.id, owner.id, test.db);
-    expect(listed).toMatchObject({ canEdit: false, canDelete: true });
+    expect(listed).toMatchObject({ canEdit: false, canDelete: false });
   });
 });
 
@@ -104,14 +110,21 @@ describe("editing comments", () => {
     expect(listed).toMatchObject({ body: "Revised" });
   });
 
-  it("rejects editing another author's comment", async () => {
+  it("rejects editing another author's comment without changing it", async () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     const task = await seedTask();
-    await insertComment(task.id, { id: "foreign", authorId: OTHER });
+    await insertComment(task.id, {
+      id: "foreign",
+      authorId: OTHER,
+      body: "Original body",
+    });
 
     await expect(
       updateComment("foreign", { body: "Hijacked" }, owner.id, test.db),
     ).rejects.toMatchObject({ status: 403 });
+
+    const [row] = await test.db.select().from(comments).where(eq(comments.id, "foreign"));
+    expect(row).toMatchObject({ body: "Original body" });
   });
 });
 
@@ -154,18 +167,24 @@ describe("deleting comments", () => {
     expect(afterReply).toHaveLength(0);
   });
 
-  it("lets the owner delete another author's comment", async () => {
+  it("rejects deleting another author's comment and preserves it", async () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     const task = await seedTask();
-    await insertComment(task.id, { id: "foreign", authorId: OTHER });
+    await insertComment(task.id, {
+      id: "foreign",
+      authorId: OTHER,
+      body: "Keep me",
+    });
 
-    await deleteComment("foreign", owner.id, test.db);
+    await expect(deleteComment("foreign", owner.id, test.db)).rejects.toMatchObject({
+      status: 403,
+    });
 
     const [row] = await test.db.select().from(comments).where(eq(comments.id, "foreign"));
-    expect(row).toBeUndefined();
+    expect(row).toMatchObject({ body: "Keep me" });
   });
 
-  it("rejects deleting when neither author nor owner", async () => {
+  it("rejects deleting when the caller cannot access the board", async () => {
     process.env.MASAR_SYNC_USER_ID = ME;
     const task = await seedTask();
     await insertComment(task.id, { id: "foreign", authorId: OTHER });
@@ -179,9 +198,8 @@ describe("deleting comments", () => {
 
 /**
  * Shared-project scenarios: the workspace user is a member of a project the
- * premium API shares with them. Their cached membership role decides comment
- * moderation — authors may always act on their own comments, but only the
- * project owner may delete another author's comment.
+ * premium API shares with them. Comment mutations are author-only regardless
+ * of the member's project role.
  */
 async function seedSharedTask(role: "owner" | "editor" | "viewer") {
   process.env.MASAR_SYNC_USER_ID = ME;
@@ -206,53 +224,107 @@ async function seedSharedTask(role: "owner" | "editor" | "viewer") {
   return task;
 }
 
-describe("comment moderation in shared projects", () => {
+describe("comment ownership in shared projects", () => {
   afterEach(async () => {
     await test.client.execute("delete from project_memberships");
   });
 
-  it("a member can act on their own comments but not delete another author's", async () => {
+  it("an editor can act on their own comments but not another author's", async () => {
     const task = await seedSharedTask("editor");
     const own = await createComment({ taskId: task.id }, { body: "Mine" }, owner.id, test.db);
     await insertComment(task.id, { id: "foreign", authorId: OTHER, author: "Someone Else" });
 
-    const [listedOwn, listedForeign] = (await listComments(task.id, owner.id, test.db)).sort(
-      (a, _b) => (a.id === own.id ? -1 : 1),
-    );
-    expect(listedOwn).toMatchObject({ canEdit: true, canDelete: true });
-    expect(listedForeign).toMatchObject({ canEdit: false, canDelete: false });
+    const listed = await listComments(task.id, owner.id, test.db);
+    expect(listed.find((row) => row.id === own.id)).toMatchObject({
+      canEdit: true,
+      canDelete: true,
+    });
+    expect(listed.find((row) => row.id === "foreign")).toMatchObject({
+      canEdit: false,
+      canDelete: false,
+    });
 
     await expect(deleteComment("foreign", owner.id, test.db)).rejects.toMatchObject({
       status: 403,
     });
   });
 
-  it("a viewer can comment and moderate their own comments only", async () => {
+  it("a viewer can act on their own comments only", async () => {
     const task = await seedSharedTask("viewer");
     const own = await createComment({ taskId: task.id }, { body: "Mine" }, owner.id, test.db);
     await insertComment(task.id, { id: "foreign", authorId: OTHER, author: "Someone Else" });
 
     const listed = await listComments(task.id, owner.id, test.db);
-    const listedOwn = listed.find((row) => row.id === own.id);
-    const listedForeign = listed.find((row) => row.id === "foreign");
-    expect(listedOwn).toMatchObject({ canEdit: true, canDelete: true });
-    expect(listedForeign).toMatchObject({ canEdit: false, canDelete: false });
+    expect(listed.find((row) => row.id === own.id)).toMatchObject({
+      canEdit: true,
+      canDelete: true,
+    });
+    expect(listed.find((row) => row.id === "foreign")).toMatchObject({
+      canEdit: false,
+      canDelete: false,
+    });
 
     await expect(
       updateComment("foreign", { body: "Hijacked" }, owner.id, test.db),
     ).rejects.toMatchObject({ status: 403 });
   });
 
-  it("a project owner member may delete any comment", async () => {
+  it("a project owner cannot edit or delete another author's comment", async () => {
     const task = await seedSharedTask("owner");
-    await insertComment(task.id, { id: "foreign", authorId: OTHER, author: "Someone Else" });
+    await insertComment(task.id, {
+      id: "foreign",
+      authorId: OTHER,
+      author: "Someone Else",
+      body: "Not yours",
+    });
 
     const [listed] = await listComments(task.id, owner.id, test.db);
-    expect(listed).toMatchObject({ canEdit: false, canDelete: true });
+    expect(listed).toMatchObject({ canEdit: false, canDelete: false });
 
-    await deleteComment("foreign", owner.id, test.db);
+    await expect(
+      updateComment("foreign", { body: "Hijacked" }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(deleteComment("foreign", owner.id, test.db)).rejects.toMatchObject({
+      status: 403,
+    });
+
     const [row] = await test.db.select().from(comments).where(eq(comments.id, "foreign"));
+    expect(row).toMatchObject({ body: "Not yours", deleted: false });
+  });
+
+  it("a project owner can edit and delete their own shared comment", async () => {
+    const task = await seedSharedTask("owner");
+    const own = await createComment({ taskId: task.id }, { body: "Draft" }, owner.id, test.db);
+
+    const updated = await updateComment(own.id, { body: "Revised" }, owner.id, test.db);
+    expect(updated).toMatchObject({ body: "Revised", canEdit: true, canDelete: true });
+
+    await deleteComment(own.id, owner.id, test.db);
+    const [row] = await test.db.select().from(comments).where(eq(comments.id, own.id));
     expect(row).toBeUndefined();
+  });
+
+  it("denies mutating legacy comments in shared projects when authorship is unknown", async () => {
+    const task = await seedSharedTask("owner");
+    await insertComment(task.id, {
+      id: "legacy-shared",
+      authorId: null,
+      author: "Old Author",
+      body: "Legacy body",
+    });
+
+    const [listed] = await listComments(task.id, owner.id, test.db);
+    expect(listed).toMatchObject({ canEdit: false, canDelete: false });
+
+    await expect(
+      updateComment("legacy-shared", { body: "Hijacked" }, owner.id, test.db),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(deleteComment("legacy-shared", owner.id, test.db)).rejects.toMatchObject({
+      status: 403,
+    });
+
+    const [row] = await test.db.select().from(comments).where(eq(comments.id, "legacy-shared"));
+    expect(row).toMatchObject({ body: "Legacy body", deleted: false });
   });
 });
 
@@ -269,6 +341,22 @@ describe("edited flag", () => {
 
     const [listed] = await listComments(task.id, owner.id, test.db);
     expect(listed).toMatchObject({ body: "Revised", edited: true });
+  });
+
+  it("keeps untouched comments unedited after reload and ignores no-op updates", async () => {
+    process.env.MASAR_SYNC_USER_ID = ME;
+    process.env.MASAR_SYNC_USER_NAME = "Ada Lovelace";
+    const task = await seedTask();
+    const created = await createComment({ taskId: task.id }, { body: "Draft" }, owner.id, test.db);
+    expect(created.edited).toBe(false);
+
+    const [listed] = await listComments(task.id, owner.id, test.db);
+    expect(listed).toMatchObject({ body: "Draft", edited: false });
+
+    const unchanged = await updateComment(created.id, { body: "Draft" }, owner.id, test.db);
+    expect(unchanged.edited).toBe(false);
+    const [reloaded] = await listComments(task.id, owner.id, test.db);
+    expect(reloaded).toMatchObject({ body: "Draft", edited: false });
   });
 
   it("never flags a soft-deleted parent as edited", async () => {

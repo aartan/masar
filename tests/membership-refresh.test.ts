@@ -48,9 +48,9 @@ function snapshot(members: Array<ReturnType<typeof member>>) {
   };
 }
 
-async function seedMembership(role: "editor" | "viewer") {
+async function seedMembership(role: "editor" | "viewer", projectId = "project-1") {
   await test.db.insert(projectMemberships).values({
-    projectId: "project-1",
+    projectId,
     userId: ME,
     role,
     name: "Ada Lovelace",
@@ -82,8 +82,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function refresh() {
-  return app.request("http://localhost/api/projects/project-1/members/refresh", {
+async function refresh(projectId = "project-1") {
+  return app.request(`http://localhost/api/projects/${projectId}/members/refresh`, {
     method: "POST",
     headers: { "content-type": "application/json" },
   });
@@ -155,13 +155,13 @@ describe("membership refresh route", () => {
   });
 
   it("flips the local write gate after a demotion refresh", async () => {
-    await seedMembership("editor");
     // Editor can create content...
     const { createProject } = await import("@/lib/server/projects");
     const { createBoard } = await import("@/lib/server/boards");
     const { createColumn } = await import("@/lib/server/columns");
     const { createTask, updateTask } = await import("@/lib/server/tasks");
     const project = await createProject({ name: "Gated" }, LOCAL_USER_ID, test.db);
+    await seedMembership("editor", project.id);
     const board = await createBoard(
       { name: "Board", projectId: project.id },
       LOCAL_USER_ID,
@@ -177,7 +177,7 @@ describe("membership refresh route", () => {
 
     // ...until the authoritative refresh demotes them to viewer.
     listAssignmentDirectoryMock.mockResolvedValue(snapshot([member("viewer")]));
-    await refresh();
+    await refresh(project.id);
     await expect(
       updateTask(task.id, { title: "Nope" }, LOCAL_USER_ID, test.db),
     ).rejects.toMatchObject({ status: 403 });

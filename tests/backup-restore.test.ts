@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { exportWorkspace } from "@/backup/export";
 import { parseBackup, type BackupFile } from "@/backup/format";
 import { restoreWorkspace } from "@/backup/restore";
-import { boards, projects, taskDrafts, tasks } from "@/db/schema";
+import { boards, comments, projects, taskDrafts, tasks } from "@/db/schema";
 import { getDb } from "@/db";
 import { getLocalUser } from "@/lib/server/desktop";
 import { deriveTaskCode } from "@/lib/server/task-codes";
@@ -116,6 +116,21 @@ describe("restoreWorkspace", () => {
     expect(task?.ownerId).toBe("deleted-remote-owner");
     const reExported = parseBackup(await exportWorkspace(test.client));
     expect(reExported.workspace.tasks[0]?.owner_id).toBe("deleted-remote-owner");
+  });
+
+  it("round-trips the edited marker and treats old backups without it as unedited", async () => {
+    const backup = parseBackup(makeBackup());
+    backup.workspace.comments[0]!.edited = true;
+    await restoreWorkspace(backup);
+
+    const [restored] = await test.db.select().from(comments).where(eq(comments.id, "comment-1"));
+    expect(restored?.edited).toBe(true);
+    const reExported = parseBackup(await exportWorkspace(test.client));
+    expect(reExported.workspace.comments[0]?.edited).toBe(true);
+
+    await restoreWorkspace(parseBackup(makeBackup()));
+    const [legacy] = await test.db.select().from(comments).where(eq(comments.id, "comment-1"));
+    expect(legacy?.edited).toBe(false);
   });
 
   it("restores old backups without owner_id as unowned", async () => {

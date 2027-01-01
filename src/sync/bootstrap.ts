@@ -96,7 +96,7 @@ export async function bootstrapChanges(tx: Transaction): Promise<void> {
      select 'comment', id, 0,
        json_object('id', id, 'task_id', task_id, 'whiteboard_id', whiteboard_id, 'note_id', note_id,
                    'author', author, 'author_id', author_id, 'parent_id', parent_id,
-                   'body', body, 'deleted', deleted,
+                   'body', body, 'deleted', deleted, 'edited', edited,
                    'created_at', created_at, 'updated_at', coalesce(updated_at, created_at)),
        coalesce(updated_at, created_at, unixepoch() * 1000)
      from comments

@@ -84,7 +84,14 @@ describe("comment collaboration columns migration", () => {
     const columns = await fixture.client
       .execute("PRAGMA table_info(comments)")
       .then((result) => result.rows.map((row) => String(row.name)));
-    for (const name of ["author_id", "parent_id", "deleted", "whiteboard_id", "note_id"]) {
+    for (const name of [
+      "author_id",
+      "parent_id",
+      "deleted",
+      "whiteboard_id",
+      "note_id",
+      "edited",
+    ]) {
       expect(columns).toContain(name);
     }
 
@@ -99,6 +106,7 @@ describe("comment collaboration columns migration", () => {
       whiteboardId: null,
       noteId: null,
       deleted: false,
+      edited: false,
     });
   });
 
@@ -144,6 +152,20 @@ describe("comment collaboration columns migration", () => {
       whiteboard_id: null,
       note_id: null,
       deleted: 0,
+      edited: 0,
+    });
+
+    await fixture.client.execute(
+      "update comments set body = 'Revised', edited = 1 where id = 'new-comment'",
+    );
+    const updated = await fixture.client
+      .execute(
+        "select data from sync_changes where entity_type = 'comment' and entity_id = 'new-comment' order by id desc limit 1",
+      )
+      .then((result) => result.rows);
+    expect(JSON.parse(String(updated[0]!.data))).toMatchObject({
+      body: "Revised",
+      edited: 1,
     });
   });
 });

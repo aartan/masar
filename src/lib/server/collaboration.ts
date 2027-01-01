@@ -156,7 +156,7 @@ export async function workspaceRole(
   const [row] = await database
     .select({ role: projectMemberships.role })
     .from(projectMemberships)
-    .where(eq(projectMemberships.projectId, projectId) && eq(projectMemberships.userId, userId))
+    .where(and(eq(projectMemberships.projectId, projectId), eq(projectMemberships.userId, userId)))
     .limit(1);
   return (row?.role as CollaboratorRole | undefined) ?? null;
 }
@@ -334,7 +334,7 @@ export async function forgetMember(
   const [member] = await database
     .select({ name: projectMemberships.name })
     .from(projectMemberships)
-    .where(eq(projectMemberships.projectId, projectId) && eq(projectMemberships.userId, userId))
+    .where(and(eq(projectMemberships.projectId, projectId), eq(projectMemberships.userId, userId)))
     .limit(1);
   if (member) {
     await database
@@ -347,7 +347,7 @@ export async function forgetMember(
   }
   await database
     .delete(projectMemberships)
-    .where(eq(projectMemberships.projectId, projectId) && eq(projectMemberships.userId, userId));
+    .where(and(eq(projectMemberships.projectId, projectId), eq(projectMemberships.userId, userId)));
 }
 
 export interface PendingSharedProject {

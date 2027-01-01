@@ -74,7 +74,7 @@ export async function exportWorkspaceFrom(
   );
   const comments = await client.execute(
     `select id, task_id, whiteboard_id, note_id, author, author_id, parent_id, body, deleted,
-            created_at, updated_at
+            edited, created_at, updated_at
      from comments order by task_id, whiteboard_id, note_id, created_at, id`,
   );
   const whiteboards = await client.execute(
@@ -198,6 +198,7 @@ export async function exportWorkspaceFrom(
         parent_id: asNullableString(row.parent_id) ?? undefined,
         body: String(row.body),
         deleted: asNumber(row.deleted) === 1 || undefined,
+        edited: asBoolean(row.edited) || undefined,
         created_at: asNumber(row.created_at),
         updated_at: asNullableNumber(row.updated_at),
       })),

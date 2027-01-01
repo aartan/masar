@@ -10,7 +10,7 @@ import {
   assertOwnerEligible,
   listProjectAssignees,
 } from "@/lib/server/assignees";
-import { commentPermissions, isCommentProjectOwner } from "@/lib/server/comment-permissions";
+import { commentPermissionContext, commentPermissions } from "@/lib/server/comment-permissions";
 import { workspaceUserId } from "@/lib/server/collaboration";
 import type {
   Comment,
@@ -74,6 +74,7 @@ export function serializeComment(
     parentId?: string | null;
     body: string;
     deleted?: boolean;
+    edited?: boolean;
     createdAt: Date;
     updatedAt?: Date | null;
   },
@@ -90,9 +91,7 @@ export function serializeComment(
     body: row.body,
     deleted: row.deleted ?? false,
     createdAt: row.createdAt.toISOString(),
-    edited:
-      (row.updatedAt ?? row.createdAt).getTime() > row.createdAt.getTime() &&
-      !(row.deleted ?? false),
+    edited: Boolean(row.edited) && !(row.deleted ?? false),
     canEdit: permissions.canEdit,
     canDelete: permissions.canDelete,
   };
@@ -111,7 +110,7 @@ async function loadTaskDetail(
     .where(eq(boards.id, task.boardId))
     .limit(1);
 
-  const [subtaskRows, commentRows, images, dependencies, dependents, commentOwner] =
+  const [subtaskRows, commentRows, images, dependencies, dependents, commentContext] =
     await Promise.all([
       database
         .select()
@@ -126,7 +125,7 @@ async function loadTaskDetail(
       fetchTaskImages(taskId, database),
       fetchDependencyInfo(database, taskId, "outgoing"),
       fetchDependencyInfo(database, taskId, "incoming"),
-      isCommentProjectOwner(database, { taskId, whiteboardId: null, noteId: null }),
+      commentPermissionContext(database, { taskId, whiteboardId: null, noteId: null }),
     ]);
 
   return {
@@ -134,7 +133,7 @@ async function loadTaskDetail(
       ...task,
       subtasks: subtaskRows.map(serializeSubtask),
       comments: commentRows.map((row) =>
-        serializeComment(row, commentPermissions(row, commentOwner)),
+        serializeComment(row, commentPermissions(row, commentContext)),
       ),
       images,
       dependencies,

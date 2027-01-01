@@ -50,9 +50,9 @@ against their own workspace — the desktop wire protocol is unchanged.
   delete fan out tombstones; restore strips other-owned replicated rows from
   the payload and re-replicates authoritative rows afterwards.
 - Permissions are enforced during routing per entity type and role (viewers
-  may only push comments; editors may not mutate the project entity; owner
-  moderates comments); comment author identity is server-assigned and
-  author-scoped edit/delete is enforced at routing time.
+  may only push comments; editors may not mutate the project entity);
+  comment author identity is server-assigned and author-only edit/delete is
+  enforced at routing time regardless of project role.
 - Membership and invitations are server-authoritative (new tables and REST
   endpoints); the desktop holds a local membership cache for offline gating
   and never relies on UI-only enforcement.

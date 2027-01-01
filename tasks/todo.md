@@ -4,15 +4,20 @@ Source spec: spec/SPEC-ui-audit.md
 
 ## Phase 0: Impeccable integration
 
-- [ ] Task 1: Official install + generated-file inspection
+- [x] Task 1: Official install + generated-file inspection
   - Acceptance: `npx impeccable install --providers=claude,opencode --scope=project`
     completes; every generated file reviewed (skill, agents, settings.json hooks,
     opencode commands/skills, `.impeccable/`); hook commands/conditions/timeouts
     match the official config; no existing configuration was overwritten
   - Verify: file diff review; hook config checked line by line
   - Files: `.claude/**`, `.opencode/**`, `.impeccable/**`
+  - Note (deviation): the skill-bundle CDN (impeccable.style) is unreachable from
+    this machine; installed the identical pinned release (skill-v4.13.24 @
+    3218a37) via the official `npx impeccable link` + documented manual copy of
+    `.claude/agents`, `.claude/settings.json`. Files verified byte-identical to
+    the pinned checkout; engine 0.1.59 fetched and working.
 
-- [ ] Task 2: Git plumbing + telemetry off
+- [x] Task 2: Git plumbing + telemetry off
   - Acceptance: targeted `.gitignore` exceptions commit `.claude/skills/impeccable`
     without changing generated-symlink behaviour for other skills; impeccable's
     `.impeccable/` ignore block appended; `"telemetry": false` in
@@ -21,8 +26,10 @@ Source spec: spec/SPEC-ui-audit.md
     intended files
   - Verify: sync script run; `git status` review
   - Files: `.gitignore`, `.impeccable/config.json`
+  - Note: also excluded the vendored payload from eslint/prettier/lint-staged
+    (byte-identical-to-upstream convention, mirroring `.agents/skills/`).
 
-- [ ] Task 3: Discovery + detector verification
+- [x] Task 3: Discovery + detector verification
   - Acceptance: Claude Code structural discovery check passes (SKILL.md at
     `.claude/skills/impeccable/SKILL.md` with valid frontmatter; settings.json
     hook paths correct); OpenCode files present (`.opencode/skills/impeccable/`,
@@ -31,8 +38,12 @@ Source spec: spec/SPEC-ui-audit.md
     works with telemetry off
   - Verify: baseline output saved for the report; discovery checklist documented
   - Files: verification notes → `docs/ui-audit.md` (draft)
+  - Note: baseline `detect src/` = 0 pattern-rule findings (element rules need a
+    rendered page — Phase 1 URL scan); mutation check on a synthetic slop file
+    produced 3 findings (gradient-text, ai-color-palette ×2), proving the
+    detector fires; OpenCode discovery verified live (skill visible in harness).
 
-- [ ] Task 4: Document + commit
+- [x] Task 4: Document + commit
   - Acceptance: AGENTS.md gains an Impeccable section (install/update path,
     design-hook behaviour + one-time engine download, telemetry decision,
     OpenCode `/impeccable` command); Phase 0 committed as its own change
@@ -41,7 +52,7 @@ Source spec: spec/SPEC-ui-audit.md
 
 ## Checkpoint: After Tasks 1-4
 
-- [ ] Official install committed, hook enabled, telemetry off, baseline recorded,
+- [x] Official install committed, hook enabled, telemetry off, baseline recorded,
       all suites green
 
 ## Phase 1: Audit

@@ -91,7 +91,15 @@ export function BoardColumn({
   // repeated re-measurement of the sortable context.
   const sortableItems = React.useMemo(() => tasks.map((task) => task.id), [tasks]);
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
     id: `col:${column.id}`,
     data: { type: "column", columnId: column.id },
     disabled: dragDisabled,
@@ -125,6 +133,14 @@ export function BoardColumn({
       ? `${tasks.length}/${totalTaskCount}`
       : `${totalTaskCount}`;
 
+  function getReorderHint(): string | undefined {
+    if (!dragDisabled) return `Drag to reorder ${column.name}`;
+    if (readOnly) return undefined;
+    if (filtersActive) return "Clear filters to reorder columns";
+    if (selectionMode) return "Exit selection mode to reorder columns";
+    return "Column order is being saved";
+  }
+
   return (
     <section
       ref={setNodeRef}
@@ -135,39 +151,53 @@ export function BoardColumn({
       data-column-id={column.id}
       aria-label={`${column.name} column`}
       className={cn(
-        "flex h-full w-[84vw] max-w-[316px] shrink-0 snap-start flex-col rounded-2xl border border-border/60 bg-muted/35 dark:border-border dark:bg-muted/20 transition-[box-shadow,opacity] sm:w-[300px]",
-        isDragging && "z-20 opacity-60 shadow-float",
+        "flex h-full w-[84vw] max-w-[316px] shrink-0 snap-start flex-col rounded-2xl border border-border/60 bg-muted/35 transition-[box-shadow,opacity] dark:border-border dark:bg-muted/20 sm:w-[300px]",
+        isDragging && "z-20 opacity-70 shadow-float",
         isOver && "ring-2 ring-primary/60",
       )}
     >
-      <header className="flex items-center gap-1 px-2.5 pt-2.5 pb-1.5">
-        <button
-          type="button"
-          className={cn(
-            "grid size-5 shrink-0 cursor-grab place-items-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/column:opacity-100 hover:bg-accent hover:text-muted-foreground focus-visible:opacity-100 active:cursor-grabbing sm:group-hover/column:opacity-100",
-            dragDisabled && "cursor-not-allowed",
+      <header className="group/header flex items-center gap-1 px-2.5 pt-2.5 pb-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <button
+            ref={setActivatorNodeRef}
+            type="button"
+            className={cn(
+              "group/drag grid size-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-60",
+              dragDisabled ? "cursor-not-allowed" : "cursor-grab touch-none active:cursor-grabbing",
+            )}
+            aria-label={`Reorder ${column.name} column`}
+            title={getReorderHint()}
+            {...attributes}
+            {...listeners}
+            disabled={dragDisabled}
+          >
+            <GripVertical
+              data-column-drag-handle=""
+              className={cn(
+                "size-3.5 transition-[color,opacity]",
+                isDragging
+                  ? "opacity-100"
+                  : "opacity-0 group-hover/header:opacity-100 group-focus-visible/drag:opacity-100 pointer-coarse:opacity-100",
+                dragDisabled
+                  ? "text-muted-foreground/30"
+                  : "text-muted-foreground/55 group-hover/header:text-muted-foreground",
+              )}
+            />
+          </button>
+          {column.isDone ? (
+            <CheckCircle2 className="size-3.5 shrink-0 text-primary/70" />
+          ) : (
+            <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/25" />
           )}
-          aria-label={`Reorder ${column.name} column`}
-          title={dragDisabled ? "Clear filters to reorder columns" : `Reorder ${column.name}`}
-          {...attributes}
-          {...listeners}
-          disabled={dragDisabled}
-        >
-          <GripVertical className="size-3.5" />
-        </button>
-        {column.isDone ? (
-          <CheckCircle2 className="size-3.5 shrink-0 text-primary/70" />
-        ) : (
-          <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/25" />
-        )}
-        <h3 className="truncate text-[12.5px] font-semibold tracking-[-0.01em] text-foreground/90">
-          {column.name}
-        </h3>
-        <span className="ml-0.5 rounded-full bg-foreground/5 px-1.5 py-px text-[10px] font-medium tabular-nums text-muted-foreground">
-          {countLabel}
-        </span>
+          <h3 className="truncate text-[12.5px] font-semibold tracking-[-0.01em] text-foreground/90">
+            {column.name}
+          </h3>
+          <span className="ms-0.5 shrink-0 rounded-full bg-foreground/5 px-1.5 py-px text-[10px] font-medium tabular-nums text-muted-foreground">
+            {countLabel}
+          </span>
+        </div>
         {!readOnly && (
-          <div className="ml-auto flex items-center gap-0.5">
+          <div className="ms-auto flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => onOpenNewTask(column.id)}

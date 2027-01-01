@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { ApiError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/api";
 import {
   acceptInvite,
+  cachedCollaboratorProjectIds,
   cachedInvites,
   cachedMembers,
   cachedProjectRoles,
@@ -237,6 +238,7 @@ collaborationRoutes.get("/shared-projects", async (_c) => {
     const db = getDb();
     return jsonOk({
       projectIds: await cachedSharedProjectIds(db),
+      collaboratorProjectIds: await cachedCollaboratorProjectIds(db),
       pendingProjects: await pendingSharedProjects(db),
       roles: await cachedProjectRoles(db),
     });

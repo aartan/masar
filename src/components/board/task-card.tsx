@@ -6,7 +6,6 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   Check,
   Copy,
-  GripVertical,
   Image as ImageIcon,
   ListChecks,
   MessageSquare,
@@ -69,15 +68,7 @@ export function TaskCard({
   onDelete: () => void;
   onToggleSelect?: () => void;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: "task", taskId: task.id, columnId: task.columnId },
     disabled: disabled || selectionMode,
@@ -139,27 +130,11 @@ export function TaskCard({
         </div>
         {!readOnly && !selectionMode && (
           <div
-            className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            className="flex shrink-0 items-center opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
             onClick={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
-            <button
-              ref={setActivatorNodeRef}
-              type="button"
-              className={cn(
-                "grid size-5 cursor-grab place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing",
-                disabled && "cursor-not-allowed opacity-30",
-              )}
-              aria-label={`Drag task: ${task.title}`}
-              title={disabled ? "Clear filters to reorder tasks" : "Drag to move or reorder"}
-              onPointerDown={(event) => event.stopPropagation()}
-              {...attributes}
-              {...listeners}
-              disabled={disabled}
-            >
-              <GripVertical className="size-3.5" />
-            </button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button

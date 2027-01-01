@@ -35,6 +35,7 @@ describe("useSharedProjects loading state", () => {
       if (path === "/api/shared-projects") {
         return {
           projectIds: ["p1"],
+          collaboratorProjectIds: ["p1"],
           pendingProjects: [],
           roles: [{ projectId: "p1", role: "editor" }],
         };
@@ -46,9 +47,11 @@ describe("useSharedProjects loading state", () => {
 
     expect(result.current.loaded).toBe(false);
     expect(result.current.sharedProjectIds.size).toBe(0);
+    expect(result.current.collaboratorProjectIds.size).toBe(0);
 
     await waitFor(() => expect(result.current.loaded).toBe(true));
     expect(result.current.roles.get("p1")).toBe("editor");
+    expect(result.current.collaboratorProjectIds.has("p1")).toBe(true);
     unmount();
   });
 
@@ -73,6 +76,7 @@ describe("useSharedProjects loading state", () => {
       if (path === "/api/shared-projects") {
         return {
           projectIds: ["p1"],
+          collaboratorProjectIds: ["p1"],
           pendingProjects: [],
           roles: [{ projectId: "p1", role: "viewer" }],
         };
@@ -96,6 +100,7 @@ describe("useSharedProjects loading state", () => {
     expect(after.current.loaded).toBe(true);
     expect(after.current.roles.get("p1")).toBe("viewer");
     expect(after.current.sharedProjectIds.has("p1")).toBe(true);
+    expect(after.current.collaboratorProjectIds.has("p1")).toBe(true);
     unmountAfter();
   });
 });

@@ -142,6 +142,75 @@ describe("useBoardHorizontalScroll", () => {
     expect(scroller.dataset.canRight).toBe("false");
   });
 
+  it("tracks RTL scroll edges and drag-pans in the correct direction", () => {
+    render(<BoardHarness />);
+    const scroller = getScroller();
+    scroller.style.direction = "rtl";
+    act(() => {
+      setGeometry(scroller, { clientWidth: 500, scrollWidth: 1200, scrollLeft: 0 });
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(scroller.dataset.overflow).toBe("true");
+    expect(scroller.dataset.canLeft).toBe("true");
+    expect(scroller.dataset.canRight).toBe("false");
+
+    act(() => {
+      scroller.scrollLeft = -700;
+      fireEvent.scroll(scroller);
+    });
+    expect(scroller.dataset.canLeft).toBe("false");
+    expect(scroller.dataset.canRight).toBe("true");
+
+    act(() => {
+      scroller.scrollLeft = 0;
+      fireEvent.scroll(scroller);
+    });
+    fireEvent.pointerDown(scroller, {
+      pointerType: "mouse",
+      button: 0,
+      pointerId: 1,
+      clientX: 300,
+      clientY: 100,
+    });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 460, clientY: 100 });
+    expect(scroller.scrollLeft).toBe(-160);
+    expect(scroller.dataset.panning).toBe("true");
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 460, clientY: 100 });
+
+    act(() => {
+      scroller.scrollLeft = 0;
+      fireEvent.scroll(scroller);
+    });
+    fireEvent.pointerDown(scroller, {
+      pointerType: "mouse",
+      button: 0,
+      pointerId: 2,
+      clientX: 300,
+      clientY: 100,
+    });
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 220, clientY: 100 });
+    expect(scroller.scrollLeft).toBe(0);
+    fireEvent.pointerUp(window, { pointerId: 2, clientX: 220, clientY: 100 });
+  });
+
+  it("scrolls toward logical columns with the wheel in RTL", () => {
+    render(<BoardHarness />);
+    const scroller = getScroller();
+    scroller.style.direction = "rtl";
+    setGeometry(scroller, {
+      clientWidth: 500,
+      clientHeight: 500,
+      scrollWidth: 1600,
+      scrollLeft: 0,
+    });
+    const event = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+    act(() => {
+      scroller.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(scroller.scrollLeft).toBe(-120);
+  });
+
   it("re-measures when its content key changes without another scroll event", async () => {
     const { rerender } = render(<BoardHarness contentKey={2} />);
     const scroller = getScroller();

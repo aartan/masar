@@ -10,7 +10,6 @@ Change procedure: update the server code, tests, and the canonical file first;
 then copy the canonical file here, update this repo's client and tests, and
 land both changes in the same coordination window. A drift between the two
 copies, or between either copy and the code, breaks sync in production.
-the code breaks sync in production.
 
 ## Basics
 
@@ -189,22 +188,23 @@ All collaboration endpoints require a session; acting endpoints additionally
 require the `sync` entitlement. The server enforces membership and roles
 authoritatively — the desktop's UI gating is cosmetic.
 
-| Method | Path                                               | Body                                         | Notes                                                                                                                                                                                                                        |
-| ------ | -------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/v1/projects/:projectId/members`                  | —                                            | any member; returns `{ members: [{ userId, name, email, role, joinedAt }] }`                                                                                                                                                 |
-| GET    | `/v1/projects/:projectId/assignment-directory`     | —                                            | any member; active members plus assigned identities as active/former/deleted; identities carry `imageUrl` (relative `/v1/images/<imageId>` or null); deleted identities carry no profile data (`name: null, imageUrl: null`) |
-| POST   | `/v1/projects/:projectId/invites`                  | `{ email, role }` (role: `editor`\|`viewer`) | owner only; one pending invite per (project, email); 7-day expiry                                                                                                                                                            |
-| GET    | `/v1/projects/:projectId/invites`                  | —                                            | owner only                                                                                                                                                                                                                   |
-| DELETE | `/v1/projects/:projectId/invites/:inviteId`        | —                                            | owner only (cancel)                                                                                                                                                                                                          |
-| POST   | `/v1/projects/:projectId/invites/:inviteId/resend` | —                                            | owner only; resets expiry                                                                                                                                                                                                    |
-| PATCH  | `/v1/projects/:projectId/members/:userId`          | `{ role }`                                   | owner only; owner role only via transfer                                                                                                                                                                                     |
-| DELETE | `/v1/projects/:projectId/members/:userId`          | —                                            | owner (remove) or self (leave); owners cannot be removed or leave                                                                                                                                                            |
-| POST   | `/v1/projects/:projectId/transfer`                 | `{ newOwnerUserId }`                         | owner only; recipient must be a member with an active subscription; previous owner becomes editor                                                                                                                            |
-| GET    | `/v1/invites`                                      | —                                            | pending invites addressed to the caller                                                                                                                                                                                      |
-| POST   | `/v1/invites/:inviteId/accept`                     | —                                            | requires entitlement; only the matching account may claim; acceptance replicates the project into the caller's workspace                                                                                                     |
-| POST   | `/v1/invites/:inviteId/decline`                    | —                                            | matching account only                                                                                                                                                                                                        |
-| GET    | `/v1/notifications?limit&offset`                   | —                                            | recipient-scoped, deduplicated                                                                                                                                                                                               |
-| GET    | `/v1/capabilities`                                 | —                                            | `{ collaboration: true }` feature gate                                                                                                                                                                                       |
+| Method | Path                                               | Body                                               | Notes                                                                                                                                                                                                                        |
+| ------ | -------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/v1/projects/:projectId/members`                  | —                                                  | any member; returns `{ members: [{ userId, name, email, role, joinedAt }] }`                                                                                                                                                 |
+| GET    | `/v1/projects/:projectId/assignment-directory`     | —                                                  | any member; active members plus assigned identities as active/former/deleted; identities carry `imageUrl` (relative `/v1/images/<imageId>` or null); deleted identities carry no profile data (`name: null, imageUrl: null`) |
+| POST   | `/v1/projects/:projectId/invites`                  | `{ email, role }` (role: `editor`\|`viewer`)       | owner only; one pending invite per (project, email); 7-day expiry                                                                                                                                                            |
+| GET    | `/v1/projects/:projectId/invites`                  | —                                                  | owner only                                                                                                                                                                                                                   |
+| DELETE | `/v1/projects/:projectId/invites/:inviteId`        | —                                                  | owner only (cancel)                                                                                                                                                                                                          |
+| POST   | `/v1/projects/:projectId/invites/:inviteId/resend` | —                                                  | owner only; resets expiry                                                                                                                                                                                                    |
+| PATCH  | `/v1/projects/:projectId/members/:userId`          | `{ role }`                                         | owner only; owner role only via transfer                                                                                                                                                                                     |
+| DELETE | `/v1/projects/:projectId/members/:userId`          | —                                                  | owner (remove) or self (leave); owners cannot be removed or leave                                                                                                                                                            |
+| POST   | `/v1/projects/:projectId/transfer`                 | `{ newOwnerUserId }`                               | owner only; recipient must be a member with an active subscription; previous owner becomes editor                                                                                                                            |
+| GET    | `/v1/invites`                                      | —                                                  | pending invites addressed to the caller                                                                                                                                                                                      |
+| POST   | `/v1/invites/:inviteId/accept`                     | —                                                  | requires entitlement; only the matching account may claim; acceptance replicates the project into the caller's workspace                                                                                                     |
+| POST   | `/v1/invites/:inviteId/decline`                    | —                                                  | matching account only                                                                                                                                                                                                        |
+| GET    | `/v1/notifications?limit&offset`                   | —                                                  | recipient-scoped, deduplicated; returns `{ notifications, dismissedInviteIds }`; dismissed rows are omitted and each row carries `read`                                                                                      |
+| POST   | `/v1/notifications/state`                          | `{ readIds?, dismissedIds?, dismissedInviteIds? }` | authenticated recipient only; monotonic set-once state, unknown/foreign ids ignored                                                                                                                                          |
+| GET    | `/v1/capabilities`                                 | —                                                  | `{ collaboration: true, notificationState: true }` feature gate; older servers omit `notificationState`                                                                                                                      |
 
 Exactly one owner per project is a database invariant (partial unique index).
 Deleting an account that owns shared projects is rejected with 409
@@ -271,6 +271,27 @@ transaction as the accepted task change and ping recipients post-commit.
 Notification row writes are best-effort and isolated to a savepoint: a failed
 notification insert never rolls back the accepted sync change or membership
 lifecycle mutation.
+
+### Notification state
+
+Delivery rows are immutable; read and dismissed state lives in a separate
+per-account store and is independent of delivery generation and dedupe.
+`GET /v1/notifications` resolves that state for the authenticated recipient in
+the same response, omits dismissed notifications, marks read rows with
+`read`, and returns `dismissedInviteIds` independently of notification
+pagination or retention, and invitation-identity dismissal also suppresses its
+remote notification row. Invitation dismissal suppresses the notification only
+and never accepts, declines, or cancels the invitation; a later invitation has
+a new identity and appears normally.
+
+`POST /v1/notifications/state` is naturally idempotent and monotonic: reading
+and dismissal are set-once server-clock timestamps, never cleared or reversed,
+and `read` and `dismissed` remain independent. Unknown or foreign ids are
+ignored without affecting another account's state. Retrying a stale batch
+therefore cannot overwrite newer state or create notifications. Clients queue
+unconfirmed transitions offline and only remove them after a `2xx` response;
+older clients and servers fall back to local-only state because
+`notificationState` is absent from `/v1/capabilities`.
 
 ### Events (Server-Sent Events)`GET /v1/events` (session auth) streams lightweight triggers:
 

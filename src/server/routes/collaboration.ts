@@ -23,7 +23,7 @@ import {
 import { listProjectAssignees } from "@/lib/server/assignees";
 import {
   dismissNotifications,
-  listWithLocalState,
+  loadNotificationFeed,
   markNotificationsRead,
 } from "@/lib/server/notifications";
 import {
@@ -63,6 +63,10 @@ function premiumClient() {
   const client = collaborationClientFromEnv();
   if (!client) throw new ApiError("Could not reach the collaboration service.", 502);
   return client;
+}
+
+function optionalNotificationClient() {
+  return collaborationEnabled() ? collaborationClientFromEnv() : null;
 }
 
 collaborationRoutes.get("/collaboration/status", async (_c) => {
@@ -247,12 +251,15 @@ collaborationRoutes.get("/shared-projects", async (_c) => {
   }
 });
 
-/** Notifications come from the premium API; read/dismissed state is device-local. */
+/**
+ * Notifications come from the premium API. State-capable servers own read and
+ * dismissal state; the local service overlays unconfirmed changes and keeps
+ * the legacy local-only path against older servers.
+ */
 collaborationRoutes.get("/notifications", async (_c) => {
   try {
     const client = premiumClient();
-    const notifications = await client.listNotifications();
-    return jsonOk(await listWithLocalState(getDb(), notifications));
+    return jsonOk(await loadNotificationFeed(getDb(), client));
   } catch (error) {
     return handleRouteError(error);
   }
@@ -282,10 +289,10 @@ collaborationRoutes.post("/notifications/read-all", async (c) => {
       ids = input.ids;
     } else {
       const client = premiumClient();
-      const notifications = await client.listNotifications();
-      ids = notifications.map((notification) => notification.id);
+      const feed = await client.listNotifications();
+      ids = feed.notifications.map((notification) => notification.id);
     }
-    await markNotificationsRead(db, ids);
+    await markNotificationsRead(db, ids, { client: optionalNotificationClient() });
     return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);
@@ -298,7 +305,9 @@ collaborationRoutes.post("/notifications/dismiss-read", async (c) => {
     const input = await parseJsonBody(c.req.raw, notificationIdsSchema);
     // Dismissal is a separate dimension: the read set is never modified, so
     // a dismissed notification keeps its read status.
-    await dismissNotifications(db, input.ids ?? []);
+    await dismissNotifications(db, input.ids ?? [], null, {
+      client: optionalNotificationClient(),
+    });
     return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);
@@ -307,7 +316,9 @@ collaborationRoutes.post("/notifications/dismiss-read", async (c) => {
 
 collaborationRoutes.post("/notifications/:notificationId/read", async (c) => {
   try {
-    await markNotificationsRead(getDb(), [c.req.param("notificationId")]);
+    await markNotificationsRead(getDb(), [c.req.param("notificationId")], {
+      client: optionalNotificationClient(),
+    });
     return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);
@@ -340,7 +351,9 @@ collaborationRoutes.post("/notifications/:notificationId/dismiss", async (c) => 
     }
     // Dismissal never marks the notification as read: the two states stay
     // independent so dismissing unread mail is not the same as reading it.
-    await dismissNotifications(db, [notificationId], inviteId);
+    await dismissNotifications(db, [notificationId], inviteId, {
+      client: optionalNotificationClient(),
+    });
     return jsonOk({ ok: true });
   } catch (error) {
     return handleRouteError(error);

@@ -57,8 +57,11 @@ entitlement behaviour (membership retained).
 /v1/notifications`) rather than as sync entities — notifications are
   inherently online-originated data, and this avoids expanding the sync entity
   wire contract for them.
-- Read state is device-local for the initial release (unread badge is a local
-  concept; cross-device read-state sync is deferred).
+- Read and dismissed state is cloud-persisted per account and restored on a
+  fresh installation. The desktop keeps only a monotonic local overlay and a
+  durable pending queue; the premium API owns authoritative set-once state
+  (amending the initial device-local decision; see `masar-api`
+  `docs/decisions/0007-notification-state.md`).
 - Mention notifications are deferred; the model (actor + target + type) leaves
   room for them without redesign.
 

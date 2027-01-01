@@ -63,10 +63,23 @@ export interface RemoteNotification {
    */
   commentPreview?: string | null;
   createdAt: string;
+  /** Present on notification-state-capable servers; absent on older servers. */
+  read?: boolean;
+}
+
+export interface RemoteNotificationFeed {
+  notifications: RemoteNotification[];
+  dismissedInviteIds?: string[];
+}
+
+export interface NotificationStateUpdate {
+  readIds?: string[];
+  dismissedIds?: string[];
+  dismissedInviteIds?: string[];
 }
 
 export interface CollaborationClient {
-  capabilities(): Promise<{ collaboration: boolean }>;
+  capabilities(): Promise<{ collaboration: boolean; notificationState?: boolean }>;
   listMembers(projectId: string): Promise<RemoteMember[]>;
   listAssignmentDirectory(projectId: string): Promise<RemoteAssignmentSnapshot>;
   invite(projectId: string, email: string, role: InviteRole): Promise<void>;
@@ -76,7 +89,8 @@ export interface CollaborationClient {
   removeMember(projectId: string, userId: string): Promise<void>;
   transfer(projectId: string, newOwnerUserId: string): Promise<void>;
   listInvites(): Promise<RemoteInvite[]>;
-  listNotifications(): Promise<RemoteNotification[]>;
+  listNotifications(): Promise<RemoteNotificationFeed>;
+  applyNotificationState(update: NotificationStateUpdate): Promise<void>;
   acceptInvite(inviteId: string): Promise<void>;
   declineInvite(inviteId: string): Promise<void>;
 }
@@ -148,7 +162,7 @@ export function createCollaborationClient(config: {
   return {
     async capabilities() {
       const response = await sendJson("/v1/capabilities");
-      return (await response.json()) as { collaboration: boolean };
+      return (await response.json()) as { collaboration: boolean; notificationState?: boolean };
     },
     async listMembers(projectId) {
       const response = await sendJson(`/v1/projects/${encodeURIComponent(projectId)}/members`);
@@ -204,8 +218,17 @@ export function createCollaborationClient(config: {
     },
     async listNotifications() {
       const response = await sendJson("/v1/notifications?limit=100");
-      const payload = (await response.json()) as { notifications: RemoteNotification[] };
-      return payload.notifications;
+      const payload = (await response.json()) as RemoteNotificationFeed;
+      return {
+        notifications: payload.notifications,
+        dismissedInviteIds: payload.dismissedInviteIds ?? [],
+      };
+    },
+    async applyNotificationState(update) {
+      await sendJson("/v1/notifications/state", {
+        method: "POST",
+        body: JSON.stringify(update),
+      });
     },
     async acceptInvite(inviteId) {
       try {

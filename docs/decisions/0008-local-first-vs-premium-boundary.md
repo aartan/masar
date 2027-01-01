@@ -22,7 +22,8 @@ Repository responsibilities are split:
   boards, notes, whiteboards.
 - Local persistence machinery sync depends on: outbox capture, cursor,
   pull application, conflict application, backup/restore, revocation export.
-- Device-local UX state (notification read/dismissed state, UI gating).
+- Device-local UX state (UI gating, plus the account-scoped local pending
+  queue and monotonic overlay for cloud-owned notification state).
 - A clearly defined integration layer for premium capabilities: the
   loopback API (renderer/Hono), the premium wire client, and the Electron
   main process's sync engine.
@@ -31,7 +32,8 @@ Repository responsibilities are split:
 
 - Online synchronization authority: revision assignment, causal
   resolution, conflict storage, fan-out replication.
-- Collaboration: membership, invitations, revocation, roles.
+- Collaboration: membership, invitations, revocation, roles, and authoritative
+  per-account notification read/dismissed state.
 - Entitlements and subscription enforcement.
 - Notification generation, dedupe, delivery, recipient scoping.
 - Auth and session issuance.

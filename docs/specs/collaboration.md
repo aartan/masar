@@ -125,7 +125,8 @@ lightweight notification trigger for sync.
   each notification shows type, actor, context and timestamp.
 - Notifications are persisted server-side, scoped to the recipient, retrieved
   through the existing sync/polling mechanisms, and deduplicated against
-  retries/replays. Read state is device-local for the initial release.
+  retries/replays. Read and dismissed state is cloud-persisted per account,
+  monotonic, and restored on a fresh installation (API ADR 0007).
 - **Deferred** (designed-for, not built): @mention notifications, project
   activity feed, user presence, typing indicators, email and push
   notifications.

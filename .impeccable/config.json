@@ -1,3 +1,18 @@
 {
-  "telemetry": false
+  "telemetry": false,
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "kicker-above-heading",
+        "value": "*",
+        "files": [
+          "http://localhost:5173/"
+        ],
+        "createdAt": "2027-01-01T17:19:03.568Z",
+        "reason": "Intentional overview-specific date kicker (user-approved exception, 2027-01-01)"
+      }
+    ]
+  }
 }

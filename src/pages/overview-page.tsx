@@ -123,11 +123,13 @@ function OverviewContent({ data }: { data: DashboardData }) {
       <div className="page-pad mx-auto w-full max-w-[1220px] lg:py-10">
         <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="animate-rise">
-            <h1 className="font-display text-[28px] leading-tight font-semibold text-foreground sm:text-[32px]">
+            <p className="text-2xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+              {format(new Date(), "EEEE, MMMM d")}
+            </p>
+            <h1 className="font-display mt-2 text-[28px] leading-tight font-semibold text-foreground sm:text-[32px]">
               {greeting()}.
             </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-              {format(new Date(), "EEEE, MMMM d")} —{" "}
+            <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-muted-foreground">
               {data.totals.boards > 0
                 ? `A clear view of ${data.totals.boards} ${data.totals.boards === 1 ? "space" : "spaces"} and ${data.totals.open} open ${data.totals.open === 1 ? "task" : "tasks"}.`
                 : "Your workspace is ready for its first space."}

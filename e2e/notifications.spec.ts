@@ -1,6 +1,45 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { createProject, deleteProject, installDesktopBridge, uniqueName } from "./helpers";
+
+async function expectNotificationHeaderFits(page: Page) {
+  const content = page.locator('[data-slot="dropdown-menu-content"]');
+  await expect(content).toBeVisible();
+  await content.evaluate((element) =>
+    Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+
+  const contentBox = await content.boundingBox();
+  expect(contentBox).not.toBeNull();
+
+  const label = content.locator('[data-slot="dropdown-menu-label"]');
+  await expect(label).toBeVisible();
+  const labelBox = await label.boundingBox();
+  expect(labelBox).not.toBeNull();
+  expect(labelBox!.x).toBeGreaterThanOrEqual(contentBox!.x);
+  expect(labelBox!.x + labelBox!.width).toBeLessThanOrEqual(
+    contentBox!.x + contentBox!.width + 0.5,
+  );
+
+  for (const name of ["Mark all read", "Dismiss read"]) {
+    const button = content.getByRole("button", { name });
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(contentBox!.x);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(contentBox!.x + contentBox!.width + 0.5);
+  }
+
+  const overflow = await content.evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }));
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+}
 
 function notification(id: string, createdAt: string, read: boolean) {
   return {
@@ -92,6 +131,62 @@ test.describe("notification centre", () => {
       ).toBeVisible();
       await page.getByRole("alertdialog").getByRole("button", { name: "Dismiss read" }).click();
       await expect(page.getByText("No notifications yet.")).toBeVisible();
+    } finally {
+      await deleteProject(request, project.id);
+    }
+  });
+
+  test("keeps both header actions fully visible inside the popover", async ({ page, request }) => {
+    const project = await createProject(request, uniqueName("Notification header project"));
+    const now = new Date().toISOString();
+
+    await page.route("**/api/collaboration/status", (route) =>
+      route.fulfill({ json: { enabled: true } }),
+    );
+    await page.route("**/api/shared-projects", (route) =>
+      route.fulfill({ json: { projectIds: [project.id], pendingProjects: [], roles: [] } }),
+    );
+    await page.route("**/api/invites", (route) => route.fulfill({ json: { invites: [] } }));
+    await page.route("**/api/notifications", (route) =>
+      route.fulfill({
+        json: {
+          notifications: [notification("n-unread", now, false), notification("n-read", now, true)],
+        },
+      }),
+    );
+
+    try {
+      await installDesktopBridge(page, { syncPhase: "idle" });
+      await page.goto("/");
+
+      const trigger = page.getByRole("button", { name: /Notifications/ });
+      await trigger.click();
+      await expectNotificationHeaderFits(page);
+
+      await page.keyboard.press("Escape");
+      await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(0);
+
+      // A narrower popover must wrap the actions rather than clip them.
+      const narrowStyleId = "force-narrow-notification-popover";
+      await page.evaluate((id) => {
+        const style = document.createElement("style");
+        style.id = id;
+        style.textContent =
+          '[data-slot="dropdown-menu-content"] { width: 300px !important; max-width: 300px !important; }';
+        document.head.appendChild(style);
+      }, narrowStyleId);
+      await trigger.click();
+      await expectNotificationHeaderFits(page);
+      await page.keyboard.press("Escape");
+      await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(0);
+      await page.evaluate((id) => document.getElementById(id)?.remove(), narrowStyleId);
+
+      // At a phone viewport the popover shrinks to fit the screen.
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.getByRole("button", { name: "Open navigation" }).click();
+      const nav = page.getByRole("dialog", { name: "Navigation" });
+      await nav.getByRole("button", { name: /Notifications/ }).click();
+      await expectNotificationHeaderFits(page);
     } finally {
       await deleteProject(request, project.id);
     }

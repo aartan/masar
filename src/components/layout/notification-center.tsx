@@ -485,13 +485,14 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
         <DropdownMenuContent
           side={collapsed ? "right" : "top"}
           align={collapsed ? "end" : "start"}
-          className="w-[340px]"
+          collisionPadding={8}
+          className="w-[380px] max-w-[calc(100vw-1rem)]"
         >
-          <div className="flex items-center justify-between gap-2 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2">
             <DropdownMenuLabel className="px-0 py-0 text-[13px]">Notifications</DropdownMenuLabel>
             {/* -mr-2 compensates the trailing button's internal padding so its
                 content aligns with the header's 12px inset (2.3). */}
-            <div className="flex items-center gap-1 -mr-2">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1 -mr-2">
               {effectiveUnread > 0 && (
                 <Button
                   variant="ghost"

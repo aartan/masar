@@ -82,7 +82,7 @@ test("requesting a reset shows a loading state and the generic confirmation", as
   const status = page.getByRole("status").filter({ hasText: "Check your email" });
   await expect(status).toContainText("Check your email");
   await expect(status).toContainText(GENERIC_MESSAGE);
-  await expect(status.getByText(/The link expires after a short time/)).toBeVisible();
+  await expect(status.getByText(/The link expires soon/)).toBeVisible();
 
   const requested = await page.evaluate(() => (window as TestWindow).__resetEmail);
   expect(requested).toBe("person@example.test");

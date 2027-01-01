@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 interface SettingsSectionProps extends Omit<React.ComponentProps<"section">, "title"> {
   title: string;
   description?: string;
-  surfaceClassName?: string;
   children: React.ReactNode;
 }
 
@@ -16,7 +15,6 @@ interface SettingsSectionProps extends Omit<React.ComponentProps<"section">, "ti
 export function SettingsSection({
   title,
   description,
-  surfaceClassName,
   children,
   className,
   ...props
@@ -38,12 +36,7 @@ export function SettingsSection({
           </p>
         )}
       </div>
-      <div
-        className={cn(
-          "overflow-hidden rounded-xl border border-border/80 bg-card shadow-soft",
-          surfaceClassName,
-        )}
-      >
+      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-soft">
         {children}
       </div>
     </section>

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { DISCONNECTED_PREMIUM_STATUS, installDesktopBridge } from "./helpers";
+import { DISCONNECTED_PREMIUM_STATUS, installDesktopBridge, PNG } from "./helpers";
 
 const ACTIVE_STATUS = {
   connected: true,
@@ -77,7 +77,7 @@ type TestWindow = Window & {
 };
 
 function heading(page: Page, name: string | RegExp, level: 2 | 3) {
-  return page.getByRole("heading", { name, level });
+  return page.getByRole("heading", { name, level, exact: true });
 }
 
 test("validates sign in, signs in through the bridge and signs out", async ({ page }) => {
@@ -138,7 +138,7 @@ test("validates sign in, signs in through the bridge and signs out", async ({ pa
   await expect(page.getByText("ada@example.test", { exact: true })).toBeVisible();
   await expect(heading(page, "Account", 2)).toBeVisible();
   await expect(heading(page, "Import & Export", 2)).toBeVisible();
-  await expect(heading(page, "Danger zone", 2)).toBeVisible();
+  await expect(heading(page, "Delete account", 2)).toBeVisible();
   await expect(page.getByRole("link", { name: "Delete account" })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as TestWindow).__accountCalls?.sync ?? 0))
@@ -148,8 +148,16 @@ test("validates sign in, signs in through the bridge and signs out", async ({ pa
   expect(calls?.login).toEqual([{ email: "ada@example.test", password: "correct-horse" }]);
 
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(heading(page, "Cloud Sync", 2)).toBeVisible();
-  await expect(heading(page, "Danger zone", 2)).toHaveCount(0);
+  await expect(heading(page, "Account", 2)).toBeVisible();
+  const signInDescription =
+    "Sign in to sync your workspace across devices and access your cloud subscription.";
+  const registerDescription =
+    "Create an account to enable cloud sync and access your workspace across devices.";
+  await expect(page.getByText(signInDescription)).toBeVisible();
+  await page.getByRole("button", { name: "Register", exact: true }).click();
+  await expect(page.getByText(registerDescription)).toBeVisible();
+  await expect(page.getByText(signInDescription)).toHaveCount(0);
+  await expect(heading(page, "Delete account", 2)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Delete account" })).toHaveCount(0);
   expect(await page.evaluate(() => (window as TestWindow).__accountCalls?.logout)).toBe(1);
 });
@@ -274,7 +282,7 @@ test("imports local work, refreshes status and opens billing actions", async ({ 
   await expect(page.getByText("Account status refreshed")).toBeVisible();
 
   await page.getByRole("button", { name: "Manage billing" }).click();
-  await expect(page.getByRole("status")).toContainText("Complete the secure Stripe step");
+  await expect(page.getByRole("status")).toContainText("Finish billing in your browser");
 
   await page.getByRole("button", { name: "Subscribe" }).click();
   await expect
@@ -297,4 +305,55 @@ test("shows the deleted notice and removes the query string", async ({ page }) =
     "Your Masar account and all synced data were permanently deleted.",
   );
   await expect(heading(page, "Sign in", 3)).toBeVisible();
+});
+
+test("opens the profile picture picker from the avatar by mouse and keyboard", async ({ page }) => {
+  await installDesktopBridge(page, { premiumStatus: ACTIVE_STATUS });
+  await page.goto("/account");
+
+  const trigger = page.getByRole("button", { name: "Upload profile picture" });
+  await expect(trigger).toBeVisible();
+  await expect(page.getByText("Changes sync automatically while you're signed in.")).toHaveCount(0);
+  await expect(page.getByText(/JPG, PNG or WebP/)).toHaveCount(0);
+
+  const [mouseChooser] = await Promise.all([page.waitForEvent("filechooser"), trigger.click()]);
+  await mouseChooser.setFiles({
+    name: "avatar.png",
+    mimeType: "image/png",
+    buffer: PNG,
+  });
+  await expect(page.getByText("New picture selected.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Choose a different profile picture" }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  const resetTrigger = page.getByRole("button", { name: "Upload profile picture" });
+  await resetTrigger.focus();
+  const [keyboardChooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.keyboard.press("Enter"),
+  ]);
+  await keyboardChooser.setFiles({
+    name: "avatar-2.png",
+    mimeType: "image/png",
+    buffer: PNG,
+  });
+  await expect(page.getByText("New picture selected.")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(resetTrigger).toBeVisible();
+
+  const [invalidChooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    resetTrigger.click(),
+  ]);
+  await invalidChooser.setFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("not an image"),
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    "Only JPG, PNG and WebP images are accepted.",
+  );
+  await expect(page.getByText("New picture selected.")).toHaveCount(0);
 });

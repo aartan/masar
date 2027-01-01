@@ -112,61 +112,57 @@ export function entitlementSummary(entitlement: EntitlementView): {
     case "trialing":
       return {
         title: end ? `Your trial ends on ${end}.` : "Your trial is active.",
-        description:
-          "You have full online access during the trial. Cancel before it ends to avoid a charge.",
+        description: "Cancel before it ends to avoid a charge.",
       };
     case "active":
       return {
         title: end ? `Renews on ${end}.` : "Your subscription is active.",
-        description:
-          "You have full online access. Manage billing to update payment details or view invoices.",
+        description: "Manage billing to update payment details or view invoices.",
       };
     case "canceling":
       return {
         title: end
-          ? `Cancels on ${end}. Access continues until then.`
+          ? `Cancels on ${end}.`
           : "Your subscription is canceling at the end of the period.",
-        description:
-          "You keep full online access until the cancellation date. Manage billing if you want to keep the subscription.",
+        description: end
+          ? "Access continues until then. Manage billing to keep your subscription."
+          : "Manage billing to keep your subscription.",
       };
     case "payment_issue":
       return {
         title: entitlement.entitled
-          ? "Payment failed. Update your payment method."
+          ? "Payment failed."
           : "Payment failed and online access is paused.",
-        description: end
-          ? `Access continues until ${end} while the payment issue is resolved. Update billing to avoid interruption.`
-          : "Update your payment method to restore online access.",
+        description: entitlement.entitled
+          ? end
+            ? `Access continues until ${end}. Update billing to avoid interruption.`
+            : "Update billing to avoid losing access."
+          : "Update your payment method to restore access.",
       };
     case "expired":
       return {
         title: end ? `Your subscription ended on ${end}.` : "Your subscription has ended.",
-        description:
-          "Your data is safe and will return when you resubscribe. You can still manage billing or sign out.",
+        description: "Your data is safe and will return when you resubscribe.",
       };
     case "canceled":
       return {
         title: end ? `Your subscription ended on ${end}.` : "Your subscription is canceled.",
-        description:
-          "Your data is safe and will return when you resubscribe. You can still manage billing or sign out.",
+        description: "Your data is safe and will return when you resubscribe.",
       };
     case "incomplete":
       return {
         title: "Checkout was not completed.",
-        description:
-          "No account access was granted because the subscription is incomplete. You can start a new checkout safely.",
+        description: "No access was granted. You can start a new checkout.",
       };
     case "paused":
       return {
         title: "Your subscription is paused.",
-        description:
-          "Online access is restricted while the subscription is paused. Manage billing to resume it.",
+        description: "Manage billing to resume cloud access.",
       };
     default:
       return {
         title: "No online subscription.",
-        description:
-          "Choose a plan to start using your online workspace. Your local desktop workspace is always free.",
+        description: "Subscribe to enable cloud sync across your devices.",
       };
   }
 }

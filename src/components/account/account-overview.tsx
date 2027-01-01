@@ -1,4 +1,4 @@
-import { Cloud, CreditCard, ExternalLink, Loader2, LogOut, RefreshCw } from "lucide-react";
+import { CreditCard, ExternalLink, Loader2, LogOut, RefreshCw } from "lucide-react";
 
 import { ProfilePictureCard } from "@/components/account/profile-picture-card";
 import { SettingsSection } from "@/components/account/settings-section";
@@ -51,22 +51,14 @@ export function AccountOverview({
   const planName = premium.subscription ? (premium.subscription.planName ?? "Cloud Sync") : null;
 
   return (
-    <SettingsSection
-      title="Account"
-      description="Your profile and cloud subscription across devices."
-    >
+    <SettingsSection title="Account">
       {premium.user && (
         <ProfilePictureCard user={premium.user} onProfileChanged={onProfileChanged} />
       )}
 
       <div className="border-t border-border/70 p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h3 className="text-body font-semibold text-foreground">Subscription</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Cloud workspace access and billing.
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-4">
+          <h3 className="text-body font-semibold text-foreground">Subscription</h3>
           {entitlement && (
             <Badge variant={statusTone(entitlement)}>{statusLabel(entitlement)}</Badge>
           )}
@@ -89,31 +81,25 @@ export function AccountOverview({
           </dl>
         )}
 
-        <div className="mt-4 space-y-3">
-          {premium.error && (
-            <p
-              role="alert"
-              className="rounded-lg border border-destructive/25 bg-destructive/[0.05] px-3 py-2 text-xs leading-relaxed text-destructive"
-            >
-              {premium.error}
-            </p>
-          )}
-          {!premium.billingConfigured && (
-            <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-              Billing is not currently available. Existing access rules still apply.
-            </p>
-          )}
-          <p className="flex max-w-xl items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-            <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              You&apos;re using your cloud workspace. Changes sync automatically in the background
-              while you&apos;re signed in. Your local workspace remains untouched and becomes active
-              again when you sign out.
-            </span>
-          </p>
-        </div>
+        {(premium.error || !premium.billingConfigured) && (
+          <div className="mt-4 space-y-3">
+            {premium.error && (
+              <p
+                role="alert"
+                className="rounded-lg border border-destructive/25 bg-destructive/[0.05] px-3 py-2 text-xs leading-relaxed text-destructive"
+              >
+                {premium.error}
+              </p>
+            )}
+            {!premium.billingConfigured && (
+              <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                Billing is unavailable right now.
+              </p>
+            )}
+          </div>
+        )}
 
-        <div className="mt-5 flex flex-col gap-2 border-t border-border/70 pt-4 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {showSubscribe && <SubscribeButton busy={busy} onCheckout={onCheckout} />}
             {canManageBilling && (

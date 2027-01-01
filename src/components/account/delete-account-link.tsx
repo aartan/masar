@@ -6,11 +6,7 @@ import { Button } from "@/components/ui/button";
 
 export function DeleteAccountLink() {
   return (
-    <SettingsSection
-      title="Danger zone"
-      description="Irreversible actions that affect your Masar account."
-      surfaceClassName="border-destructive/20"
-    >
+    <SettingsSection title="Delete account">
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:gap-5 sm:p-6">
         <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center sm:gap-5">
           <span
@@ -19,12 +15,9 @@ export function DeleteAccountLink() {
           >
             <TriangleAlert className="size-4" />
           </span>
-          <div className="min-w-0 flex-1">
-            <h3 className="text-body font-medium text-foreground">Delete account</h3>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              Permanently remove your account and synced data.
-            </p>
-          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Permanently remove your account and synced data.
+          </p>
         </div>
         <Button
           variant="outline"

@@ -59,9 +59,10 @@ describe("entitlementSummary", () => {
       cancelAtPeriodEnd: true,
     });
 
-    expect(entitlementSummary(canceling).title).toBe(
-      "Cancels on December 15, 2026. Access continues until then.",
-    );
+    expect(entitlementSummary(canceling)).toEqual({
+      title: "Cancels on December 15, 2026.",
+      description: "Access continues until then. Manage billing to keep your subscription.",
+    });
     expect(entitlementEndLabel(canceling)).toBe("Access ends");
   });
 

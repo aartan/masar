@@ -6,9 +6,10 @@ import { ProfilePictureCard } from "@/components/account/profile-picture-card";
 import { avatarColorForUserId } from "@/lib/avatar-colors";
 import type { PremiumUser } from "@/lib/premium-types";
 
-const { uploadMock, removeMock } = vi.hoisted(() => ({
+const { uploadMock, removeMock, validateMock } = vi.hoisted(() => ({
   uploadMock: vi.fn(),
   removeMock: vi.fn(),
+  validateMock: vi.fn(),
 }));
 
 vi.mock("@/lib/client-profile", async (importOriginal) => {
@@ -17,6 +18,7 @@ vi.mock("@/lib/client-profile", async (importOriginal) => {
     ...original,
     uploadProfileAvatar: (...args: unknown[]) => uploadMock(...args),
     removeProfileAvatar: (...args: unknown[]) => removeMock(...args),
+    validateProfileAvatarFile: (...args: unknown[]) => validateMock(...args),
   };
 });
 
@@ -33,6 +35,8 @@ beforeEach(() => {
   onProfileChanged = vi.fn();
   uploadMock.mockReset();
   removeMock.mockReset();
+  validateMock.mockReset();
+  validateMock.mockImplementation(async (file: File) => ({ ok: true, file }));
   URL.createObjectURL = vi.fn(() => "blob:preview-1");
   URL.revokeObjectURL = vi.fn();
 });
@@ -46,9 +50,10 @@ function renderCard(user: PremiumUser = USER) {
   return render(<ProfilePictureCard user={user} onProfileChanged={onProfileChanged} />);
 }
 
-function chooseFile(file: File) {
+async function chooseFile(file: File) {
   const input = screen.getByLabelText("Choose a profile picture");
   fireEvent.change(input, { target: { files: [file] } });
+  await waitFor(() => expect(validateMock).toHaveBeenCalled());
 }
 
 describe("ProfilePictureCard", () => {
@@ -89,10 +94,128 @@ describe("ProfilePictureCard", () => {
     expect(fallback?.getAttribute("class")).toContain("text-white");
   });
 
-  it("offers upload when no picture is configured", () => {
+  it("uses the avatar to trigger upload when no picture is configured", () => {
     renderCard();
-    expect(screen.getByRole("button", { name: /upload/i })).toBeTruthy();
+    const trigger = screen.getByRole("button", { name: "Upload profile picture" });
+    const input = screen.getByLabelText("Choose a profile picture") as HTMLInputElement;
+    const click = vi.spyOn(input, "click").mockImplementation(() => undefined);
+
+    fireEvent.click(trigger);
+
+    expect(click).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: /remove/i })).toBeNull();
+  });
+
+  it("labels the avatar as change when a picture already exists", () => {
+    renderCard({ ...USER, imageUrl: "/v1/images/avatar-1" });
+
+    expect(screen.getByRole("button", { name: "Change profile picture" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /remove/i })).toBeTruthy();
+  });
+
+  it("does not show static format guidance or status while idle", () => {
+    renderCard();
+
+    expect(screen.queryByText(/JPG, PNG or WebP/)).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("uses the avatar-specific file accept list", () => {
+    renderCard();
+
+    expect(screen.getByLabelText("Choose a profile picture").getAttribute("accept")).toBe(
+      "image/jpeg,image/png,image/webp",
+    );
+  });
+
+  it("shows contextual validation errors without entering a pending state", async () => {
+    validateMock.mockResolvedValueOnce({
+      ok: false,
+      message: "Only JPG, PNG and WebP images are accepted.",
+      status: 415,
+    });
+    renderCard();
+
+    await chooseFile(new File(["text"], "notes.txt", { type: "text/plain" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Only JPG, PNG and WebP images are accepted.",
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save picture" })).toBeNull();
+  });
+
+  it("clears a validation error after selecting a valid file", async () => {
+    validateMock
+      .mockResolvedValueOnce({
+        ok: false,
+        message: "This image can't be processed. Try selecting a different image.",
+        status: 422,
+      })
+      .mockImplementationOnce(async (file: File) => ({ ok: true, file }));
+    renderCard();
+    await chooseFile(new File(["bad"], "broken.png", { type: "image/png" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This image can't be processed. Try selecting a different image.",
+    );
+
+    await chooseFile(new File(["png-bytes"], "photo.png", { type: "image/png" }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("status").textContent).toBe("New picture selected.");
+    expect(screen.getByRole("button", { name: "Save picture" })).toBeTruthy();
+  });
+
+  it("keeps the avatar clickable while a selection is pending", async () => {
+    renderCard();
+    await chooseFile(new File(["png-bytes"], "photo.png", { type: "image/png" }));
+    await screen.findByRole("button", { name: "Save picture" });
+
+    const trigger = screen.getByRole("button", {
+      name: "Choose a different profile picture",
+    }) as HTMLButtonElement;
+    const input = screen.getByLabelText("Choose a profile picture") as HTMLInputElement;
+    const click = vi.spyOn(input, "click").mockImplementation(() => undefined);
+
+    expect(trigger.disabled).toBe(false);
+    fireEvent.click(trigger);
+
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Save picture" })).toBeTruthy();
+  });
+
+  it("disables the avatar while a save is in progress", async () => {
+    let finishUpload!: (profile: {
+      id: string;
+      name: string;
+      email: string;
+      imageUrl: string;
+    }) => void;
+    uploadMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishUpload = resolve;
+        }),
+    );
+    renderCard();
+    await chooseFile(new File(["png-bytes"], "photo.png", { type: "image/png" }));
+    await screen.findByRole("button", { name: "Save picture" });
+    fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
+
+    const trigger = screen.getByRole("button", {
+      name: "Choose a different profile picture",
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(trigger.disabled).toBe(true));
+    expect(trigger.getAttribute("aria-busy")).toBe("true");
+
+    finishUpload({
+      id: USER.id,
+      name: USER.name,
+      email: USER.email,
+      imageUrl: "/v1/images/avatar-2",
+    });
+    await waitFor(() => expect(onProfileChanged).toHaveBeenCalled());
   });
 
   it("previews a selected file and saves it", async () => {
@@ -104,10 +227,11 @@ describe("ProfilePictureCard", () => {
     });
     renderCard();
 
-    chooseFile(new File(["png-bytes"], "photo.png", { type: "image/png" }));
+    await chooseFile(new File(["png-bytes"], "photo.png", { type: "image/png" }));
 
-    expect(screen.getByRole("button", { name: "Save picture" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Save picture" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("New picture selected.");
 
     fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
 
@@ -120,12 +244,14 @@ describe("ProfilePictureCard", () => {
     expect(screen.queryByRole("button", { name: "Save picture" })).toBeNull();
   });
 
-  it("cancels a pending selection without uploading", () => {
+  it("cancels a pending selection without uploading", async () => {
     renderCard();
-    chooseFile(new File(["png-bytes"], "photo.png", { type: "image/png" }));
+    await chooseFile(new File(["png-bytes"], "photo.png", { type: "image/png" }));
+    await screen.findByRole("button", { name: "Save picture" });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("button", { name: "Save picture" })).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
     expect(uploadMock).not.toHaveBeenCalled();
   });
 
@@ -133,7 +259,8 @@ describe("ProfilePictureCard", () => {
     uploadMock.mockRejectedValue(new Error("Image storage returned 402."));
     renderCard();
 
-    chooseFile(new File(["png-bytes"], "photo.png", { type: "image/png" }));
+    await chooseFile(new File(["png-bytes"], "photo.png", { type: "image/png" }));
+    await screen.findByRole("button", { name: "Save picture" });
     fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
 
     await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(1));

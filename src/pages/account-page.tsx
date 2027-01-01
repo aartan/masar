@@ -218,9 +218,7 @@ export function AccountPage() {
     try {
       const result = await bridge.importLocalWorkspace();
       if (result.boards === 0) {
-        setNotice(
-          "There is no local workspace to import. Spaces you create here are synced automatically.",
-        );
+        setNotice("There is no local workspace to import.");
         return;
       }
       toast.success("Local workspace imported", {
@@ -240,7 +238,7 @@ export function AccountPage() {
     try {
       if (action === "checkout") await bridge.startCheckout();
       else await bridge.openPortal();
-      setNotice("Complete the secure Stripe step in your browser, then refresh your status here.");
+      setNotice("Finish billing in your browser, then refresh your status.");
       toast.success("Browser opened");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not open billing.");
@@ -255,7 +253,7 @@ export function AccountPage() {
         <div className="page-pad mx-auto w-full max-w-3xl lg:py-10">
           <AccountSettingsHeading
             title="Settings"
-            description="Manage your account, subscription, sync, and workspace data. Your local workspace is always available offline."
+            description="Manage your account, subscription, sync, and workspace data."
           />
           <div className="mt-7 space-y-8 sm:mt-8 sm:space-y-9">
             {error && <Alert tone="error" title={error} />}
@@ -296,7 +294,7 @@ export function AccountPage() {
       <div className="page-pad mx-auto w-full max-w-3xl lg:py-10">
         <AccountSettingsHeading
           title="Settings"
-          description="Manage your account, subscription, sync, and workspace data. Your local workspace is always available offline."
+          description="Manage your account, subscription, sync, and workspace data."
         />
         <div className="mt-7 space-y-8 sm:mt-8 sm:space-y-9">
           {error && <Alert tone="error" title={error} />}

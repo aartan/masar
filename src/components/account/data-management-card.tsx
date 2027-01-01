@@ -285,10 +285,7 @@ export function DataManagementCard({
     (selected?.summary.taskImages ?? 0);
 
   return (
-    <SettingsSection
-      title="Import & Export"
-      description="Back up, restore or move the contents of your workspace."
-    >
+    <SettingsSection title="Import & Export">
       {error && (
         <div
           role="alert"
@@ -358,11 +355,7 @@ export function DataManagementCard({
             <ManagementRow
               icon={<Upload className="size-4" />}
               title="Import workspace"
-              description={
-                connected
-                  ? "Replace your cloud workspace and this device with the contents of an export file."
-                  : "Replace this device's local workspace with the contents of an export file."
-              }
+              description="Replace your current workspace with a Masar export file."
               action={
                 <Button
                   type="button"
@@ -384,7 +377,7 @@ export function DataManagementCard({
             <ManagementRow
               icon={<Download className="size-4" />}
               title="Export workspace"
-              description="Download the current workspace as a file."
+              description="Download the current workspace as a Masar export file."
               action={
                 <Button
                   type="button"
@@ -407,7 +400,7 @@ export function DataManagementCard({
               <ManagementRow
                 icon={<Laptop className="size-4" />}
                 title="Import local workspace"
-                description="Copy projects, spaces and tasks from this device's offline workspace into your cloud workspace."
+                description="Copy this device's local workspace into the cloud."
                 action={
                   <Button
                     type="button"

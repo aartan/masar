@@ -109,17 +109,32 @@ Source spec: spec/SPEC-ui-audit.md
 
 ## Phase 2: Design-system foundations (refined per approved findings)
 
-- [ ] Task 9: Typography scale
-- [ ] Task 10: Chip/count primitives
-- [ ] Task 11: Surface discipline
-- [ ] Task 12: Systemic a11y fixes
+- [x] Task 9: Typography scale — `text-2xs`/`text-body` tokens, all sizes
+      <15px consolidated, tailwind-merge configured (F1), `tests/cn.test.ts`,
+      DESIGN.md + sidecar restamped
+- [x] Task 10: Chip/count primitives — assessed: single-consumer duplication;
+      unified paddings directly, extraction deferred (noted in report)
+- [x] Task 11: Surface discipline — effort tiles flattened, column lanes
+      borderless, empty-state blur blob removed (I1/I2)
+- [x] Task 12: Systemic a11y fixes — label palette contrast (S6), sidebar hit
+      targets (S4), heading order (S5), kickers (S7)
 
 ## Phase 3: Route-level fixes
 
-- [ ] Tasks 13-16: one task per route group (acceptance criteria copied from the
-      approved report when written)
+- [x] Task 13: Calendar route group (S2) — chip leading/spacing pass;
+      detector 59 → 0
+- [x] Task 14: Overview (I3 stragglers via text-balance) + dnd sensor
+      stabilisation (S3)
+- [x] Task 15: I5 sidebar overflow — verified gone; I4 deferred by user
+      decision; I2 accepted as intentional (documented)
 
 ## Phase 4: Verification & report
 
-- [ ] Task 17: Full verification + evidence archive
-- [ ] Task 18: Finalise docs/ui-audit.md + guidelines + spec close-out
+- [x] Task 17: Full verification + evidence archive — verify green, e2e 164
+      passed (1 pre-existing flake F2), detector re-scans (table in report),
+      before/after pairs archived + independently reviewed
+- [x] Task 18: Finalise docs/ui-audit.md + statuses + backlog
+
+## Checkpoint: After Tasks 9-18
+
+- [ ] Final user review of the audit report and evidence

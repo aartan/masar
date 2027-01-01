@@ -166,8 +166,11 @@ the local account.
 comment. The server preserves a supplied `true`, marks older clients' real body
 changes as edited, and never sets `edited` just because it stamped its own
 `updated_at`; soft-deletion does not count as an edit. Comments from older
-clients or backups that omit `edited` are treated as unedited. The server
-continues to own `updated_at` for timestamps and conflict resolution.
+clients or backups that omit `edited` are treated as unedited. For compatibility
+with already-installed clients whose SQLite triggers serialized booleans as
+numerals, comment `deleted` and `edited` values of `0`/`1` are normalized to
+booleans by the server. The server continues to own `updated_at` for timestamps
+and conflict resolution.
 
 ### Conflicts
 

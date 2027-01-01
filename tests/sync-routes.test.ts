@@ -427,7 +427,7 @@ describe("import local workspace", () => {
         pending.find(
           (change) => change.entityType === "comment" && change.entityId === "local-comment-1",
         )?.data,
-      ).toMatchObject({ edited: 1 });
+      ).toMatchObject({ deleted: false, edited: true });
 
       const [sourceBoard] = await source.db
         .select()

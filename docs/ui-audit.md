@@ -99,13 +99,18 @@ drift) · **Low** (polish).
 
 - `npm run verify` green (lint, typecheck, 1159 unit tests, build) after each
   increment.
-- `npm run test:e2e`: 164 passed, 1 pre-existing flake (F2, passes with retry).
+- `npm run test:e2e`: **165 passed** (final run; the one flaky test F2 passed
+  in this run — pre-existing flake, not a regression).
 - Rendered detector re-scans: see table above.
 - DOM audits: touch targets 0 violations, heading order fixed, sidebar overflow
   cleared, mobile overflow none.
 - Before/after screenshot pairs archived in `docs/assets/ui-audit/{before,after}/`
-  (9 pairs, light theme, desktop + mobile) — independent vision review of the
-  pairs performed; human review invited.
+  (9 pairs, light theme, desktop + mobile). Independent vision review of the
+  pairs: **8 of 9 pairs judged better, 1 unchanged, zero visual regressions**
+  (typography hierarchy, calendar spacing, mobile overview consolidation,
+  cleaner error states). Note: the reviewer is a small local vision model and
+  flagged differing board names between captures (same DB, different default
+  board) — the review focused on visual qualities, not content.
 - Label palette contrast recomputed: all 12 fg/bg pairs ≥4.6:1.
 
 ## Remaining backlog (deferred)

@@ -37,7 +37,7 @@ export function InitialSyncGate() {
           <h1 className="mt-4 font-display text-xl font-semibold">
             Couldn&apos;t sync your workspace
           </h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+          <p className="mt-2 text-body leading-relaxed text-muted-foreground">
             {status.lastError ??
               "Your data could not be downloaded. Nothing has been lost — you can keep working and sync later."}
           </p>
@@ -80,7 +80,7 @@ function InitialSyncProgress() {
       <div className="max-w-sm text-center">
         <Loader2 aria-hidden className="mx-auto size-8 animate-spin text-muted-foreground" />
         <h1 className="mt-4 font-display text-xl font-semibold">Syncing your workspace…</h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+        <p className="mt-2 text-body leading-relaxed text-muted-foreground">
           Downloading your data. This can take a moment.
         </p>
         {escapeVisible && (

@@ -134,7 +134,7 @@ export function LabelManagerPopover({
         type="button"
         onClick={() => onToggle?.(label)}
         aria-pressed={selected}
-        className="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-[12px] transition-colors hover:bg-accent/60"
+        className="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-xs transition-colors hover:bg-accent/60"
       >
         <span
           className={cn(
@@ -154,7 +154,7 @@ export function LabelManagerPopover({
     return (
       <div
         key={label.id}
-        className="group/label flex items-center gap-2 rounded-md px-1.5 py-1.5 text-[12px] transition-colors hover:bg-accent/60"
+        className="group/label flex items-center gap-2 rounded-md px-1.5 py-1.5 text-xs transition-colors hover:bg-accent/60"
       >
         <span className={cn("size-2 shrink-0 rounded-full", LABEL_COLOR_SWATCH[label.color])} />
         <span className="min-w-0 flex-1 truncate">{label.name}</span>
@@ -191,9 +191,7 @@ export function LabelManagerPopover({
   function renderList() {
     if (labels.length === 0) {
       return (
-        <p className="px-1 py-2 text-[11.5px] text-muted-foreground">
-          No labels yet. Create one below.
-        </p>
+        <p className="px-1 py-2 text-xs text-muted-foreground">No labels yet. Create one below.</p>
       );
     }
 
@@ -202,7 +200,7 @@ export function LabelManagerPopover({
         <div className="max-h-52 space-y-1.5 overflow-y-auto">
           {groups.map((group) => (
             <div key={group.key}>
-              <p className="px-1 pb-0.5 text-[9.5px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+              <p className="px-1 pb-0.5 text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                 {group.title}
               </p>
               <div className="space-y-0.5">
@@ -239,7 +237,7 @@ export function LabelManagerPopover({
                     }}
                     maxLength={40}
                     aria-label="Label name"
-                    className="h-7 flex-1 text-[11.5px]"
+                    className="h-7 flex-1 text-xs"
                     disabled={saving}
                   />
                   <Button
@@ -285,14 +283,14 @@ export function LabelManagerPopover({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex items-center gap-1 rounded text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded text-2xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <Tag className="size-3" />
           Manage
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 p-3">
-        <p className="px-1 pb-1.5 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
+        <p className="px-1 pb-1.5 text-2xs font-semibold tracking-[0.1em] text-muted-foreground uppercase">
           Labels
         </p>
         {renderList()}
@@ -303,7 +301,7 @@ export function LabelManagerPopover({
             placeholder="New label"
             maxLength={40}
             aria-label="New label name"
-            className="h-7 text-[11.5px]"
+            className="h-7 text-xs"
             disabled={creating}
           />
           <div className="mt-1.5 flex items-center gap-1.5">

@@ -76,7 +76,7 @@ function WeekDayColumn({
         >
           <span
             className={cn(
-              "text-[10px] font-semibold tracking-[0.08em] uppercase",
+              "text-2xs font-semibold tracking-[0.08em] uppercase",
               today ? "text-primary" : "text-muted-foreground",
             )}
           >
@@ -84,14 +84,14 @@ function WeekDayColumn({
           </span>
           <span
             className={cn(
-              "grid size-5 place-items-center rounded-full text-[11px] font-medium tabular-nums",
+              "grid size-5 place-items-center rounded-full text-2xs font-medium tabular-nums",
               today ? "bg-primary text-primary-foreground" : "text-foreground/75",
             )}
           >
             {format(date, "d")}
           </span>
         </button>
-        <span className="rounded-full bg-muted/70 px-1.5 py-px text-[10px] tabular-nums text-muted-foreground">
+        <span className="rounded-full bg-muted/70 px-1.5 py-px text-2xs tabular-nums text-muted-foreground">
           {tasks.length}
         </span>
       </div>
@@ -106,7 +106,7 @@ function WeekDayColumn({
           />
         ))}
         {tasks.length === 0 && (
-          <div className="grid flex-1 place-items-center px-2 py-4 text-center text-[10px] text-muted-foreground">
+          <div className="grid flex-1 place-items-center px-2 py-4 text-center text-2xs text-muted-foreground">
             Drop a task here
           </div>
         )}

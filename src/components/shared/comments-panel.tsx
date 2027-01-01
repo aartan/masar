@@ -142,7 +142,7 @@ function CommentsPanelContent({
       onClose={onClose}
       trailing={
         comments !== null ? (
-          <span className="rounded-full bg-muted px-1.5 py-px text-[10px] text-muted-foreground">
+          <span className="rounded-full bg-muted px-1.5 py-px text-2xs text-muted-foreground">
             {comments.length}
           </span>
         ) : null
@@ -150,12 +150,12 @@ function CommentsPanelContent({
     >
       <div ref={listRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 py-3">
         {comments === null && !loadError ? (
-          <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-muted-foreground">
+          <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
             <Loader2 className="size-3.5 animate-spin" />
             Loading comments…
           </div>
         ) : loadError ? (
-          <p className="py-4 text-center text-[12px] text-muted-foreground">{loadError}</p>
+          <p className="py-4 text-center text-xs text-muted-foreground">{loadError}</p>
         ) : (
           <CommentThreads
             comments={comments ?? []}

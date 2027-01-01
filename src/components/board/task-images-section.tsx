@@ -568,10 +568,10 @@ export function TaskImagesSection({
       }}
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+        <h3 className="flex items-center gap-1.5 text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
           Images
           {images.length > 0 && (
-            <span className="rounded-full bg-muted px-1.5 py-px text-[10px] tracking-normal text-muted-foreground">
+            <span className="rounded-full bg-muted px-1.5 py-px text-2xs tracking-normal text-muted-foreground">
               {images.length}
             </span>
           )}
@@ -590,7 +590,7 @@ export function TaskImagesSection({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 gap-1.5 text-[11px]"
+              className="h-7 gap-1.5 text-2xs"
               disabled={!canAdd}
               onClick={() => inputRef.current?.click()}
             >
@@ -606,7 +606,7 @@ export function TaskImagesSection({
       </div>
 
       {!readOnly && imageStorage && embeddedImages.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-[11px] text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-2xs text-muted-foreground">
           <CloudOff className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1">
             {embeddedImages.length} image
@@ -616,7 +616,7 @@ export function TaskImagesSection({
             type="button"
             disabled={!canRetryEmbedded}
             onClick={() => void retryEmbeddedImages()}
-            className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[10.5px] font-medium transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-2xs font-medium transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
             title={online ? undefined : "Reconnect to upload images"}
           >
             <CloudUpload className="size-3" />
@@ -626,13 +626,13 @@ export function TaskImagesSection({
       )}
 
       {!readOnly && !imageStorage && embeddedImages.length > 0 && (
-        <p className="mt-2 text-[10.5px] text-muted-foreground">
+        <p className="mt-2 text-2xs text-muted-foreground">
           Images are stored on this device. Premium sync stores them in the cloud.
         </p>
       )}
 
       {images.length === 0 && activeUploads.length === 0 && failedUploads.length === 0 ? (
-        <p className="mt-2 text-[11.5px] text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           {readOnly
             ? "No images attached."
             : "Attach screenshots, references, or other images. Drag and drop works too."}
@@ -659,7 +659,7 @@ export function TaskImagesSection({
               </button>
               {isImageDataUrl(image.url) && (
                 <span
-                  className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded bg-black/55 px-1.5 py-0.5 text-[9px] font-medium text-white"
+                  className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded bg-black/55 px-1.5 py-0.5 text-2xs font-medium text-white"
                   title="Stored on this device"
                 >
                   <CloudOff className="size-2.5" />
@@ -690,7 +690,7 @@ export function TaskImagesSection({
               aria-label={`Uploading ${item.name}`}
             >
               <Loader2 className="size-4 animate-spin text-muted-foreground" />
-              <span className="line-clamp-2 text-[9.5px] leading-tight text-muted-foreground">
+              <span className="line-clamp-2 text-2xs leading-tight text-muted-foreground">
                 {item.name}
               </span>
               <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
@@ -715,14 +715,14 @@ export function TaskImagesSection({
               aria-label={`Upload failed for ${item.name}`}
             >
               <AlertTriangle className="size-4 text-destructive" />
-              <span className="line-clamp-2 text-[9.5px] leading-tight text-muted-foreground">
+              <span className="line-clamp-2 text-2xs leading-tight text-muted-foreground">
                 {item.message ?? "Upload failed"}
               </span>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => retryFailedUpload(item.id)}
-                  className="inline-flex h-5 items-center gap-0.5 rounded border border-border bg-background px-1 text-[9px] font-medium"
+                  className="inline-flex h-5 items-center gap-0.5 rounded border border-border bg-background px-1 text-2xs font-medium"
                 >
                   <RefreshCw className="size-2.5" />
                   Retry
@@ -754,7 +754,7 @@ export function TaskImagesSection({
           {preview && (
             <>
               <DialogHeader className="pr-10">
-                <DialogTitle className="truncate text-[14px]">
+                <DialogTitle className="truncate text-sm">
                   {preview.name ?? "Task image"}
                 </DialogTitle>
                 <DialogDescription className="sr-only">
@@ -770,13 +770,13 @@ export function TaskImagesSection({
                 />
               </div>
               <DialogFooter className="items-center justify-between sm:justify-between">
-                <span className="text-[10.5px] text-muted-foreground">
+                <span className="text-2xs text-muted-foreground">
                   {previewId ? "Stored in premium image storage" : "Stored locally"}
                 </span>
                 <a
                   href={previewId ? taskImageUrl(previewId) : preview.url}
                   download={preview.name ?? "task-image"}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-[11.5px] font-medium transition-colors hover:bg-accent"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium transition-colors hover:bg-accent"
                 >
                   <Download className="size-3.5" />
                   Download

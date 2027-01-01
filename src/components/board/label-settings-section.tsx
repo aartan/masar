@@ -64,7 +64,7 @@ export function LabelSettingsSection({
   return (
     <section className="border-t border-border/60 pt-5">
       <div className="flex items-center justify-between">
-        <h3 className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+        <h3 className="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
           Labels
         </h3>
         <LabelManagerPopover
@@ -75,10 +75,10 @@ export function LabelSettingsSection({
           modal
         />
       </div>
-      {createHint && <p className="mt-1 text-[11px] text-muted-foreground">{createHint}</p>}
+      {createHint && <p className="mt-1 text-2xs text-muted-foreground">{createHint}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {labels.length === 0 ? (
-          <span className="text-[11.5px] text-muted-foreground">No labels yet.</span>
+          <span className="text-xs text-muted-foreground">No labels yet.</span>
         ) : (
           labels.map((label) => <LabelChip key={label.id} label={label} />)
         )}

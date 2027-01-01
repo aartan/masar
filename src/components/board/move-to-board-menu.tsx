@@ -69,7 +69,7 @@ function MoveToBoardItems({
         <DropdownMenuItem disabled>
           <Check />
           <span className="truncate">{currentBoard.name}</span>
-          <span className="ml-auto shrink-0 pl-2 text-[10.5px] text-muted-foreground">Current</span>
+          <span className="ml-auto shrink-0 pl-2 text-2xs text-muted-foreground">Current</span>
         </DropdownMenuItem>
       )}
       {currentBoard && <DropdownMenuSeparator />}
@@ -189,7 +189,7 @@ function BoardItem({
       <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/40" />
       <span className="truncate">{board.name}</span>
       {path && (
-        <span className="ml-auto max-w-[45%] shrink-0 truncate pl-2 text-[10.5px] text-muted-foreground">
+        <span className="ml-auto max-w-[45%] shrink-0 truncate pl-2 text-2xs text-muted-foreground">
           {path}
         </span>
       )}

@@ -1,176 +1,140 @@
-# Tasks: Profile Customisation & Profile Pictures
+# Tasks: UI/UX Audit & Quality Improvement
 
-Source spec: spec/SPEC-profile-pictures.md
+Source spec: spec/SPEC-ui-audit.md
 
-## Phase 1: profile-images foundation (masar-api)
+## Phase 0: Impeccable integration
 
-- [x] Task 1: Migration — avatar kind + avatar_image_id
-  - Acceptance: new Knex migration widens `images_kind_check` to include
-    `'avatar'` (pattern of `20261109_0011_image_kind_task`) and adds
-    `users.avatar_image_id text NULL` with FK -> `images(id)` ON DELETE SET
-    NULL; up/down covered by a migration test; deleting an image nulls the
-    user's avatar reference
-  - Verify: `cd ../masar-api && npm test`
-  - Files: `masar-api/migrations/`, migration test
+- [x] Task 1: Official install + generated-file inspection
+  - Acceptance: `npx impeccable install --providers=claude,opencode --scope=project`
+    completes; every generated file reviewed (skill, agents, settings.json hooks,
+    opencode commands/skills, `.impeccable/`); hook commands/conditions/timeouts
+    match the official config; no existing configuration was overwritten
+  - Verify: file diff review; hook config checked line by line
+  - Files: `.claude/**`, `.opencode/**`, `.impeccable/**`
+  - Note (deviation): the skill-bundle CDN (impeccable.style) is unreachable from
+    this machine; installed the identical pinned release (skill-v4.13.24 @
+    3218a37) via the official `npx impeccable link` + documented manual copy of
+    `.claude/agents`, `.claude/settings.json`. Files verified byte-identical to
+    the pinned checkout; engine 0.1.59 fetched and working.
 
-- [x] Task 2: Avatar processing branch
-  - Acceptance: `IMAGE_KINDS` includes `"avatar"`; `processImage` for avatar
-    produces a static 512x512 square WebP (first frame, centre `fit: cover`,
-    quality 85) plus the existing thumb; animated inputs flattened; pixel-cap
-    and validation errors unchanged; the old "avatar kind rejected" test is
-    replaced with acceptance tests
-  - Verify: `cd ../masar-api && npm test`
-  - Files: `masar-api/src/images/processing.ts`, tests
+- [x] Task 2: Git plumbing + telemetry off
+  - Acceptance: targeted `.gitignore` exceptions commit `.claude/skills/impeccable`
+    without changing generated-symlink behaviour for other skills; impeccable's
+    `.impeccable/` ignore block appended; `"telemetry": false` in
+    `.impeccable/config.json`; `node scripts/sync-claude-skills.mjs` still links
+    `.agents` skills (impeccable skip warning documented); `git status` shows only
+    intended files
+  - Verify: sync script run; `git status` review
+  - Files: `.gitignore`, `.impeccable/config.json`
+  - Note: also excluded the vendored payload from eslint/prettier/lint-staged
+    (byte-identical-to-upstream convention, mirroring `.agents/skills/`).
 
-- [x] Task 3: Profile routes + service
-  - Acceptance: `POST /v1/profile/avatar` (multipart, 5 MiB bodyLimit,
-    Idempotency-Key, entitlement) uploads kind `avatar`, sets
-    `users.avatar_image_id`, deletes the previous avatar best-effort, returns
-    `{ profile: { id, name, email, imageUrl } }` and publishes
-    `profile_changed`; `DELETE /v1/profile/avatar` clears and deletes; no
-    avatar -> 404; `GET /v1/auth/me` and `publicUser` include `imageUrl`
-    (`/v1/images/<id>` or null); unauthorised/oversized/invalid rejected
-  - Verify: `cd ../masar-api && npm test`
-  - Files: `masar-api/src/profile/`, `src/http/routes/profile.ts`,
-    `src/auth/service.ts`, `src/app.ts`, tests
+- [x] Task 3: Discovery + detector verification
+  - Acceptance: Claude Code structural discovery check passes (SKILL.md at
+    `.claude/skills/impeccable/SKILL.md` with valid frontmatter; settings.json
+    hook paths correct); OpenCode files present (`.opencode/skills/impeccable/`,
+    `.opencode/commands/impeccable.md`); `npx impeccable detect --list-rules`
+    prints rules; baseline `npx impeccable detect src/` run recorded; detector
+    works with telemetry off
+  - Verify: baseline output saved for the report; discovery checklist documented
+  - Files: verification notes → `docs/ui-audit.md` (draft)
+  - Note: baseline `detect src/` = 0 pattern-rule findings (element rules need a
+    rendered page — Phase 1 URL scan); mutation check on a synthetic slop file
+    produced 3 findings (gradient-text, ai-color-palette ×2), proving the
+    detector fires; OpenCode discovery verified live (skill visible in harness).
 
-- [x] Task 4: Avatar visibility + directory imageUrl
-  - Acceptance: `GET /v1/images/:imageId` serves `avatar`-kind images to any
-    authenticated user (owner rule unchanged for other kinds; DELETE still
-    owner-only); `listAssignmentDirectory` returns `/v1/images/<id>` for
-    active and former identities with an avatar, null otherwise, and keeps
-    deleted identities at `{ name: null, imageUrl: null }`
-  - Verify: `cd ../masar-api && npm test`
-  - Files: `masar-api/src/images/service.ts`, `src/collab/service.ts`,
-    `src/http/routes/images.ts`, tests
+- [x] Task 4: Document + commit
+  - Acceptance: AGENTS.md gains an Impeccable section (install/update path,
+    design-hook behaviour + one-time engine download, telemetry decision,
+    OpenCode `/impeccable` command); Phase 0 committed as its own change
+  - Verify: `npm run format:check`; `npm run verify` green (no app code touched)
+  - Files: `AGENTS.md`
 
-- [x] Task 5: Contract docs + deletion wipe assertion
-  - Acceptance: `docs/api-contracts/sync-protocol.md` documents the profile
-    endpoints, avatar kind, directory `imageUrl`, `profile_changed`, and the
-    deleted-identity invariant; account-deletion test asserts avatar objects +
-    metadata are removed
-  - Verify: `cd ../masar-api && npm test`
-  - Files: `masar-api/docs/api-contracts/sync-protocol.md`, tests
+## Checkpoint: After Tasks 1-4
 
-## Checkpoint: After Tasks 1-5
+- [x] Official install committed, hook enabled, telemetry off, baseline recorded,
+      all suites green
 
-- [x] masar-api full suite green (418/418) + lint/typecheck/build (`npm run verify`)
+## Phase 1: Audit
 
-## Phase 2: avatar-colors (desktop)
+- [x] Task 5: PRODUCT.md + DESIGN.md
+  - Acceptance: `/impeccable init` context written to `PRODUCT.md` (local-first
+    desktop PM app, offline-first, premium sync); `/impeccable document` captures
+    the existing visual system in `DESIGN.md` (tokens, radii, typography,
+    shadows, chips, both themes); both committed at repo root
+  - Verify: root files match `src/styles/globals.css` spot-checks
+  - Files: `PRODUCT.md`, `DESIGN.md`
+  - Note: user settled positioning (one workspace, multiple ways to work),
+    audience (team-first, solo as on-ramp), brand commitments and WCAG 2.2 AA
+    as durable standard; North Star "The Quiet Path"; Trail Green / Paper
+    Warmth / Stone naming; light-lift elevation. `.impeccable/design.json`
+    sidecar written + stamped.
 
-- [x] Task 6: `src/lib/avatar-colors.ts` (TDD)
-  - Acceptance: pure module — 10-colour accessible palette (white foreground),
-    FNV-1a hash of userId, consistent-hash selection via fixed per-colour
-    anchors; deterministic across calls/instances; identical-initial users
-    spread across colours; palette-order independent; appending a colour only
-    re-assigns users nearest the new anchor; `userId` absent -> muted fallback
-  - Verify: `npx vitest run tests/avatar-colors.test.ts`
-  - Files: `src/lib/avatar-colors.ts`, `tests/avatar-colors.test.ts`
+- [x] Task 6: Rendered inspection setup
+  - Acceptance: seeded dev DB + dev server; Playwright screenshot script captures
+    all 8 routes × light/dark × 1280×720/834×1112/390×844 plus interaction
+    spot-checks (keyboard nav, focus rings, dialogs/sheets/popovers)
+  - Verify: screenshots exist for every route/viewport/theme combination
+  - Files: `scripts/audit-screenshots.ts`, staging output
+  - Note: `scripts/audit-setup.ts` ensures the local user row + seeds sample
+    data (2 boards, 18 tasks, 10 labels); 78 screenshots captured; CDP
+    Chromium on :9222 for impeccable rendered scans.
 
-- [x] Task 7: `UserAvatar` upgrade
-  - Acceptance: optional `userId` prop; fallback background from
-    `avatarColorForUserId(userId)` with white initials (muted only when
-    `userId` absent); image rendering unchanged; deleted tombstone (UserX, no
-    image/initials) still always wins; aria labels unchanged
-  - Verify: `npx vitest run tests/user-avatar.test.tsx`
-  - Files: `src/components/shared/user-avatar.tsx`,
-    `tests/user-avatar.test.tsx`
+- [x] Task 7: Detector + heuristics + critique/audit
+  - Acceptance: full `npx impeccable detect src/` triaged (intentional waivers
+    documented); impeccable critique/audit applied per surface (overview,
+    sidebar, board, calendar, project, note/whiteboard themed areas, account,
+    conflicts, overlays); manual WCAG 2.2 AA pass (contrast, keyboard, labels,
+    touch targets); URL-detect attempted via `CHROME_PATH` (fallback documented)
+  - Verify: findings list with evidence (rule ids, file:line, screenshots)
+  - Files: findings notes → `docs/ui-audit.md` draft
+  - Note: source detect = 0 pattern findings (verified detector fires via a
+    synthetic slop file); rendered scans via `detect --cdp 9222` (CHROME_PATH
+    URL mode couldn't attach — CDP mode used instead); DOM audit + console
+    trace + independent vision-model review of 24 screenshots; findings
+    consolidated in the report.
 
-- [x] Task 8: Thread userId + unify comment avatars
-  - Acceptance: `task-assignee.tsx` and `task-card.tsx` pass `userId` to
-    `UserAvatar`; `comment-threads.tsx` renders `UserAvatar` (name from
-    comment, userId from `authorId`, imageUrl from an optional `identities`
-    prop) replacing `AuthorAvatar`; `AuthorAvatar` + name-hash code removed
-    from `task-meta.tsx`; no behavioural regression in deleted/former cases
-  - Verify: `npx vitest run tests/task-meta.test.tsx tests/comment-threads.test.tsx` + `npm run typecheck`
-  - Files: `src/components/shared/user-avatar.tsx` (imports),
-    `src/components/shared/task-assignee.tsx`,
-    `src/components/board/task-card.tsx`,
-    `src/components/shared/comment-threads.tsx`,
-    `src/components/shared/task-meta.tsx`, owning surfaces + tests
+- [x] Task 8: Audit report draft
+  - Acceptance: `docs/ui-audit.md` with methodology, scope, findings (ID,
+    route/component, files, evidence, impact, principle, severity, recommended
+    fix, dependency/risk), systemic-vs-isolated section, proposed implementation
+    phases
+  - Verify: user reviews; findings + phase assignment approved
+  - Files: `docs/ui-audit.md`
 
-## Checkpoint: After Tasks 6-8
+## Checkpoint: After Tasks 5-8
 
-- [x] Focused tests + typecheck green
+- [ ] Findings, severities and phase assignment reviewed and approved by user
+      (no application code changed before this)
 
-## Phase 3: profile-ui (desktop)
+## Phase 2: Design-system foundations (refined per approved findings)
 
-- [x] Task 9: Local profile routes + client helper
-  - Acceptance: `POST /api/profile/avatar` (multipart, 5 MiB cap,
-    `verifyImageBytes` sniffing, proxied to premium `POST /v1/profile/avatar`
-    with content-addressed Idempotency-Key) and `DELETE /api/profile/avatar`;
-    409 when premium is disconnected; zod-validated; returns the updated
-    profile `imageUrl`; `src/lib/client-profile.ts` upload helper with
-    progress + preview support
-  - Verify: `npx vitest run tests/profile-routes.test.ts`
-  - Files: `src/server/routes/profile.ts`, `src/lib/client-profile.ts`,
-    `src/server/app.ts`, tests
+- [x] Task 9: Typography scale — `text-2xs`/`text-body` tokens, all sizes
+      <15px consolidated, tailwind-merge configured (F1), `tests/cn.test.ts`,
+      DESIGN.md + sidecar restamped
+- [x] Task 10: Chip/count primitives — assessed: single-consumer duplication;
+      unified paddings directly, extraction deferred (noted in report)
+- [x] Task 11: Surface discipline — effort tiles flattened, column lanes
+      borderless, empty-state blur blob removed (I1/I2)
+- [x] Task 12: Systemic a11y fixes — label palette contrast (S6), sidebar hit
+      targets (S4), heading order (S5), kickers (S7)
 
-- [x] Task 10: Propagation plumbing
-  - Acceptance: `profile_changed` added to desktop event types; main forwards
-    it over `masar:profile-changed`; preload `onProfileChanged` + bridge type;
-    `useMembershipEvents` refreshes shared-project directories on it;
-    `PremiumUser` gains `imageUrl` (via `me()`); `refreshProjectMembers`
-    rewrites premium `/v1/images/` -> local `/api/images/` (deleted stays
-    null); own avatar appears in premium status immediately after change
-  - Verify: `npx vitest run tests/premium-types.test.ts tests/collaboration.test.ts` + `npm run typecheck`
-  - Files: `desktop/src/premium/events.ts`, `desktop/src/main.ts`,
-    `desktop/src/preload.ts`, `src/lib/desktop-bridge.ts`,
-    `src/lib/use-membership-refresh.ts`, `src/lib/premium-types.ts`,
-    `desktop/src/premium/client.ts`, `src/lib/server/collaboration.ts`, tests
+## Phase 3: Route-level fixes
 
-- [x] Task 11: `ProfilePictureCard` + collaborator avatars
-  - Acceptance: account page shows a profile section (premium-only) with the
-    current avatar, file select + preview, Save/Cancel, Replace, Remove
-    (confirm), busy/error/toast states; local state updates on success; the
-    collaborators dialog renders a `UserAvatar` per member row; design matches
-    existing Card/form patterns
-  - Verify: `npx vitest run tests/profile-picture-card.test.tsx` + manual dev check
-  - Files: `src/components/account/profile-picture-card.tsx`,
-    `src/pages/account-page.tsx`,
-    `src/components/project/collaborators-dialog.tsx`, tests
+- [x] Task 13: Calendar route group (S2) — chip leading/spacing pass;
+      detector 59 → 0
+- [x] Task 14: Overview (I3 stragglers via text-balance) + dnd sensor
+      stabilisation (S3)
+- [x] Task 15: I5 sidebar overflow — verified gone; I4 deferred by user
+      decision; I2 accepted as intentional (documented)
 
-- [x] Task 12: Glossary, contract mirror, ADR
-  - Acceptance: GLOSSARY.md gains a profile-picture term; desktop
-    `docs/api-contracts/sync-protocol.md` mirrors the API changes; short
-    `docs/decisions/0008-profile-pictures.md` records the storage/colour
-    decisions
-  - Verify: `npm run format:check`
-  - Files: `GLOSSARY.md`, `docs/api-contracts/sync-protocol.md`,
-    `docs/decisions/0008-profile-pictures.md`
+## Phase 4: Verification & report
 
-## Checkpoint: After Tasks 9-12
+- [x] Task 17: Full verification + evidence archive — verify green, e2e 164
+      passed (1 pre-existing flake F2), detector re-scans (table in report),
+      before/after pairs archived + independently reviewed
+- [x] Task 18: Finalise docs/ui-audit.md + statuses + backlog
 
-- [x] Upload -> propagate -> render verified end-to-end in dev
+## Checkpoint: After Tasks 9-18
 
-## Phase 4: verify & review
-
-- [x] Task 13: Full verification + review
-  - Acceptance: `npm run verify` + `npm run test:e2e` green in masar; full
-    suite green in masar-api; code-review pass with findings addressed; spec
-    status -> implemented
-  - Verify: both repos' full suites + review
-  - Files: `spec/SPEC-profile-pictures.md` (+ any review fixes)
-
-## Checkpoint: Complete
-
-- [x] All success criteria met; ready for review
-  - masar: 1114 unit tests + 153 e2e, lint/typecheck/format/build green
-  - masar-api: 418 tests (39 files), lint/typecheck/build green
-  - Mutation check: avatar visibility guard verified by failing test
-  - Code-review pass: no blocking findings (see report)
-
-## Follow-up: comment-panel pictures + parallel premium status (approved 2026-12-31)
-
-- [x] Comment panels: `projectId` prop flows from whiteboard/note views into
-      `CommentsPanel`, which loads the cached assignment directory
-      (`/api/projects/:id/assignees`), passes `identities` to `CommentThreads`,
-      refetches on `masar:assignees-changed`, and never blocks comments on
-      identity data (global spaces skip the fetch entirely)
-  - Verify: `npx vitest run tests/comments-panel.test.tsx`
-- [x] Premium status: `loadStatusView` (`desktop/src/premium/status.ts`) starts
-      the entitlement fetch and the `me()` profile refresh concurrently;
-      `getPremiumStatus` uses it
-  - Verify: `npx vitest run tests/premium-status.test.ts`
-- [x] Full verification: `npm run verify`, `npm run format:check`,
-      `npm run test:e2e`
+- [ ] Final user review of the audit report and evidence

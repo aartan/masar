@@ -43,13 +43,13 @@ export function UnscheduledPanel({
           <CalendarOff className="size-3.5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[12px] font-semibold tracking-[-0.01em]">Unscheduled</h2>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">Tasks without a due date</p>
+          <h2 className="text-xs font-semibold tracking-[-0.01em]">Unscheduled</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Tasks without a due date</p>
         </div>
         <Badge
           variant="muted"
           aria-label={`${tasks.length} unscheduled ${tasks.length === 1 ? "task" : "tasks"}`}
-          className="text-[10px] tabular-nums"
+          className="text-2xs tabular-nums"
         >
           {tasks.length}
         </Badge>
@@ -81,8 +81,8 @@ export function UnscheduledPanel({
                 <CalendarCheck2 className="size-4" />
               </span>
               <div>
-                <p className="text-[12px] font-medium">Everything is scheduled</p>
-                <p className="mt-1 text-[10.5px] leading-relaxed text-muted-foreground">
+                <p className="text-xs font-medium">Everything is scheduled</p>
+                <p className="mt-1 text-2xs leading-relaxed text-muted-foreground">
                   Tasks without a due date will collect here.
                 </p>
               </div>
@@ -90,7 +90,7 @@ export function UnscheduledPanel({
           )}
 
           {tasks.length > 0 && (
-            <p className="mt-auto px-1 pt-2 pb-1 text-center text-[10px] leading-relaxed text-muted-foreground">
+            <p className="mt-auto px-1 pt-2 pb-1 text-center text-2xs leading-relaxed text-muted-foreground">
               Drag a task onto a calendar date to schedule it.
             </p>
           )}

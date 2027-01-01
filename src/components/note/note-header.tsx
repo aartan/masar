@@ -46,7 +46,7 @@ export function NoteHeader({
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="truncate font-display text-[15px] font-semibold">{board.name}</h1>
           {readOnly && (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
               {readOnlyLabel(readOnlyReason)}
             </span>
           )}

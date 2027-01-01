@@ -285,7 +285,7 @@ export function AccountPage() {
           {error && <Alert tone="error" title={error} />}
           {notice && <Alert tone="info" title={notice} />}
           <Card className="mt-6">
-            <CardContent className="px-5 py-6 text-[13px] leading-relaxed text-muted-foreground">
+            <CardContent className="px-5 py-6 text-body leading-relaxed text-muted-foreground">
               Cloud sync is available in the Masar desktop application. This browser preview always
               uses the local SQLite workspace and works fully offline.
             </CardContent>
@@ -301,8 +301,8 @@ export function AccountPage() {
       return (
         <PageSurface className="grid h-full place-items-center px-6 text-center">
           <div className="max-w-sm">
-            <p className="text-[13px] font-medium">Could not load your account</p>
-            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{error}</p>
+            <p className="text-body font-medium">Could not load your account</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{error}</p>
           </div>
         </PageSurface>
       );
@@ -379,7 +379,7 @@ export function AccountPage() {
                   <CardTitle>Cloud Sync</CardTitle>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-3 text-[12.5px] leading-relaxed text-muted-foreground">
+              <CardContent className="space-y-3 text-body leading-relaxed text-muted-foreground">
                 <p>
                   Your local workspace stays free and fully functional offline. Sign in to access
                   your cloud workspace. Changes sync automatically across your devices while your
@@ -400,7 +400,7 @@ export function AccountPage() {
                         : "Reset password"}
                   </CardTitle>
                   {mode !== "forgot" && (
-                    <div className="flex rounded-lg border border-border/80 bg-muted/30 p-0.5 text-[11px]">
+                    <div className="flex rounded-lg border border-border/80 bg-muted/30 p-0.5 text-2xs">
                       <button
                         type="button"
                         onClick={() => changeMode("login")}
@@ -438,14 +438,14 @@ export function AccountPage() {
                         <div className="flex items-start gap-2.5">
                           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
                           <div>
-                            <p className="text-[12.5px] font-medium text-foreground">
+                            <p className="text-body font-medium text-foreground">
                               Check your email
                             </p>
-                            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+                            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                               {resetMessage ??
                                 "If an account exists for that email, we've sent password reset instructions."}
                             </p>
-                            <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">
+                            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                               The link expires after a short time. Check your spam folder if you
                               don't see it.
                             </p>
@@ -463,7 +463,7 @@ export function AccountPage() {
                     </div>
                   ) : (
                     <form onSubmit={submitPasswordReset} className="space-y-4">
-                      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+                      <p className="text-body leading-relaxed text-muted-foreground">
                         Enter the email address for your Masar account and we'll send a secure
                         password reset link.
                       </p>
@@ -533,7 +533,7 @@ export function AccountPage() {
                           <button
                             type="button"
                             onClick={() => changeMode("forgot")}
-                            className="text-[11.5px] font-medium text-primary transition-colors hover:text-primary/80 hover:underline disabled:opacity-50"
+                            className="text-xs font-medium text-primary transition-colors hover:text-primary/80 hover:underline disabled:opacity-50"
                             disabled={busy !== null}
                           >
                             Forgot password?
@@ -619,8 +619,8 @@ function Alert({ tone, title }: { tone: "error" | "info"; title: string }) {
       role={tone === "error" ? "alert" : "status"}
       className={
         tone === "error"
-          ? "mt-5 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/8 px-4 py-3 text-[12.5px] leading-relaxed text-destructive"
-          : "mt-5 flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-[12.5px] leading-relaxed text-foreground/85"
+          ? "mt-5 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/8 px-4 py-3 text-body leading-relaxed text-destructive"
+          : "mt-5 flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-body leading-relaxed text-foreground/85"
       }
     >
       {tone === "error" ? (
@@ -671,7 +671,7 @@ function ConnectedAccount({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <CardTitle className="truncate">{premium.user?.name ?? "Account"}</CardTitle>
-              <p className="truncate text-[12px] text-muted-foreground">{premium.user?.email}</p>
+              <p className="truncate text-xs text-muted-foreground">{premium.user?.email}</p>
             </div>
             {premium.user && (
               <UserAvatar
@@ -689,8 +689,8 @@ function ConnectedAccount({
         <CardContent className="space-y-4">
           {entitlement && summary && (
             <div>
-              <p className="text-[14px] font-medium text-foreground">{summary.title}</p>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
+              <p className="text-sm font-medium text-foreground">{summary.title}</p>
+              <p className="mt-1 text-body leading-relaxed text-muted-foreground">
                 {summary.description}
               </p>
             </div>
@@ -699,7 +699,7 @@ function ConnectedAccount({
           {premium.subscription && (
             <>
               <Separator />
-              <dl className="grid gap-1.5 text-[12.5px] sm:grid-cols-2">
+              <dl className="grid gap-1.5 text-body sm:grid-cols-2">
                 <Detail label="Plan" value={premium.subscription.planName ?? "Cloud Sync"} />
                 <Detail
                   label="Price"
@@ -712,20 +712,20 @@ function ConnectedAccount({
 
           <Separator />
 
-          <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             You're using your cloud workspace. Changes sync automatically in the background while
             you're signed in. Your local workspace remains untouched and becomes active again when
             you sign out.
           </p>
 
           {premium.error && (
-            <p className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-[12px] leading-relaxed text-destructive">
+            <p className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-xs leading-relaxed text-destructive">
               {premium.error}
             </p>
           )}
 
           {!premium.billingConfigured && (
-            <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-[12px] leading-relaxed text-muted-foreground">
+            <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
               Billing is not currently available. Existing access rules still apply.
             </p>
           )}

@@ -62,7 +62,7 @@ export function SpaceSidePanel({
     >
       <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
         <span className="shrink-0 text-muted-foreground [&>svg]:size-3.5">{icon}</span>
-        <span className="min-w-0 truncate text-[12px] font-medium">{title}</span>
+        <span className="min-w-0 truncate text-xs font-medium">{title}</span>
         {trailing}
         <Button
           variant="ghost"

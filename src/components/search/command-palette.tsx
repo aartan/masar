@@ -222,7 +222,7 @@ export function CommandPalette({
               <div className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
                 <SearchX className="size-5" strokeWidth={1.7} />
               </div>
-              <p className="text-[13px] font-medium">{loading ? "Searching…" : "No matches"}</p>
+              <p className="text-body font-medium">{loading ? "Searching…" : "No matches"}</p>
               <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
                 {loading
                   ? "Looking through every task on your spaces."
@@ -232,7 +232,7 @@ export function CommandPalette({
           ) : (
             <>
               {items.slice(0, navCount).length > 0 && (
-                <p className="px-2.5 pt-2 pb-1 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                <p className="px-2.5 pt-2 pb-1 text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                   {hasQuery ? "Jump to" : "Go to"}
                 </p>
               )}
@@ -260,8 +260,8 @@ export function CommandPalette({
                         ) : null}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium">{item.title}</span>
-                        <span className="block truncate text-[11px] text-muted-foreground">
+                        <span className="block truncate text-body font-medium">{item.title}</span>
+                        <span className="block truncate text-2xs text-muted-foreground">
                           {item.subtitle}
                         </span>
                       </span>
@@ -273,7 +273,7 @@ export function CommandPalette({
                 if (index === navCount && items.slice(navCount).length > 0) {
                   return (
                     <React.Fragment key={item.key}>
-                      <p className="px-2.5 pt-4 pb-1 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                      <p className="px-2.5 pt-4 pb-1 text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                         Tasks
                       </p>
                       <TaskRow
@@ -302,7 +302,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex items-center gap-4 border-t border-border/70 bg-muted/30 px-4 py-2 text-[10.5px] text-muted-foreground">
+        <div className="flex items-center gap-4 border-t border-border/70 bg-muted/30 px-4 py-2 text-2xs text-muted-foreground">
           <span className="flex items-center gap-1">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd> navigate
@@ -346,11 +346,11 @@ function TaskRow({
       )}
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium">{task.title}</span>
-        <span className="flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
+        <span className="block truncate text-body font-medium">{task.title}</span>
+        <span className="flex items-center gap-1.5 truncate text-2xs text-muted-foreground">
           {task.code && (
             <>
-              <span className="font-mono text-[10.5px] text-muted-foreground/90">{task.code}</span>
+              <span className="font-mono text-2xs text-muted-foreground/90">{task.code}</span>
               <span className="text-muted-foreground">·</span>
             </>
           )}

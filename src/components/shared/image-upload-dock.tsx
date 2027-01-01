@@ -65,7 +65,7 @@ export function ImageUploadDock({
           ) : (
             <Check className="size-4 shrink-0 text-success" />
           )}
-          <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{headline}</span>
+          <span className="min-w-0 flex-1 truncate text-body font-medium">{headline}</span>
         </div>
 
         <ul className="max-h-64 overflow-y-auto scrollbar-thin">
@@ -122,12 +122,12 @@ function ImageUploadRow({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <p className="min-w-0 flex-1 truncate text-[12px] font-medium">{item.name}</p>
+            <p className="min-w-0 flex-1 truncate text-xs font-medium">{item.name}</p>
             {retryable && (
               <button
                 type="button"
                 onClick={() => onRetry?.(item)}
-                className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-primary transition-colors hover:bg-primary/10"
+                className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium text-primary transition-colors hover:bg-primary/10"
               >
                 <RefreshCw className="size-3" />
                 Retry
@@ -146,7 +146,7 @@ function ImageUploadRow({
           </div>
           <p
             className={cn(
-              "truncate text-[10.5px] text-muted-foreground",
+              "truncate text-2xs text-muted-foreground",
               failed && "text-destructive/90",
             )}
           >

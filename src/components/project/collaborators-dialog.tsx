@@ -229,9 +229,9 @@ function CollaboratorsDialogContent({
           </DialogHeader>
 
           {loadError ? (
-            <p className="py-6 text-center text-[12.5px] text-muted-foreground">{loadError}</p>
+            <p className="py-6 text-center text-body text-muted-foreground">{loadError}</p>
           ) : members === null ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-[12.5px] text-muted-foreground">
+            <div className="flex items-center justify-center gap-2 py-8 text-body text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
               Loading members…
             </div>
@@ -248,16 +248,16 @@ function CollaboratorsDialogContent({
                       userId={member.userId}
                       imageUrl={member.imageUrl}
                       className="size-7 shrink-0"
-                      fallbackClassName="text-[11px]"
+                      fallbackClassName="text-2xs"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1.5 truncate text-[12.5px] font-medium">
+                      <p className="flex items-center gap-1.5 truncate text-body font-medium">
                         {member.name}
                         {member.role === "owner" && (
                           <Crown className="size-3 shrink-0 text-amber-500" aria-label="Owner" />
                         )}
                       </p>
-                      <p className="truncate text-[11px] text-muted-foreground">{member.email}</p>
+                      <p className="truncate text-2xs text-muted-foreground">{member.email}</p>
                     </div>
                     {owner?.userId === me?.userId && member.role !== "owner" ? (
                       <Select
@@ -266,7 +266,7 @@ function CollaboratorsDialogContent({
                         disabled={busy || removingUserId === member.userId}
                       >
                         <SelectTrigger
-                          className="h-7 w-[92px] text-[11.5px]"
+                          className="h-7 w-[92px] text-xs"
                           aria-label={`Role for ${member.name}`}
                         >
                           <SelectValue />
@@ -277,7 +277,7 @@ function CollaboratorsDialogContent({
                         </SelectContent>
                       </Select>
                     ) : (
-                      <span className="w-[92px] text-right text-[11px] text-muted-foreground capitalize">
+                      <span className="w-[92px] text-right text-2xs text-muted-foreground capitalize">
                         {member.role}
                       </span>
                     )}
@@ -306,7 +306,7 @@ function CollaboratorsDialogContent({
 
               {owner?.userId === me?.userId && (
                 <form onSubmit={invite} className="mt-3 border-t border-border/60 pt-3">
-                  <p className="mb-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  <p className="mb-2 text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
                     Invite by email
                   </p>
                   <div className="flex gap-2">
@@ -315,7 +315,7 @@ function CollaboratorsDialogContent({
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                       placeholder="name@example.com"
-                      className="h-8 text-[12.5px]"
+                      className="h-8 text-body"
                       aria-label="Invitee email"
                     />
                     <Select
@@ -323,10 +323,7 @@ function CollaboratorsDialogContent({
                       onValueChange={(role) => setInviteRole(role as InviteRole)}
                       disabled={busy}
                     >
-                      <SelectTrigger
-                        className="h-8 w-[96px] text-[11.5px]"
-                        aria-label="Invite role"
-                      >
+                      <SelectTrigger className="h-8 w-[96px] text-xs" aria-label="Invite role">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -337,7 +334,7 @@ function CollaboratorsDialogContent({
                     <Button
                       type="submit"
                       size="sm"
-                      className="h-8 text-[11.5px]"
+                      className="h-8 text-xs"
                       disabled={busy || !email.trim()}
                     >
                       <MailPlus className="size-3.5" />
@@ -351,12 +348,12 @@ function CollaboratorsDialogContent({
                 owner &&
                 members.some((member) => member.role !== "owner") && (
                   <div className="mt-3 border-t border-border/60 pt-3">
-                    <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    <p className="mb-1.5 text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
                       Transfer ownership
                     </p>
                     <div className="flex gap-2">
                       <Select value={transferTo} onValueChange={setTransferTo} disabled={busy}>
-                        <SelectTrigger className="h-8 flex-1 text-[11.5px]" aria-label="New owner">
+                        <SelectTrigger className="h-8 flex-1 text-xs" aria-label="New owner">
                           <SelectValue placeholder="Choose a new owner" />
                         </SelectTrigger>
                         <SelectContent>
@@ -372,14 +369,14 @@ function CollaboratorsDialogContent({
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-8 text-[11.5px]"
+                        className="h-8 text-xs"
                         disabled={busy || !transferTo}
                         onClick={() => void transfer(transferTo)}
                       >
                         Transfer
                       </Button>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-muted-foreground/70">
+                    <p className="mt-1.5 text-2xs text-muted-foreground/70">
                       The new owner takes over immediately; you become an editor.
                     </p>
                   </div>

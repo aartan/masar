@@ -30,7 +30,7 @@ export function SizeSelect({
       onValueChange={(next) => onChange(next === NO_SIZE ? null : (next as TaskComplexity))}
       disabled={disabled}
     >
-      <SelectTrigger className={cn("h-8 text-[12.5px]", className)}>
+      <SelectTrigger className={cn("h-8 text-body", className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

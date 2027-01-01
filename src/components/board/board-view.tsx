@@ -11,7 +11,6 @@ import {
   closestCorners,
   pointerWithin,
   useSensor,
-  useSensors,
   type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
@@ -95,6 +94,11 @@ type DragData = {
   taskId?: string;
   columnId?: string;
 };
+
+// Module-level so the dnd-kit sensor instances stay stable across renders.
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
+const NO_SENSORS: never[] = [];
 
 type ViewMode = "board" | "list";
 
@@ -338,11 +342,11 @@ export function BoardView({
   const defaultColumnId =
     columns.find((column) => column.name.toLowerCase() === "to do")?.id ?? columns[0]?.id;
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
+  const pointerSensor = useSensor(PointerSensor, POINTER_SENSOR_OPTIONS);
+  const keyboardSensor = useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS);
+  const sensors = React.useMemo(
+    () => [pointerSensor, keyboardSensor],
+    [pointerSensor, keyboardSensor],
   );
 
   const collisionDetection = React.useCallback<CollisionDetection>(
@@ -978,7 +982,7 @@ export function BoardView({
     <PageSurface className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-border/60 bg-background/65 backdrop-blur">
         <div className="px-4 view-header-pad sm:px-6">
-          <div className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+          <div className="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <Link to="/" className="transition-colors hover:text-foreground">
               Workspace
             </Link>
@@ -993,13 +997,13 @@ export function BoardView({
                   {board.name}
                 </h1>
                 {readOnly && (
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
                     {readOnlyLabel(readOnlyReason ?? "archived")}
                   </span>
                 )}
               </div>
               <SpaceDescription description={board.description} />
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[10.5px] text-muted-foreground">
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-2xs text-muted-foreground">
                 <span>
                   {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
                 </span>
@@ -1059,7 +1063,7 @@ export function BoardView({
                   onClick={() => changeView("board")}
                   aria-pressed={view === "board"}
                   className={cn(
-                    "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors",
+                    "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-2xs font-medium transition-colors",
                     view === "board"
                       ? "bg-background text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground",
@@ -1073,7 +1077,7 @@ export function BoardView({
                   onClick={() => changeView("list")}
                   aria-pressed={view === "list"}
                   className={cn(
-                    "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors",
+                    "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-2xs font-medium transition-colors",
                     view === "list"
                       ? "bg-background text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground",
@@ -1178,7 +1182,7 @@ export function BoardView({
         )}
 
         {view === "board" && filtersActive && (
-          <div className="flex items-center gap-2 border-t border-border/50 bg-muted/25 px-4 py-1.5 text-[10.5px] text-muted-foreground sm:px-6">
+          <div className="flex items-center gap-2 border-t border-border/50 bg-muted/25 px-4 py-1.5 text-2xs text-muted-foreground sm:px-6">
             <Info className="size-3" />
             Filters are active — reordering is paused.
             <button
@@ -1196,7 +1200,7 @@ export function BoardView({
         {view === "board" ? (
           <DndContext
             id="masar-board"
-            sensors={readOnly || selectionActive ? [] : sensors}
+            sensors={readOnly || selectionActive ? NO_SENSORS : sensors}
             collisionDetection={collisionDetection}
             onDragStart={handleDragStart}
             onDragOver={handleDragOver}
@@ -1262,7 +1266,7 @@ export function BoardView({
                     setEditingColumn(null);
                     setColumnDialogOpen(true);
                   }}
-                  className="mt-0 flex h-10 w-[220px] shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-dashed border-border/80 text-[12px] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-card/50 hover:text-foreground"
+                  className="mt-0 flex h-10 w-[220px] shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-dashed border-border/80 text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:bg-card/50 hover:text-foreground"
                 >
                   <Plus className="size-3.5" />
                   Add column
@@ -1464,7 +1468,9 @@ function TaskDragOverlay({
           ))}
         </div>
       )}
-      <h4 className="text-[13px] leading-[1.4] font-medium text-foreground">{task.title}</h4>
+      <h3 className="text-body leading-[1.4] font-medium text-balance text-foreground">
+        {task.title}
+      </h3>
       <div className="mt-2.5 flex items-center gap-2">
         <PriorityBars priority={task.priority} />
         <SizeBadge size={task.complexity} />
@@ -1482,8 +1488,8 @@ function ColumnDragOverlay({ column, count }: { column: BoardColumnType; count: 
     >
       <div className="flex items-center gap-2">
         <span className="size-1.5 rounded-full bg-primary/60" />
-        <span className="text-[12.5px] font-semibold">{column.name}</span>
-        <span className="rounded-full bg-foreground/5 px-1.5 py-px text-[10px] tabular-nums text-muted-foreground">
+        <span className="text-body font-semibold">{column.name}</span>
+        <span className="rounded-full bg-foreground/5 px-1.5 py-px text-2xs tabular-nums text-muted-foreground">
           {count}
         </span>
       </div>

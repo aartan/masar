@@ -38,7 +38,7 @@ export function SaveIndicator({
 }) {
   if (status.phase === "unsaved") {
     return (
-      <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {offline && (
           <CloudOff className="size-3.5" aria-label="Offline — changes are kept on this device" />
         )}
@@ -48,7 +48,7 @@ export function SaveIndicator({
   }
   if (status.phase === "saving") {
     return (
-      <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Loader2 className="size-3.5 animate-spin" />
         Saving…
       </span>
@@ -57,14 +57,14 @@ export function SaveIndicator({
   if (status.phase === "saved") {
     if (offline) {
       return (
-        <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <CloudOff className="size-3.5" />
           Saved on this device
         </span>
       );
     }
     return (
-      <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Check className="size-3.5 text-success" />
         <span>Saved</span>
         {lastSavedAt !== null && (
@@ -80,7 +80,7 @@ export function SaveIndicator({
   }
   if (status.phase === "too_large") {
     return (
-      <span className="flex items-center gap-1.5 text-[12px] text-warning">
+      <span className="flex items-center gap-1.5 text-xs text-warning">
         <CloudOff className="size-3.5" />
         {tooLargeLabel}
       </span>
@@ -92,7 +92,7 @@ export function SaveIndicator({
         type="button"
         onClick={onRetry}
         className={cn(
-          "flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[12px] text-warning transition-colors hover:bg-warning/10",
+          "flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-warning transition-colors hover:bg-warning/10",
         )}
         title={status.message}
       >

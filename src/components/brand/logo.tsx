@@ -49,7 +49,7 @@ export function Logo({
         <span className="flex items-baseline gap-2">
           <span className="font-display text-[17px] font-semibold text-foreground">masar</span>
           {showTagline && (
-            <span className="hidden text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase sm:inline">
+            <span className="hidden text-2xs font-medium tracking-[0.18em] text-muted-foreground uppercase sm:inline">
               workspace
             </span>
           )}

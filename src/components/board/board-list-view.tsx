@@ -55,7 +55,7 @@ export function BoardListView({
               <button
                 type="button"
                 onClick={onClearFilters}
-                className="text-[12px] font-medium text-primary hover:underline"
+                className="text-xs font-medium text-primary hover:underline"
               >
                 Clear filters
               </button>
@@ -73,7 +73,7 @@ export function BoardListView({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-border/70 bg-muted/25 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                <tr className="border-b border-border/70 bg-muted/25 text-2xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
                   {selectionMode && (
                     <th className="w-10 px-4 py-2.5">
                       <span className="sr-only">Select</span>
@@ -134,25 +134,25 @@ export function BoardListView({
                           <div className="min-w-0">
                             <p
                               className={cn(
-                                "truncate text-[13px] font-medium",
+                                "truncate text-body font-medium",
                                 column?.isDone && "text-muted-foreground",
                               )}
                             >
                               {task.title}
                             </p>
                             {task.description && (
-                              <p className="mt-0.5 max-w-[320px] truncate text-[11px] text-muted-foreground">
+                              <p className="mt-0.5 max-w-[320px] truncate text-2xs text-muted-foreground">
                                 {task.description}
                               </p>
                             )}
                           </div>
                         </div>
                         {(task.subtaskCount > 0 || task.commentCount > 0 || task.isBlocked) && (
-                          <div className="mt-1 flex items-center gap-2 pl-3.5 text-[10px] text-muted-foreground">
+                          <div className="mt-1 flex items-center gap-2 pl-3.5 text-2xs text-muted-foreground">
                             {task.isBlocked && (
                               <BlockedBadge
                                 waitingOnCount={task.waitingOnCount}
-                                className="[&_svg]:size-2.5 text-[9.5px]"
+                                className="[&_svg]:size-2.5 text-2xs"
                               />
                             )}
                             {task.subtaskCount > 0 && (
@@ -176,7 +176,7 @@ export function BoardListView({
                         </Badge>
                       </td>
                       <td className="px-3 py-3">
-                        <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                        <span className="flex items-center gap-2 text-2xs text-muted-foreground">
                           <SizeBadge size={task.complexity} />
                           <PriorityBars priority={task.priority} />
                           <span className="capitalize">
@@ -193,7 +193,7 @@ export function BoardListView({
                             <LabelChip key={label.id} label={label} />
                           ))}
                           {taskLabels.length > 2 && (
-                            <span className="text-[10px] text-muted-foreground">
+                            <span className="text-2xs text-muted-foreground">
                               +{taskLabels.length - 2}
                             </span>
                           )}
@@ -247,7 +247,7 @@ export function BoardListView({
                 </div>
                 <p
                   className={cn(
-                    "mt-2 text-[13px] font-medium",
+                    "mt-2 text-body font-medium",
                     column?.isDone && "text-muted-foreground",
                   )}
                 >
@@ -261,7 +261,7 @@ export function BoardListView({
                   </div>
                 )}
                 {(task.subtaskCount > 0 || task.commentCount > 0) && (
-                  <div className="mt-2.5 flex items-center justify-end gap-2 text-[10.5px] text-muted-foreground">
+                  <div className="mt-2.5 flex items-center justify-end gap-2 text-2xs text-muted-foreground">
                     {task.subtaskCount > 0 && (
                       <span className="inline-flex items-center gap-0.5">
                         <ListChecks className="size-3" />

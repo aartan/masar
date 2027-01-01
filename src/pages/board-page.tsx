@@ -83,7 +83,7 @@ export function BoardPage() {
       <PageSurface className="grid h-full place-items-center px-6">
         <div className="max-w-sm text-center">
           <h1 className="font-display text-xl font-semibold">Space not found</h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+          <p className="mt-2 text-body leading-relaxed text-muted-foreground">
             {error ?? "This space may have been deleted or does not belong to this workspace."}
           </p>
           <Button asChild className="mt-5">

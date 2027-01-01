@@ -613,7 +613,7 @@ export function TaskDetailSheet({
           />
 
           <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border/70 px-4">
-            <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
               <span className="size-1.5 shrink-0 rounded-full bg-primary/60" />
               <span className="truncate">{column?.name ?? "Task"}</span>
               <ChevronRight className="size-3 shrink-0 opacity-40" />
@@ -671,8 +671,8 @@ export function TaskDetailSheet({
           ) : loadError ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
               <Circle className="size-7 text-muted-foreground" />
-              <p className="text-[13px] font-medium">Task could not be loaded</p>
-              <p className="max-w-xs text-[12px] text-muted-foreground">{loadError}</p>
+              <p className="text-body font-medium">Task could not be loaded</p>
+              <p className="max-w-xs text-xs text-muted-foreground">{loadError}</p>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => taskId && void loadTask(taskId)}>
                   Try again
@@ -708,11 +708,11 @@ export function TaskDetailSheet({
                   )}
                 </div>
                 {readOnly && (
-                  <p className="mt-3 rounded-lg border border-border/60 bg-muted/35 px-3 py-2 text-[11.5px] text-muted-foreground">
+                  <p className="mt-3 rounded-lg border border-border/60 bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
                     {readOnlyExplanation(readOnlyReason)}
                   </p>
                 )}
-                <p className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-muted-foreground">
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-2xs text-muted-foreground">
                   {detail.code && (
                     <button
                       type="button"
@@ -727,7 +727,7 @@ export function TaskDetailSheet({
                       }}
                       aria-label={`Copy task identifier ${detail.code}`}
                       title="Copy task identifier"
-                      className="inline-flex items-center gap-1 font-mono text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+                      className="inline-flex items-center gap-1 font-mono text-2xs text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {detail.code}
                       {codeCopied ? (
@@ -771,7 +771,7 @@ export function TaskDetailSheet({
                       onValueChange={(value) => void changeColumn(value)}
                       disabled={readOnly}
                     >
-                      <SelectTrigger className="h-8 text-[12.5px]">
+                      <SelectTrigger className="h-8 text-body">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -810,7 +810,7 @@ export function TaskDetailSheet({
                               dueDate: event.target.value || null,
                             })
                           }
-                          className="h-8 pl-8 text-[12px]"
+                          className="h-8 pl-8 text-xs"
                           aria-label="Due date"
                         />
                       </div>
@@ -831,7 +831,7 @@ export function TaskDetailSheet({
 
                 <div className="mt-5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                    <h3 className="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                       Labels
                     </h3>
                     {!readOnly && (
@@ -845,7 +845,7 @@ export function TaskDetailSheet({
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {detail.labelIds.length === 0 && (
-                      <span className="text-[11.5px] text-muted-foreground">No labels yet.</span>
+                      <span className="text-xs text-muted-foreground">No labels yet.</span>
                     )}
                     {detail.labelIds.map((id) => {
                       const label = labels.find((item) => item.id === id);
@@ -870,7 +870,7 @@ export function TaskDetailSheet({
                 </div>
 
                 <div className="mt-6">
-                  <h3 className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                  <h3 className="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                     Description
                   </h3>
                   <textarea
@@ -886,7 +886,7 @@ export function TaskDetailSheet({
                     placeholder="Add context, links, or acceptance criteria…"
                     rows={4}
                     maxLength={5000}
-                    className="mt-1.5 w-full resize-y rounded-lg border border-transparent bg-transparent px-2.5 py-2 text-[12.5px] leading-relaxed text-foreground/90 outline-none transition-colors placeholder:text-muted-foreground hover:border-border/60 hover:bg-muted/20 focus:border-ring focus:bg-muted/20 focus:ring-2 focus:ring-ring"
+                    className="mt-1.5 w-full resize-y rounded-lg border border-transparent bg-transparent px-2.5 py-2 text-body leading-relaxed text-foreground/90 outline-none transition-colors placeholder:text-muted-foreground hover:border-border/60 hover:bg-muted/20 focus:border-ring focus:bg-muted/20 focus:ring-2 focus:ring-ring"
                   />
                 </div>
 
@@ -907,10 +907,10 @@ export function TaskDetailSheet({
 
                 <section className="mt-6 border-t border-border/60 pt-5">
                   <div className="flex items-center justify-between">
-                    <h3 className="flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                    <h3 className="flex items-center gap-1.5 text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                       Subtasks
                       {subtaskTotal > 0 && (
-                        <span className="rounded-full bg-muted px-1.5 py-px text-[10px] tracking-normal text-muted-foreground">
+                        <span className="rounded-full bg-muted px-1.5 py-px text-2xs tracking-normal text-muted-foreground">
                           {doneSubtasks}/{subtaskTotal}
                         </span>
                       )}
@@ -927,7 +927,7 @@ export function TaskDetailSheet({
                           style={{ width: `${subtaskPercent}%` }}
                         />
                       </div>
-                      <span className="text-[10px] tabular-nums text-muted-foreground">
+                      <span className="text-2xs tabular-nums text-muted-foreground">
                         {subtaskPercent}%
                       </span>
                     </div>
@@ -971,7 +971,7 @@ export function TaskDetailSheet({
                               }}
                               maxLength={200}
                               aria-label={`Edit subtask ${subtask.title}`}
-                              className="h-7 flex-1 text-[12.5px]"
+                              className="h-7 flex-1 text-body"
                             />
                           ) : (
                             <button
@@ -980,7 +980,7 @@ export function TaskDetailSheet({
                               disabled={readOnly}
                               title={readOnly ? undefined : "Edit subtask"}
                               className={cn(
-                                "min-w-0 flex-1 text-left text-[12.5px] leading-relaxed transition-colors hover:text-foreground disabled:hover:text-inherit",
+                                "min-w-0 flex-1 text-left text-body leading-relaxed transition-colors hover:text-foreground disabled:hover:text-inherit",
                                 subtask.completed && "text-muted-foreground line-through",
                               )}
                             >
@@ -1018,7 +1018,7 @@ export function TaskDetailSheet({
                         onChange={(event) => setSubtaskTitle(event.target.value)}
                         placeholder="Add a subtask…"
                         maxLength={200}
-                        className="h-8 text-[12px]"
+                        className="h-8 text-xs"
                         disabled={busy}
                       />
                       <Button
@@ -1035,16 +1035,16 @@ export function TaskDetailSheet({
                 </section>
 
                 <section className="mt-6 border-t border-border/60 pt-5">
-                  <h3 className="flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                  <h3 className="flex items-center gap-1.5 text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                     Comments
                     {detail.comments.length > 0 && (
-                      <span className="rounded-full bg-muted px-1.5 py-px text-[10px] tracking-normal text-muted-foreground">
+                      <span className="rounded-full bg-muted px-1.5 py-px text-2xs tracking-normal text-muted-foreground">
                         {detail.comments.length}
                       </span>
                     )}
                   </h3>
                   {detail.comments.length === 0 && (
-                    <p className="mt-2 text-[11.5px] text-muted-foreground">
+                    <p className="mt-2 text-xs text-muted-foreground">
                       No comments yet. Start the conversation.
                     </p>
                   )}
@@ -1102,10 +1102,10 @@ function MetaField({
   return (
     <div className={cn("space-y-1.5", className)}>
       <div className="space-y-0.5">
-        <Label className="text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
+        <Label className="text-2xs font-semibold tracking-[0.1em] text-muted-foreground uppercase">
           {label}
         </Label>
-        {hint && <p className="text-[10.5px] text-muted-foreground">{hint}</p>}
+        {hint && <p className="text-2xs text-muted-foreground">{hint}</p>}
       </div>
       {children}
     </div>

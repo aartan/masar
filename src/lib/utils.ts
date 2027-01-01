@@ -1,5 +1,17 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      // Custom type-scale tokens (globals.css `@theme`): without this,
+      // tailwind-merge mistakes `text-body`/`text-2xs` for text colours and
+      // drops `text-<colour>` classes like `text-primary-foreground`
+      // (primary buttons rendered dark-on-green at 1.8:1).
+      "font-size": [{ text: ["2xs", "body"] }],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));

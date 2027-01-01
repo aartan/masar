@@ -35,10 +35,10 @@ export function ShortcutsDialog({
         <div className="divide-y divide-border/60">
           {SHORTCUTS.map((shortcut) => (
             <div key={shortcut.label} className="flex items-center justify-between gap-6 py-2.5">
-              <span className="text-[13px] text-muted-foreground">
+              <span className="text-body text-muted-foreground">
                 {shortcut.label}
                 {shortcut.alternate && (
-                  <span className="ml-1 text-[11px] text-muted-foreground">
+                  <span className="ml-1 text-2xs text-muted-foreground">
                     ({shortcut.alternate})
                   </span>
                 )}
@@ -53,7 +53,7 @@ export function ShortcutsDialog({
             </div>
           ))}
         </div>
-        <p className="rounded-lg bg-muted/60 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+        <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
           Tip: every card has a drag handle. Keyboard drag-and-drop is available when the handle is
           focused.
         </p>

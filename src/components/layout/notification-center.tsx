@@ -470,10 +470,10 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
               <Bell className="size-3.5" />
             </span>
             {!collapsed && (
-              <span className="min-w-0 flex-1 truncate text-[12px] font-medium">Notifications</span>
+              <span className="min-w-0 flex-1 truncate text-xs font-medium">Notifications</span>
             )}
             {!collapsed && effectiveUnread > 0 && (
-              <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground tabular-nums">
+              <span className="rounded-full bg-primary px-1.5 py-px text-2xs font-semibold text-primary-foreground tabular-nums">
                 {effectiveUnread > 9 ? "9+" : effectiveUnread}
               </span>
             )}
@@ -489,7 +489,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
           className="w-[380px] max-w-[calc(100vw-1rem)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2">
-            <DropdownMenuLabel className="px-0 py-0 text-[13px]">Notifications</DropdownMenuLabel>
+            <DropdownMenuLabel className="px-0 py-0 text-body">Notifications</DropdownMenuLabel>
             {/* -mr-2 compensates the trailing button's internal padding so its
                 content aligns with the header's 12px inset (2.3). */}
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1 -mr-2">
@@ -497,7 +497,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 gap-1 px-2 text-[11.5px]"
+                  className="h-7 gap-1 px-2 text-xs"
                   disabled={busy}
                   onClick={() => void markAllRead()}
                 >
@@ -509,7 +509,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 gap-1 px-2 text-[11.5px]"
+                  className="h-7 gap-1 px-2 text-xs"
                   disabled={busy}
                   onClick={() => setDismissAllOpen(true)}
                 >
@@ -522,13 +522,13 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
           <DropdownMenuSeparator />
           <div className="scrollbar-thin max-h-96 overflow-y-auto pb-1">
             {visibleNotifications.length === 0 ? (
-              <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
+              <p className="px-3 py-8 text-center text-body text-muted-foreground">
                 No notifications yet.
               </p>
             ) : (
               groups.map(([label, entries]) => (
                 <div key={label}>
-                  <p className="px-3 pt-2.5 pb-1 text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  <p className="px-3 pt-2.5 pb-1 text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
                     {label}
                   </p>
                   {entries.map((notification) => (
@@ -546,10 +546,10 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
                       >
                         <span className="mt-0.5">{notificationIcon(notification)}</span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] leading-snug">
+                          <span className="block text-body leading-snug">
                             {notificationCopy(notification)}
                           </span>
-                          <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                          <span className="mt-0.5 block text-2xs text-muted-foreground">
                             {formatRelative(notification.createdAt)}
                           </span>
                         </span>

@@ -6,15 +6,10 @@ interface AccountSettingsHeadingProps {
 export function AccountSettingsHeading({ title, description }: AccountSettingsHeadingProps) {
   return (
     <div>
-      <p className="text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-        SETTINGS
-      </p>
-      <h1 className="font-display mt-2 text-[28px] leading-tight font-semibold text-foreground sm:text-[32px]">
+      <h1 className="font-display text-[28px] leading-tight font-semibold text-foreground sm:text-[32px]">
         {title}
       </h1>
-      <p className="mt-1.5 max-w-xl text-[13.5px] leading-relaxed text-muted-foreground">
-        {description}
-      </p>
+      <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">{description}</p>
     </div>
   );
 }

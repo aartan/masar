@@ -437,7 +437,7 @@ const NewTaskForm = React.forwardRef<NewTaskFormHandle, NewTaskFormProps>(functi
         {loadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-[12px] text-warning"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning"
           >
             <span>Could not load the saved draft. {loadError}</span>
             <Button
@@ -569,7 +569,7 @@ const NewTaskForm = React.forwardRef<NewTaskFormHandle, NewTaskFormProps>(functi
               </Button>
             )}
             {!hydrated && !loadError ? (
-              <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin" />
                 Loading draft…
               </span>
@@ -698,8 +698,8 @@ function ColumnForm({
               className="mt-0.5"
             />
             <span>
-              <span className="block text-[12.5px] font-medium">Completion column</span>
-              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground">
+              <span className="block text-body font-medium">Completion column</span>
+              <span className="mt-0.5 block text-2xs leading-relaxed text-muted-foreground">
                 Tasks moved here count as completed. Only one column can be the completion column.
               </span>
             </span>
@@ -831,7 +831,7 @@ function BoardSettingsForm({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>Type</Label>
-            <div className="flex h-9 items-center rounded-lg border border-input bg-muted/30 px-3 text-[13px] capitalize text-muted-foreground">
+            <div className="flex h-9 items-center rounded-lg border border-input bg-muted/30 px-3 text-body capitalize text-muted-foreground">
               {board.type}
             </div>
           </div>

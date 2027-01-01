@@ -259,7 +259,7 @@ function BlockView({ block }: { block: NoteBlockRecord }) {
 function FallbackSource({ source }: { source: string }) {
   return (
     <div>
-      <p className="text-[12.5px] text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         Markdown preview unavailable — showing the raw source.
       </p>
       <pre className="masar-note-markdown-fallback">{source}</pre>
@@ -315,7 +315,7 @@ export function NoteMarkdownPreview({ source }: { source: string }) {
 
   if (blocks.length === 0) {
     return (
-      <p className="text-[13px] text-muted-foreground" aria-live="polite">
+      <p className="text-body text-muted-foreground" aria-live="polite">
         Nothing to preview yet.
       </p>
     );

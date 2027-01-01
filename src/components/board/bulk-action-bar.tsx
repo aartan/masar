@@ -52,7 +52,7 @@ export function BulkActionBar({
       className="flex flex-wrap items-center gap-x-3 gap-y-2"
     >
       <span
-        className="inline-flex items-center gap-1.5 text-[12px] font-medium tabular-nums text-foreground"
+        className="inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-foreground"
         aria-live="polite"
       >
         {busy && <Loader2 className="size-3 animate-spin" />}
@@ -67,7 +67,7 @@ export function BulkActionBar({
           onCheckedChange={(checked) => onSelectAllChange(checked === true)}
           disabled={busy || visibleCount === 0}
         />
-        <label htmlFor={selectAllId} className="cursor-pointer text-[11.5px] text-muted-foreground">
+        <label htmlFor={selectAllId} className="cursor-pointer text-xs text-muted-foreground">
           Select all visible ({visibleCount})
         </label>
       </span>

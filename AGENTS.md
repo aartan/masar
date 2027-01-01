@@ -29,6 +29,21 @@ sensitive work. Provenance: `.agents/skills/THIRD-PARTY-SKILLS.md`.
 For Claude Code, run `node scripts/sync-claude-skills.mjs` once to link them
 into `.claude/skills/`.
 
+**Impeccable** lives outside that store, following its own official layout.
+It is vendored from <https://github.com/pbakaus/impeccable> (pinned release
+`skill-v4.13.24`, commit `3218a37`) into `.claude/skills/impeccable/`,
+`.claude/agents/`, `.claude/settings.json` (design-detector hooks:
+SessionStart, PostToolUse on Edit/Write, Stop) and `.opencode/` (skill plus the
+`/impeccable` command). The skill is committed despite the `/.claude/skills`
+ignore rule (targeted exception in `.gitignore`); it is excluded from
+eslint/prettier/lint-staged so it stays byte-identical to upstream. The
+detector engine downloads once into `~/.impeccable/bin/` on first use (hooks
+no-op while absent). Telemetry is disabled in `.impeccable/config.json`.
+Update with `npx impeccable update`; if the skill-bundle CDN is unreachable,
+re-copy the pinned release via `npx impeccable link --source=<checkout>
+--providers=claude,opencode` and re-pin the release in this file. Use
+`/impeccable audit` and `/impeccable critique` before shipping UI work.
+
 ## Commands
 
 - `npm run dev` — migrates DB, runs Hono API (:4782) + Vite renderer (:5173, proxies `/api`)

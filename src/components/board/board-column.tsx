@@ -151,7 +151,7 @@ export function BoardColumn({
       data-column-id={column.id}
       aria-label={`${column.name} column`}
       className={cn(
-        "flex h-full w-[84vw] max-w-[316px] shrink-0 snap-start flex-col rounded-2xl border border-border/60 bg-muted/35 transition-[box-shadow,opacity] dark:border-border dark:bg-muted/20 sm:w-[300px]",
+        "flex h-full w-[84vw] max-w-[316px] shrink-0 snap-start flex-col rounded-2xl bg-muted/35 transition-[box-shadow,opacity] dark:bg-muted/20 sm:w-[300px]",
         isDragging && "z-20 opacity-70 shadow-float",
         isOver && "ring-2 ring-primary/60",
       )}
@@ -189,10 +189,10 @@ export function BoardColumn({
           ) : (
             <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/25" />
           )}
-          <h3 className="truncate text-[12.5px] font-semibold tracking-[-0.01em] text-foreground/90">
+          <h2 className="truncate text-body font-semibold tracking-[-0.01em] text-foreground/90">
             {column.name}
-          </h3>
-          <span className="ms-0.5 shrink-0 rounded-full bg-foreground/5 px-1.5 py-px text-[10px] font-medium tabular-nums text-muted-foreground">
+          </h2>
+          <span className="ms-0.5 shrink-0 rounded-full bg-foreground/5 px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
             {countLabel}
           </span>
         </div>
@@ -290,25 +290,25 @@ export function BoardColumn({
                 {filtersActive && totalTaskCount > 0 ? (
                   <>
                     <ListFilter className="size-4 text-muted-foreground" />
-                    <p className="mt-2 text-[11.5px] text-muted-foreground">
+                    <p className="mt-2 text-xs text-muted-foreground">
                       No tasks match the current filters.
                     </p>
                     <button
                       type="button"
                       onClick={onClearFilters}
-                      className="mt-1 text-[11px] font-medium text-primary hover:underline"
+                      className="mt-1 text-2xs font-medium text-primary hover:underline"
                     >
                       Clear filters
                     </button>
                   </>
                 ) : (
                   <>
-                    <p className="text-[11.5px] text-muted-foreground">No tasks yet.</p>
+                    <p className="text-xs text-muted-foreground">No tasks yet.</p>
                     {!readOnly && (
                       <button
                         type="button"
                         onClick={() => setComposing(true)}
-                        className="mt-1 text-[11px] font-medium text-primary hover:underline"
+                        className="mt-1 text-2xs font-medium text-primary hover:underline"
                       >
                         Add the first one
                       </button>
@@ -342,7 +342,7 @@ export function BoardColumn({
                 placeholder="Write a task and press Enter…"
                 rows={2}
                 maxLength={200}
-                className="w-full resize-none bg-transparent px-1 py-1 text-[12.5px] leading-relaxed outline-none placeholder:text-muted-foreground"
+                className="w-full resize-none bg-transparent px-1 py-1 text-body leading-relaxed outline-none placeholder:text-muted-foreground"
               />
               <div className="mt-1 flex items-center justify-end gap-1.5">
                 <button
@@ -351,7 +351,7 @@ export function BoardColumn({
                     setComposing(false);
                     setTitle("");
                   }}
-                  className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
+                  className="rounded-md px-2 py-1 text-2xs text-muted-foreground hover:bg-accent"
                 >
                   Cancel
                 </button>
@@ -359,7 +359,7 @@ export function BoardColumn({
                   type="button"
                   onClick={() => void submitInline()}
                   disabled={!title.trim() || saving}
-                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-2xs font-medium text-primary-foreground disabled:opacity-50"
                 >
                   {saving && <Loader2 className="size-3 animate-spin" />}
                   Add
@@ -370,7 +370,7 @@ export function BoardColumn({
             <button
               type="button"
               onClick={() => setComposing(true)}
-              className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+              className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
             >
               <Plus className="size-3.5" />
               Add task

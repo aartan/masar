@@ -78,7 +78,7 @@ export function InlineRenameInput({
       disabled={saving}
       spellCheck={false}
       className={cn(
-        "h-6 min-w-0 flex-1 rounded-md border border-sidebar-border bg-background px-1.5 text-[13px] text-sidebar-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+        "h-6 min-w-0 flex-1 rounded-md border border-sidebar-border bg-background px-1.5 text-body text-sidebar-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
         className,
       )}
     />

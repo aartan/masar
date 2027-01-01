@@ -83,7 +83,7 @@ export function DeleteAccountPage() {
     return (
       <DeleteAccountShell description="Permanently delete your Masar account and its synced data.">
         <Card className="mt-6">
-          <CardContent className="space-y-4 px-5 py-6 text-[13px] leading-relaxed text-muted-foreground">
+          <CardContent className="space-y-4 px-5 py-6 text-body leading-relaxed text-muted-foreground">
             <p>Account deletion is available in the Masar desktop application.</p>
             <BackToAccount />
           </CardContent>
@@ -113,7 +113,7 @@ export function DeleteAccountPage() {
             </span>
             <div>
               <CardTitle>Account deleted</CardTitle>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
+              <p className="mt-1.5 text-body leading-relaxed text-muted-foreground">
                 Your Masar account and all synced data were permanently deleted. Your offline local
                 workspace is still available.
               </p>
@@ -121,7 +121,7 @@ export function DeleteAccountPage() {
             {cleanupWarning && (
               <p
                 role="alert"
-                className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-[12px] leading-relaxed text-destructive"
+                className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-xs leading-relaxed text-destructive"
               >
                 {cleanupWarning}
               </p>
@@ -145,7 +145,7 @@ export function DeleteAccountPage() {
           <CardContent className="space-y-4 px-5 py-6">
             <p
               role="alert"
-              className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-[12px] leading-relaxed text-destructive"
+              className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-xs leading-relaxed text-destructive"
             >
               {loadError}
             </p>
@@ -161,7 +161,7 @@ export function DeleteAccountPage() {
       <DeleteAccountShell description="Permanently delete your Masar account and its synced data.">
         <Card className="mt-6">
           <CardContent className="space-y-4 px-5 py-6">
-            <p className="text-[13px] leading-relaxed text-muted-foreground">
+            <p className="text-body leading-relaxed text-muted-foreground">
               No premium account is connected. Sign in from Settings before deleting an account.
             </p>
             <BackToAccount />
@@ -183,11 +183,11 @@ export function DeleteAccountPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          <p className="text-body leading-relaxed text-muted-foreground">
             Deleting your account cannot be undone. Review what will be removed before continuing.
           </p>
           <Separator />
-          <ul className="space-y-2 text-[12.5px] leading-relaxed text-muted-foreground">
+          <ul className="space-y-2 text-body leading-relaxed text-muted-foreground">
             <li>Your Masar account and sign-in access are permanently removed.</li>
             <li>
               Synced cloud data is erased, including spaces, columns, tasks, labels, subtasks, and
@@ -197,7 +197,7 @@ export function DeleteAccountPage() {
             <li>Any active subscription is canceled and billing access ends.</li>
             <li>The synced copy and stored session on this device are removed.</li>
           </ul>
-          <div className="rounded-lg border border-border/70 bg-muted/30 px-3.5 py-3 text-[12px] leading-relaxed text-muted-foreground">
+          <div className="rounded-lg border border-border/70 bg-muted/30 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
             <p className="font-medium text-foreground/85">
               Your offline local workspace is not affected.
             </p>
@@ -218,7 +218,7 @@ export function DeleteAccountPage() {
             <div className="space-y-1.5">
               <Label htmlFor="delete-account-confirmation">
                 Type{" "}
-                <span className="rounded bg-muted px-1 py-0.5 font-mono text-[11.5px] text-foreground">
+                <span className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
                   {DELETE_ACCOUNT_PHRASE}
                 </span>{" "}
                 to confirm
@@ -239,7 +239,7 @@ export function DeleteAccountPage() {
                 placeholder={DELETE_ACCOUNT_PHRASE}
                 aria-describedby={deleteError ? "delete-account-error" : undefined}
               />
-              <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 This field is case-sensitive.
               </p>
             </div>
@@ -248,7 +248,7 @@ export function DeleteAccountPage() {
               <p
                 id="delete-account-error"
                 role="alert"
-                className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-[12px] leading-relaxed text-destructive"
+                className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-xs leading-relaxed text-destructive"
               >
                 {deleteError}
               </p>

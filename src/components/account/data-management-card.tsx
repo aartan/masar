@@ -281,7 +281,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
         {error && (
           <p
             role="alert"
-            className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-[12px] leading-relaxed text-destructive"
+            className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-xs leading-relaxed text-destructive"
           >
             {error}
           </p>
@@ -290,7 +290,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
         {recoveryWarning && (
           <div
             role="alert"
-            className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-[12px] leading-relaxed text-amber-800 dark:text-amber-200"
+            className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200"
           >
             <p>{recoveryWarning.message}</p>
             <div className="flex flex-wrap gap-2">
@@ -320,16 +320,16 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
               <div className="flex items-start gap-2.5">
                 <Upload className="mt-0.5 size-4 shrink-0 text-primary" />
                 <div className="min-w-0">
-                  <p className="truncate text-[12.5px] font-medium text-foreground">
+                  <p className="truncate text-body font-medium text-foreground">
                     {selected.fileName}
                   </p>
-                  <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     Exported {formatExportedAt(selected.exportedAt)}
                   </p>
                 </div>
               </div>
               <Separator className="my-3" />
-              <dl className="grid grid-cols-2 gap-1.5 text-[12px] sm:grid-cols-4">
+              <dl className="grid grid-cols-2 gap-1.5 text-xs sm:grid-cols-4">
                 <ImportDetail label="Projects" value={selected.summary.projects} />
                 <ImportDetail label="Spaces" value={selected.summary.boards} />
                 <ImportDetail label="Tasks" value={selected.summary.tasks} />
@@ -337,7 +337,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
               </dl>
             </div>
 
-            <div className="rounded-lg border border-destructive/25 bg-destructive/8 px-3.5 py-3 text-[12px] leading-relaxed text-destructive">
+            <div className="rounded-lg border border-destructive/25 bg-destructive/8 px-3.5 py-3 text-xs leading-relaxed text-destructive">
               <p className="font-medium">Import replaces your current workspace.</p>
               <ul className="mt-1.5 list-disc space-y-1 pl-4">
                 <li>
@@ -371,7 +371,7 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
             <div className="space-y-1.5">
               <Label htmlFor="restore-confirmation">
                 Type{" "}
-                <span className="rounded bg-muted px-1 py-0.5 font-mono text-[11.5px] text-foreground">
+                <span className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
                   {IMPORT_CONFIRMATION_PHRASE}
                 </span>{" "}
                 to confirm
@@ -408,8 +408,8 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[12.5px] font-medium text-foreground/85">Import workspace</p>
-                <p className="mt-0.5 max-w-md text-[11.5px] leading-relaxed text-muted-foreground">
+                <p className="text-body font-medium text-foreground/85">Import workspace</p>
+                <p className="mt-0.5 max-w-md text-xs leading-relaxed text-muted-foreground">
                   {connected
                     ? "Replace your cloud workspace and this device with the contents of an export file."
                     : "Replace this device's local workspace with the contents of an export file."}
@@ -447,8 +447,8 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[12.5px] font-medium text-foreground/85">Export workspace</p>
-                <p className="mt-0.5 max-w-md text-[11.5px] leading-relaxed text-muted-foreground">
+                <p className="text-body font-medium text-foreground/85">Export workspace</p>
+                <p className="mt-0.5 max-w-md text-xs leading-relaxed text-muted-foreground">
                   Download the current workspace as a file.
                 </p>
               </div>

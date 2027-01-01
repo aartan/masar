@@ -52,7 +52,7 @@ export function CalendarDayView({
               <h2 className="font-display text-[16px] font-semibold tracking-[-0.02em]">
                 {format(cursor, "EEEE")}
               </h2>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 {format(cursor, "MMMM d, yyyy")} · {tasks.length}{" "}
                 {tasks.length === 1 ? "task" : "tasks"}
                 {openCount !== tasks.length ? ` · ${openCount} open` : ""}
@@ -77,8 +77,8 @@ export function CalendarDayView({
                   <span className="mx-auto grid size-11 place-items-center rounded-full bg-accent text-accent-foreground">
                     <CalendarDays className="size-5" strokeWidth={1.7} />
                   </span>
-                  <p className="mt-3 text-[13px] font-medium">Nothing scheduled</p>
-                  <p className="mx-auto mt-1 max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
+                  <p className="mt-3 text-body font-medium">Nothing scheduled</p>
+                  <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
                     Drag a task here from the Unscheduled list or another calendar date to schedule
                     it.
                   </p>
@@ -87,7 +87,7 @@ export function CalendarDayView({
             )}
 
             {tasks.length > 0 && (
-              <div className="mt-auto flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-border/55 px-3 py-3 text-[10.5px] text-muted-foreground">
+              <div className="mt-auto flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-border/55 px-3 py-3 text-2xs text-muted-foreground">
                 <CheckCircle2 className="size-3.5" />
                 Drop another task here to schedule it for this day.
               </div>

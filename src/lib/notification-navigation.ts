@@ -4,7 +4,7 @@ export type NotificationRoute =
   | { kind: "none"; reason: "syncing" | "unavailable" | "unknown" };
 
 export interface NotificationNavigationInput {
-  /** The notification targets a space (task/whiteboard/note comment). */
+  /** The notification targets a space (comment or task assignment/removal). */
   hasSpaceTarget: boolean;
   /** The space (or task→board resolution) exists in the local workspace. */
   spaceAvailable: boolean;

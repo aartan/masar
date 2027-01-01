@@ -19,6 +19,10 @@ export default tseslint.config(
       "test-results/**",
       "release/**",
       "*.tsbuildinfo",
+      // Vendored Impeccable payload (pinned upstream release).
+      ".claude/**",
+      ".opencode/**",
+      ".impeccable/**",
     ],
   },
   {

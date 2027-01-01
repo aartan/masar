@@ -59,11 +59,11 @@ detect` (source + dev-server URL if a Chrome binary is usable) + Playwright
       frontmatter + settings.json path references); OpenCode discovery check
       (`.opencode/skills/impeccable/` + `commands/impeccable.md`; note if a
       session restart is needed for hot discovery); `npx impeccable detect
-    --list-rules` + baseline `npx impeccable detect src/` (record counts);
+--list-rules` + baseline `npx impeccable detect src/` (record counts);
       confirm telemetry-off does not affect detection.
   - Verify: baseline recorded for the report; discovery checklist documented.
 - [ ] T4 Document + commit: AGENTS.md section (integration, `npx impeccable
-    update`, hook behaviour + one-time engine download, telemetry decision,
+update`, hook behaviour + one-time engine download, telemetry decision,
       OpenCode `/impeccable` command); commit Phase 0 as its own change.
   - Verify: `npm run format:check`; `npm run verify` still green (no app code
     touched).

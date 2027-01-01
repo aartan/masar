@@ -16,6 +16,12 @@ drizzle/meta/
 .agents/skills/
 !.agents/skills/masar-*/
 
+# Vendored Impeccable payload stays byte-identical to the pinned upstream
+# release (skill-v4.13.24); refreshed via `npx impeccable update`.
+.claude/
+.opencode/
+.impeccable/
+
 package-lock.json
 skills-lock.json
 *.tsbuildinfo

@@ -9,6 +9,11 @@
     "email": "abdifatah.artan@outlook.com"
   },
   "lint-staged": {
+    "ignore": [
+      ".claude/**",
+      ".opencode/**",
+      ".impeccable/**"
+    ],
     "*.{js,jsx,ts,tsx}": [
       "eslint --fix",
       "prettier --write"

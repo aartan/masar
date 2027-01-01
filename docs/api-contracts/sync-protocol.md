@@ -212,19 +212,19 @@ Deleting an account that owns shared projects is rejected with 409
 
 ### Notification recipients
 
-| Event                    | Recipient                                                                                                                                                                                                                  |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `comment`                | The content's creator (`created_by`), if still a project member. The commenter is always excluded. Legacy/imported content without creator metadata produces no comment notification (there is no project-owner fallback). |
-| `reply`                  | The replied-to comment's author, if still a project member. When that author also created the content, only the reply notification is sent.                                                                                |
-| `task_assignee_assigned` | The user newly assigned as task assignee (`assignee_id`), if still a project member. Explicit assignments made during task creation notify.                                                                                |
-| `task_assignee_removed`  | The previous task assignee when `assignee_id` is cleared or reassigned to someone else.                                                                                                                                    |
-| `task_owner_assigned`    | The user newly assigned as task owner (`owner_id`), if still a project member. The creator's automatically populated owner assignment on task creation is suppressed; explicit assignments made during creation notify.    |
-| `task_owner_removed`     | The previous task owner when `owner_id` is cleared or reassigned to someone else.                                                                                                                                          |
-| `invite`                 | The invited account, when it already exists.                                                                                                                                                                               |
-| `role_changed`           | The member whose role changed.                                                                                                                                                                                             |
-| `removed`                | The removed member.                                                                                                                                                                                                        |
-| `left`                   | The member who removed themselves (voluntary leave).                                                                                                                                                                       |
-| `owner_transferred`      | The previous owner and the new owner.                                                                                                                                                                                      |
+| Event                    | Recipient                                                                                                                                                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `comment`                | The content's creator (`created_by`), if still a project member. The commenter is always excluded. Legacy/imported content without creator metadata produces no comment notification (there is no project-owner fallback).               |
+| `reply`                  | The replied-to comment's author, if still a project member. When that author also created the content, only the reply notification is sent.                                                                                              |
+| `task_assignee_assigned` | The user newly assigned as task assignee (`assignee_id`), if still a project member and not the actor making the change. Explicit assignment of another user during creation notifies.                                                   |
+| `task_assignee_removed`  | The previous task assignee when `assignee_id` is cleared or reassigned to someone else, unless that person is the actor.                                                                                                                 |
+| `task_owner_assigned`    | The user newly assigned as task owner (`owner_id`), if still a project member and not the actor making the change. The creator's automatic owner assignment is suppressed; explicit assignment of another user during creation notifies. |
+| `task_owner_removed`     | The previous task owner when `owner_id` is cleared or reassigned to someone else, unless that person is the actor.                                                                                                                       |
+| `invite`                 | The invited account, when it already exists.                                                                                                                                                                                             |
+| `role_changed`           | The member whose role changed.                                                                                                                                                                                                           |
+| `removed`                | The removed member.                                                                                                                                                                                                                      |
+| `left`                   | The member who removed themselves (voluntary leave).                                                                                                                                                                                     |
+| `owner_transferred`      | The previous owner and the new owner.                                                                                                                                                                                                    |
 
 Notification payload fields: `comment`/`reply` notifications carry
 `entityType`/`entityId` identifying the **content** the comment belongs to
@@ -233,7 +233,9 @@ row to highlight — the reply itself for replies, including nested replies.
 Task assignment/removal notifications carry `entityType: "task"` and the task
 `entityId` (`commentId` is null). A reassignment notifies both the previous
 person (removed) and the next person (assigned), and assignee and owner events
-are independent even when the same user changes both roles. `projectId`/
+are independent even when the same user changes both roles. The authenticated
+actor is always excluded: self-assignments and self-removals persist no
+notification for the actor while other affected users remain notified. `projectId`/
 `projectName` identify the shared project. `boardName` is the name of the
 board containing the target and `commentPreview` is the comment body
 single-lined and truncated to ~120 characters (`…` suffix); both are resolved

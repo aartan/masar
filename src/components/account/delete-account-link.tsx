@@ -1,30 +1,35 @@
-import { Trash2 } from "lucide-react";
+import { Trash2, TriangleAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import { SettingsSection } from "@/components/account/settings-section";
 import { Button } from "@/components/ui/button";
 
 export function DeleteAccountLink() {
   return (
-    <div className="mt-8 border-t border-border/60 pt-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-body font-medium text-foreground/80">Delete account</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+    <SettingsSection title="Delete account">
+      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:gap-5 sm:p-6">
+        <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center sm:gap-5">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-lg bg-destructive/[0.07] text-destructive"
+          >
+            <TriangleAlert className="size-4" />
+          </span>
+          <p className="text-xs leading-relaxed text-muted-foreground">
             Permanently remove your account and synced data.
           </p>
         </div>
         <Button
-          variant="ghost"
-          size="sm"
+          variant="outline"
           asChild
-          className="text-destructive hover:bg-destructive/5 hover:text-destructive"
+          className="w-full border-destructive/30 text-destructive hover:border-destructive/40 hover:bg-destructive/[0.05] hover:text-destructive sm:w-auto"
         >
           <Link to="/account/delete">
-            <Trash2 />
+            <Trash2 aria-hidden="true" />
             Delete account
           </Link>
         </Button>
       </div>
-    </div>
+    </SettingsSection>
   );
 }

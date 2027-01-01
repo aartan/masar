@@ -1,5 +1,13 @@
 import * as React from "react";
-import { DatabaseBackup, Download, Loader2, RotateCcw, Upload } from "lucide-react";
+import {
+  CloudUpload,
+  Download,
+  Laptop,
+  Loader2,
+  RotateCcw,
+  TriangleAlert,
+  Upload,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -11,14 +19,13 @@ import {
   type BackupFile,
   type BackupSummary,
 } from "@/backup/format";
+import { SettingsSection } from "@/components/account/settings-section";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { api } from "@/lib/client-api";
 import { useSyncStatus } from "@/lib/use-sync-status";
 import { useWorkspace } from "@/components/layout/workspace-provider";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 
 interface SelectedBackup {
   handle: string | null;
@@ -45,7 +52,17 @@ function formatExportedAt(value: string): string {
     : value;
 }
 
-export function DataManagementCard({ connected }: { connected: boolean }) {
+export function DataManagementCard({
+  connected,
+  onImportLocal,
+  localImportBusy = false,
+  localImportDisabled = false,
+}: {
+  connected: boolean;
+  onImportLocal?: () => void;
+  localImportBusy?: boolean;
+  localImportDisabled?: boolean;
+}) {
   const bridge = window.masarDesktop;
   const workspace = useWorkspace();
   const syncStatus = useSyncStatus();
@@ -268,40 +285,43 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
     (selected?.summary.taskImages ?? 0);
 
   return (
-    <Card className="mt-6">
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary">
-            <DatabaseBackup className="size-4" />
-          </span>
-          <CardTitle>Import &amp; Export</CardTitle>
+    <SettingsSection title="Import & Export">
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 border-b border-destructive/20 bg-destructive/[0.04] px-5 py-3 text-xs leading-relaxed text-destructive sm:px-6"
+        >
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <p>{error}</p>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {error && (
-          <p
-            role="alert"
-            className="rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2 text-xs leading-relaxed text-destructive"
-          >
-            {error}
-          </p>
-        )}
+      )}
 
-        {recoveryWarning && (
-          <div
-            role="alert"
-            className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200"
-          >
-            <p>{recoveryWarning.message}</p>
-            <div className="flex flex-wrap gap-2">
+      {recoveryWarning && (
+        <div
+          role="alert"
+          className="border-b border-amber-500/25 bg-amber-500/10 px-5 py-4 sm:px-6"
+        >
+          <div className="flex items-start gap-2.5">
+            <TriangleAlert
+              className="mt-0.5 size-4 shrink-0 text-amber-800 dark:text-amber-200"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 space-y-3">
+              <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+                {recoveryWarning.message}
+              </p>
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                className="w-full sm:w-auto"
                 onClick={() => void recoverPrevious()}
                 disabled={recovering}
               >
-                {recovering ? <Loader2 className="animate-spin" /> : <RotateCcw />}
+                {recovering ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <RotateCcw aria-hidden="true" />
+                )}
                 {recoveryWarning.action === "retry"
                   ? recovering
                     ? "Retrying…"
@@ -312,174 +332,281 @@ export function DataManagementCard({ connected }: { connected: boolean }) {
               </Button>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {selected ? (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3">
-              <div className="flex items-start gap-2.5">
-                <Upload className="mt-0.5 size-4 shrink-0 text-primary" />
-                <div className="min-w-0">
-                  <p className="truncate text-body font-medium text-foreground">
-                    {selected.fileName}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Exported {formatExportedAt(selected.exportedAt)}
-                  </p>
-                </div>
-              </div>
-              <Separator className="my-3" />
-              <dl className="grid grid-cols-2 gap-1.5 text-xs sm:grid-cols-4">
-                <ImportDetail label="Projects" value={selected.summary.projects} />
-                <ImportDetail label="Spaces" value={selected.summary.boards} />
-                <ImportDetail label="Tasks" value={selected.summary.tasks} />
-                <ImportDetail label="Other items" value={otherItems} />
-              </dl>
-            </div>
+      {selected ? (
+        <ImportReview
+          selected={selected}
+          connected={connected}
+          pendingChanges={pendingChanges}
+          conflictCount={conflictCount}
+          otherItems={otherItems}
+          confirmation={confirmation}
+          importing={importing}
+          confirmed={confirmed}
+          onConfirmationChange={setConfirmation}
+          onCancel={cancelReview}
+          onConfirm={() => void confirmImport()}
+        />
+      ) : (
+        <>
+          <div className="divide-y divide-border/70">
+            <ManagementRow
+              icon={<Upload className="size-4" />}
+              title="Import workspace"
+              description="Replace your current workspace with a Masar export file."
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full sm:w-auto sm:min-w-40"
+                  onClick={() => void startImport()}
+                  disabled={busy !== null}
+                >
+                  {busy === "inspect" ? (
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Upload aria-hidden="true" />
+                  )}
+                  Import workspace…
+                </Button>
+              }
+            />
 
-            <div className="rounded-lg border border-destructive/25 bg-destructive/8 px-3.5 py-3 text-xs leading-relaxed text-destructive">
-              <p className="font-medium">Import replaces your current workspace.</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-4">
-                <li>
-                  {connected
-                    ? `Your cloud workspace and this device's synced copy will be overwritten with the export contents.`
-                    : `This device's local workspace will be overwritten with the export contents. Cloud data is not affected.`}
-                </li>
-                <li>
-                  Nothing is merged. Every current project, space, task and note is replaced, and
-                  ids are preserved so nothing is duplicated.
-                </li>
-                {connected && pendingChanges > 0 && (
-                  <li>
-                    {pendingChanges} unsynced change{pendingChanges === 1 ? "" : "s"} will be
-                    replaced by the import.
-                  </li>
-                )}
-                {connected && conflictCount > 0 && (
-                  <li>
-                    {conflictCount} unresolved conflict{conflictCount === 1 ? "" : "s"} will be
-                    replaced by the import.
-                  </li>
-                )}
-                <li>
-                  Masar automatically saves a recovery copy of your current workspace before
-                  replacing it.
-                </li>
-              </ul>
-            </div>
+            <ManagementRow
+              icon={<Download className="size-4" />}
+              title="Export workspace"
+              description="Download the current workspace as a Masar export file."
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full sm:w-auto sm:min-w-40"
+                  onClick={() => void exportWorkspace()}
+                  disabled={busy !== null}
+                >
+                  {busy === "export" ? (
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download aria-hidden="true" />
+                  )}
+                  Export workspace
+                </Button>
+              }
+            />
 
-            <div className="space-y-1.5">
-              <Label htmlFor="restore-confirmation">
-                Type{" "}
-                <span className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
-                  {IMPORT_CONFIRMATION_PHRASE}
-                </span>{" "}
-                to confirm
-              </Label>
-              <Input
-                id="restore-confirmation"
-                value={confirmation}
-                onChange={(event) => setConfirmation(event.target.value)}
-                autoComplete="off"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-                autoFocus
-                disabled={importing}
-                placeholder={IMPORT_CONFIRMATION_PHRASE}
+            {connected && onImportLocal && (
+              <ManagementRow
+                icon={<Laptop className="size-4" />}
+                title="Import local workspace"
+                description="Copy this device's local workspace into the cloud."
+                action={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full sm:w-auto sm:min-w-40"
+                    onClick={onImportLocal}
+                    disabled={localImportBusy || localImportDisabled}
+                  >
+                    {localImportBusy ? (
+                      <Loader2 className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <CloudUpload aria-hidden="true" />
+                    )}
+                    Import local workspace
+                  </Button>
+                }
               />
-            </div>
-
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={cancelReview} disabled={importing}>
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={!confirmed || importing}
-                onClick={() => void confirmImport()}
-              >
-                {importing ? <Loader2 className="animate-spin" /> : <Upload />}
-                {importing ? "Importing…" : "Import workspace"}
-              </Button>
-            </div>
+            )}
           </div>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-body font-medium text-foreground/85">Import workspace</p>
-                <p className="mt-0.5 max-w-md text-xs leading-relaxed text-muted-foreground">
-                  {connected
-                    ? "Replace your cloud workspace and this device with the contents of an export file."
-                    : "Replace this device's local workspace with the contents of an export file."}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-40"
-                onClick={() => void startImport()}
-                disabled={busy !== null}
-              >
-                {busy === "inspect" ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Upload className="size-4 shrink-0" />
-                )}
-                Import workspace…
-              </Button>
-              {!bridge && (
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/json,.json"
-                  className="hidden"
-                  aria-hidden="true"
-                  tabIndex={-1}
-                  onChange={(event) => void handleWebFile(event)}
-                />
-              )}
-            </div>
+          {!bridge && (
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={(event) => void handleWebFile(event)}
+            />
+          )}
+        </>
+      )}
+    </SettingsSection>
+  );
+}
 
-            <Separator />
+function ManagementRow({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  action: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:gap-5 sm:px-6">
+      <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center sm:gap-5">
+        <span
+          aria-hidden="true"
+          className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted/60 text-muted-foreground"
+        >
+          {icon}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-body font-medium text-foreground">{title}</h3>
+          <p className="mt-1 max-w-lg text-xs leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        </div>
+      </div>
+      <div className="shrink-0">{action}</div>
+    </div>
+  );
+}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-body font-medium text-foreground/85">Export workspace</p>
-                <p className="mt-0.5 max-w-md text-xs leading-relaxed text-muted-foreground">
-                  Download the current workspace as a file.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-40"
-                onClick={() => void exportWorkspace()}
-                disabled={busy !== null}
-              >
-                {busy === "export" ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Download className="size-4 shrink-0" />
-                )}
-                Export workspace
-              </Button>
-            </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
+function ImportReview({
+  selected,
+  connected,
+  pendingChanges,
+  conflictCount,
+  otherItems,
+  confirmation,
+  importing,
+  confirmed,
+  onConfirmationChange,
+  onCancel,
+  onConfirm,
+}: {
+  selected: SelectedBackup;
+  connected: boolean;
+  pendingChanges: number;
+  conflictCount: number;
+  otherItems: number;
+  confirmation: string;
+  importing: boolean;
+  confirmed: boolean;
+  onConfirmationChange: (value: string) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div>
+      <div className="p-5 sm:p-6">
+        <div className="flex items-start gap-4">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted/60 text-muted-foreground"
+          >
+            <Upload className="size-4" />
+          </span>
+          <div className="min-w-0 pt-0.5">
+            <p className="truncate text-body font-medium text-foreground">{selected.fileName}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Exported {formatExportedAt(selected.exportedAt)}
+            </p>
+          </div>
+        </div>
+        <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border/60 pt-4 sm:grid-cols-4">
+          <ImportDetail label="Projects" value={selected.summary.projects} />
+          <ImportDetail label="Spaces" value={selected.summary.boards} />
+          <ImportDetail label="Tasks" value={selected.summary.tasks} />
+          <ImportDetail label="Other items" value={otherItems} />
+        </dl>
+      </div>
+
+      <div className="border-y border-destructive/15 bg-destructive/[0.04] px-5 py-4 sm:px-6">
+        <p className="text-xs font-medium text-destructive">
+          Import replaces your current workspace.
+        </p>
+        <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-destructive marker:text-destructive/50">
+          <li>
+            {connected
+              ? "Your cloud workspace and this device's synced copy will be overwritten with the export contents."
+              : "This device's local workspace will be overwritten with the export contents. Cloud data is not affected."}
+          </li>
+          <li>
+            Nothing is merged. Every current project, space, task and note is replaced, and ids are
+            preserved so nothing is duplicated.
+          </li>
+          {connected && pendingChanges > 0 && (
+            <li>
+              {pendingChanges} unsynced change{pendingChanges === 1 ? "" : "s"} will be replaced by
+              the import.
+            </li>
+          )}
+          {connected && conflictCount > 0 && (
+            <li>
+              {conflictCount} unresolved conflict{conflictCount === 1 ? "" : "s"} will be replaced
+              by the import.
+            </li>
+          )}
+          <li>
+            Masar automatically saves a recovery copy of your current workspace before replacing it.
+          </li>
+        </ul>
+      </div>
+
+      <div className="p-5 sm:p-6">
+        <div className="max-w-sm space-y-1.5">
+          <Label htmlFor="restore-confirmation">
+            Type{" "}
+            <span className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+              {IMPORT_CONFIRMATION_PHRASE}
+            </span>{" "}
+            to confirm
+          </Label>
+          <Input
+            id="restore-confirmation"
+            value={confirmation}
+            onChange={(event) => onConfirmationChange(event.target.value)}
+            autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            autoFocus
+            disabled={importing}
+            placeholder={IMPORT_CONFIRMATION_PHRASE}
+          />
+        </div>
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full sm:w-auto"
+            onClick={onCancel}
+            disabled={importing}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            className="w-full sm:w-auto"
+            disabled={!confirmed || importing}
+            onClick={onConfirm}
+          >
+            {importing ? (
+              <Loader2 className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Upload aria-hidden="true" />
+            )}
+            {importing ? "Importing…" : "Import workspace"}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
 function ImportDetail({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex items-baseline justify-between gap-2 border-b border-border/40 py-1 last:border-0">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium text-foreground">{value}</dd>
+    <div>
+      <dt className="text-2xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 text-body font-medium text-foreground tabular-nums">{value}</dd>
     </div>
   );
 }

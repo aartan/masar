@@ -4,6 +4,41 @@ import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/image-file";
 
 export { localAvatarUrl } from "@/lib/avatar-url";
 
+export const AVATAR_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
+export const AVATAR_FORMAT_MESSAGE = "Only JPG, PNG and WebP images are accepted.";
+export const AVATAR_SIZE_MESSAGE = "Profile pictures must be 5 MB or smaller.";
+export const AVATAR_INVALID_MESSAGE =
+  "This image can't be processed. Try selecting a different image.";
+
+const AVATAR_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+export type ProfileAvatarValidation =
+  { ok: true; file: File } | { ok: false; message: string; status: 413 | 415 | 422 };
+
+/** Validate a profile picture before previewing or uploading it. */
+export async function validateProfileAvatarFile(file: File): Promise<ProfileAvatarValidation> {
+  if (file.size > MAX_AVATAR_UPLOAD_BYTES) {
+    return { ok: false, message: AVATAR_SIZE_MESSAGE, status: 413 };
+  }
+
+  const validation = await validateImageFile(file);
+  if (!validation.ok) {
+    if (validation.status === 415) {
+      return { ok: false, message: AVATAR_FORMAT_MESSAGE, status: 415 };
+    }
+    if (validation.status === 413) {
+      return { ok: false, message: AVATAR_SIZE_MESSAGE, status: 413 };
+    }
+    return { ok: false, message: AVATAR_INVALID_MESSAGE, status: 422 };
+  }
+
+  if (!AVATAR_IMAGE_MIME_TYPES.has(validation.contentType)) {
+    return { ok: false, message: AVATAR_FORMAT_MESSAGE, status: 415 };
+  }
+
+  return { ok: true, file: validation.file };
+}
+
 export interface ClientProfile {
   id: string;
   name: string;
@@ -24,10 +59,7 @@ export async function uploadProfileAvatar(
   file: File,
   options: UploadProfileAvatarOptions = {},
 ): Promise<ClientProfile> {
-  if (file.size > MAX_AVATAR_UPLOAD_BYTES) {
-    throw new ClientApiError("This profile picture is too large to upload.", 413);
-  }
-  const validation = await validateImageFile(file);
+  const validation = await validateProfileAvatarFile(file);
   if (!validation.ok) {
     throw new ClientApiError(validation.message, validation.status);
   }

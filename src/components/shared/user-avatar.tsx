@@ -5,6 +5,7 @@ import { UserX } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { avatarColorForUserId } from "@/lib/avatar-colors";
+import { localAvatarUrl } from "@/lib/avatar-url";
 import { cn, initials } from "@/lib/utils";
 
 type ImageStatus = "loading" | "loaded" | "error" | "none";
@@ -54,7 +55,6 @@ function AvatarFrame({
             color
               ? `${color.background} text-2xs font-semibold ${color.text}`
               : "bg-muted text-2xs font-semibold text-muted-foreground",
-            deleted && "text-muted-foreground/80",
             fallbackClassName,
           )}
         >
@@ -92,8 +92,12 @@ export function UserAvatar({
   fallbackClassName?: string;
 }) {
   const label = deleted ? "Deleted user" : name?.trim() || "Unknown user";
-  const color = !deleted && userId ? avatarColorForUserId(userId) : null;
-  const src = !deleted && imageUrl ? imageUrl : null;
+  const stableUserId = typeof userId === "string" ? userId.trim() : "";
+  const color = !deleted && stableUserId ? avatarColorForUserId(stableUserId) : null;
+  // Normalise here so every surface gets the same local/online behaviour,
+  // regardless of whether its data was rewritten by the server or came from
+  // the premium account payload.
+  const src = deleted ? null : localAvatarUrl(imageUrl);
 
   return (
     <AvatarFrame

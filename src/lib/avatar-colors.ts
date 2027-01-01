@@ -6,13 +6,11 @@
  * collaborators and devices, and two people with identical initials can land
  * on different colours.
  *
- * Selection uses consistent hashing: every palette colour carries a fixed
- * 32-bit anchor derived from its own definition, and a user maps to the
- * colour whose anchor is the nearest one at or below the hash of their id
- * (wrapping around the ring). This makes the assignment independent of
- * palette ordering, and appending a colour in a future release only
- * re-assigns users whose hash lands in the new colour's anchor interval —
- * existing users keep their colour.
+ * Selection uses rendezvous (highest-random-weight) hashing: each user id is
+ * hashed together with each palette colour's own definition, and the highest
+ * score wins. This gives every colour an equal share of the id space,
+ * independent of palette ordering. Appending a colour in a future release
+ * only keeps a user's existing colour or moves them to the new colour.
  */
 
 export interface AvatarColor {
@@ -26,24 +24,24 @@ export interface AvatarColor {
  * Ten curated, accessible colours (contrast >= ~4.5:1 with white text in
  * light and dark modes). Append-only: never reorder, remove or recolour
  * existing entries, or existing users' assignments would shift.
+ *
+ * Every class must stay a complete literal string: Tailwind v4 discovers
+ * utilities by scanning source text, so constructing `bg-[${hex}]` at runtime
+ * would omit the rules from the stylesheet and leave fallback avatars
+ * transparent.
  */
-const PALETTE_HEX = [
-  "#4f46e5", // indigo-600
-  "#7c3aed", // violet-600
-  "#c026d3", // fuchsia-600
-  "#db2777", // pink-600
-  "#dc2626", // red-600
-  "#b45309", // amber-700
-  "#15803d", // green-700
-  "#0369a1", // sky-700
-  "#0f766e", // teal-700
-  "#be123c", // rose-700
-] as const;
-
-export const AVATAR_PALETTE: readonly AvatarColor[] = PALETTE_HEX.map((hex) => ({
-  background: `bg-[${hex}]`,
-  text: "text-white",
-}));
+export const AVATAR_PALETTE: readonly AvatarColor[] = [
+  { background: "bg-[#4f46e5]", text: "text-white" }, // indigo-600
+  { background: "bg-[#7c3aed]", text: "text-white" }, // violet-600
+  { background: "bg-[#c026d3]", text: "text-white" }, // fuchsia-600
+  { background: "bg-[#db2777]", text: "text-white" }, // pink-600
+  { background: "bg-[#dc2626]", text: "text-white" }, // red-600
+  { background: "bg-[#b45309]", text: "text-white" }, // amber-700
+  { background: "bg-[#15803d]", text: "text-white" }, // green-700
+  { background: "bg-[#0369a1]", text: "text-white" }, // sky-700
+  { background: "bg-[#0f766e]", text: "text-white" }, // teal-700
+  { background: "bg-[#be123c]", text: "text-white" }, // rose-700
+];
 
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
@@ -73,28 +71,30 @@ function avalanche(hash: number): number {
   return mixed >>> 0;
 }
 
-interface PaletteEntry extends AvatarColor {
-  /** Fixed position on the 32-bit ring, derived from the colour itself. */
-  anchor: number;
-}
-
 /**
- * Map a user id to a palette colour. Pure and order-independent: the palette
- * is anchored by the colours' own definitions, so callers may pass any
- * arrangement of the same entries and receive identical assignments.
+ * Map a user id to a palette colour. Pure and order-independent: each colour
+ * is scored independently by hashing the user id with the colour's own
+ * definition, so callers may pass any arrangement of the same entries and
+ * receive identical assignments.
  */
 export function selectAvatarColor(palette: readonly AvatarColor[], userId: string): AvatarColor {
-  const entries: PaletteEntry[] = palette
-    .map((color) => ({ ...color, anchor: avalanche(fnv1a(color.background)) }))
-    .sort((left, right) => left.anchor - right.anchor);
-  const hash = avalanche(fnv1a(userId));
+  let selected: AvatarColor | null = null;
+  let bestScore = -1;
 
-  // Nearest anchor at or below the hash; wrap to the largest anchor when the
-  // hash precedes every anchor on the ring.
-  let selected = entries[entries.length - 1]!;
-  for (const entry of entries) {
-    if (entry.anchor <= hash) selected = entry;
-    else break;
+  for (const color of palette) {
+    const score = avalanche(fnv1a(`${userId}\u0000${color.background}`));
+    if (
+      selected === null ||
+      score > bestScore ||
+      (score === bestScore && color.background > selected.background)
+    ) {
+      selected = color;
+      bestScore = score;
+    }
+  }
+
+  if (!selected) {
+    throw new Error("Avatar palette must contain at least one colour.");
   }
   return { background: selected.background, text: selected.text };
 }

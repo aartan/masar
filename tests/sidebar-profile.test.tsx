@@ -126,6 +126,7 @@ describe("sidebar profile picture", () => {
 
     expect(fallback?.textContent).toBe("AS");
     expect(fallback?.getAttribute("class")).toContain(color.background);
+    expect(fallback?.getAttribute("class")).toContain("text-white");
   });
 
   it("returns to the initials fallback after the picture is removed", () => {

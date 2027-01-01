@@ -2,6 +2,8 @@ import { ClientApiError, api } from "@/lib/client-api";
 import { sendImageUpload, validateImageFile } from "@/lib/client-image";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/image-file";
 
+export { localAvatarUrl } from "@/lib/avatar-url";
+
 export interface ClientProfile {
   id: string;
   name: string;
@@ -60,13 +62,4 @@ export async function removeProfileAvatar(): Promise<ClientProfile> {
     method: "DELETE",
   });
   return response.profile;
-}
-
-/** Map a premium-relative avatar path to the local image proxy path. */
-export function localAvatarUrl(imageUrl: string | null | undefined): string | null {
-  if (!imageUrl) return null;
-  if (imageUrl.startsWith("/api/")) return imageUrl;
-  const prefix = "/v1/images/";
-  if (imageUrl.startsWith(prefix)) return `/api/images/${imageUrl.slice(prefix.length)}`;
-  return imageUrl;
 }

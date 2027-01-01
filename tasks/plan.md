@@ -1,99 +1,178 @@
-# Implementation Plan: Profile Customisation & Profile Pictures
+# Implementation Plan: UI/UX Audit & Quality Improvement
 
-Source spec: spec/SPEC-profile-pictures.md (approved 2026-12-31)
+Source spec: spec/SPEC-ui-audit.md (approved 2027-01-01)
 
 ## Overview
 
-Premium users get a profile picture (upload/preview/replace/remove) stored in the
-existing masar-api R2 + sharp image pipeline behind a new `avatar` image kind and
-`users.avatar_image_id`. The assignment directory starts returning real `imageUrl`
-values; the desktop propagates them through the existing membership-refresh
-machinery plus a new `profile_changed` SSE event. Users without pictures get a
-deterministic userId-derived background colour on the unified `UserAvatar`.
+Official Impeccable integration (Claude Code + OpenCode, project scope, committed,
+hook on, telemetry off) → comprehensive rendered + static audit of the whole app →
+findings report in `docs/ui-audit.md` → approved fixes implemented in phases
+(systemic/shared first) → browser verification → final report with per-finding
+status and permanent guidelines.
 
 ## Architecture Decisions
 
-- **Storage**: reuse masar-api images pipeline (R2 + sharp + idempotency);
-  `avatar` kind + `users.avatar_image_id` FK (`ON DELETE SET NULL`); objects
-  under the existing `users/<userId>/` prefix so account deletion already wipes
-  them. No binaries in SQLite, no per-task copies.
-- **Processing**: dedicated avatar branch — static first frame, `fit: cover`
-  centre crop 512x512, WebP quality 85; 5 MiB cap (existing generic images stay
-  as-is).
-- **API**: new `/v1/profile` routes (`POST/DELETE /v1/profile/avatar`, auth +
-  entitlement + 5 MiB bodyLimit + Idempotency-Key); `/v1/auth/me` gains
-  `imageUrl`; avatar images readable by any authenticated user (others stay
-  owner-scoped).
-- **Propagation**: `profile_changed { userId }` via the existing SSE hub to the
-  user + all shared-project members; desktop forwards over a new IPC channel and
-  refreshes directory caches; sync-completion healing is the offline backstop.
-- **URLs**: premium returns `/v1/images/<id>`; desktop rewrites to local
-  `/api/images/<id>` (renderer has no premium token); small avatars use
-  `?variant=thumb`; image-id change on replace busts caches.
-- **Colours**: pure client module — 10-colour accessible palette, FNV-1a hash of
-  `userId`, consistent-hash ring with fixed per-colour anchors (palette-order
-  independent, append-only stable). No DB field, no server state.
+- **Integration**: `npx impeccable install --providers=claude,opencode --scope=project`
+  (official lifecycle, `npx impeccable update` for upgrades). Committed via targeted
+  `.gitignore` exceptions under the generated-symlink ignore rule
+  (`!/.claude/skills/`, `!/.claude/skills/impeccable/**`); `.claude/settings.json`,
+  `.claude/agents/`, `.opencode/skills/`, `.opencode/commands/` are not ignored and
+  are committed as-is. `.agents/skills/` vendoring + `sync-claude-skills.mjs`
+  untouched (impeccable is not an `.agents` skill; no symlink conflict since
+  `.claude/skills/impeccable` is a real directory the script will skip, verified).
+- **Hooks**: official settings.json committed unchanged (3 hooks, official
+  timeouts). Verified: PostToolUse matcher is Edit|Write with internal UI-file
+  filtering in `scripts/impeccable hook` (checked at install time); the `[ ! -f
+… ] ||` guard makes hooks no-op when the skill is absent; no OpenCode/CI/Husky
+  interaction.
+- **Privacy**: `"telemetry": false` in `.impeccable/config.json` (committed);
+  verified detect/audit unaffected.
+- **Audit method**: impeccable critique/audit per surface + `npx impeccable
+detect` (source + dev-server URL if a Chrome binary is usable) + Playwright
+  rendered inspection (3 viewports × 2 themes) + manual WCAG 2.2 AA pass.
+  Evidence-first: every finding carries file:line, rule id and/or screenshot.
+- **Fix strategy**: systemic design-system fixes first (type scale, chip/count
+  primitives, surface discipline), then route-level fixes; class/token/JSX-only
+  changes unless logic changes (then TDD). Brand-sensitive changes gated at the
+  findings-review checkpoint.
+- **Docs**: `docs/ui-audit.md` (report), `docs/assets/ui-audit/` (screenshots),
+  `PRODUCT.md` + `DESIGN.md` at repo root (impeccable convention), AGENTS.md
+  note for integration/update path, spec at `spec/SPEC-ui-audit.md`.
 
 ## Task List
 
-### Phase 1: profile-images foundation (masar-api)
+### Phase 0: Impeccable integration
 
-- [ ] T1 Migration: widen `images_kind_check` to `'avatar'`; add
-      `users.avatar_image_id text NULL` FK -> `images(id)` ON DELETE SET NULL.
-- [ ] T2 `IMAGE_KINDS` + avatar processing branch (static, 512px cover-crop,
-      quality 85); replace the "avatar rejected" test with acceptance tests.
-- [ ] T3 Profile service + routes (`POST/DELETE /v1/profile/avatar`);
-      `/v1/auth/me` + `publicUser` gain `imageUrl`; old-image cleanup; publish
-      `profile_changed`.
-- [ ] T4 Avatar visibility rule in image GET (any authenticated user for kind
-      avatar); `listAssignmentDirectory` returns real `imageUrl` (deleted stays
-      null).
-- [ ] T5 Contract docs update; account deletion wipes avatar (assertion test).
+- [ ] T1 Run `npx impeccable install --providers=claude,opencode --scope=project`;
+      inspect every generated file (skill, agents, settings.json hooks, opencode
+      commands/skills, `.impeccable/`); confirm hook commands/conditions/timeouts
+      match the official config; confirm no existing config was overwritten.
+  - Verify: file diff review; hook config spot-checked line by line.
+- [ ] T2 Git plumbing: targeted `.gitignore` exceptions for
+      `.claude/skills/impeccable`; append impeccable's `.impeccable/` ignore
+      block; set `"telemetry": false` in `.impeccable/config.json`; run
+      `node scripts/sync-claude-skills.mjs` and confirm other skills still link
+      (impeccable skip warning expected and documented); `git status` shows only
+      intended files.
+  - Verify: sync script run; `git status` review.
+- [ ] T3 Verification: Claude Code structural discovery check (SKILL.md
+      frontmatter + settings.json path references); OpenCode discovery check
+      (`.opencode/skills/impeccable/` + `commands/impeccable.md`; note if a
+      session restart is needed for hot discovery); `npx impeccable detect
+    --list-rules` + baseline `npx impeccable detect src/` (record counts);
+      confirm telemetry-off does not affect detection.
+  - Verify: baseline recorded for the report; discovery checklist documented.
+- [ ] T4 Document + commit: AGENTS.md section (integration, `npx impeccable
+    update`, hook behaviour + one-time engine download, telemetry decision,
+      OpenCode `/impeccable` command); commit Phase 0 as its own change.
+  - Verify: `npm run format:check`; `npm run verify` still green (no app code
+    touched).
 
-### Checkpoint: API foundation — `cd ../masar-api && npm test` green
+### Checkpoint: integration
 
-### Phase 2: avatar-colors (desktop)
+- [ ] Official install committed, hook enabled, telemetry off, baseline recorded,
+      docs in place, all suites green.
 
-- [ ] T6 `src/lib/avatar-colors.ts` (TDD): palette, FNV-1a, consistent-hash
-      selection, determinism/order-independence/append stability tests.
-- [ ] T7 `UserAvatar` `userId` prop + coloured fallback; deleted tombstone
-      regression tests.
-- [ ] T8 Thread `userId` through task-assignee/task-card; replace `AuthorAvatar`
-      with `UserAvatar` in comment-threads; delete name-hash avatar code.
+### Phase 1: Audit
 
-### Checkpoint: avatar colours — focused tests + typecheck green
+- [ ] T5 Product/design context: run `/impeccable init` (answers from repo facts:
+      local-first desktop PM app, offline-first, premium sync) → `PRODUCT.md`;
+      run `/impeccable document` → `DESIGN.md` capturing the existing visual
+      system (tokens, radii, typography, shadows, chips, both themes). Commit.
+  - Verify: root files match `src/styles/globals.css` spot-checks.
+- [ ] T6 Rendered inspection setup: seeded dev DB + dev server; add a dev-only
+      Playwright screenshot script (all 8 routes × light/dark ×
+      1280×720/834×1112/390×844) + interaction spot-checks (keyboard nav, focus
+      rings, dialogs/sheets/popovers) into a staging area.
+  - Verify: screenshots exist for every route/viewport/theme.
+- [ ] T7 Detector + heuristics: full `npx impeccable detect src/` triage
+      (intentional waivers documented, e.g. label palette, system font);
+      impeccable critique/audit passes per surface (overview, sidebar, board,
+      calendar, project, note/whiteboard themed areas, account, conflicts,
+      overlays); manual WCAG 2.2 AA pass (contrast, keyboard, labels, touch
+      targets); attempt URL-detect via `CHROME_PATH` (fallback documented).
+  - Verify: findings list with evidence (rule ids, file:line, screenshots).
+- [ ] T8 Audit report draft: `docs/ui-audit.md` — methodology, scope, findings
+      (ID, route/component, files, evidence, impact, principle, severity,
+      recommended fix, dependency/risk), systemic-vs-isolated section, proposed
+      implementation phases.
+  - Verify: user reviews; findings + phase assignment approved.
 
-### Phase 3: profile-ui (desktop)
+### Checkpoint: findings approval
 
-- [ ] T9 Local loopback `POST/DELETE /api/profile/avatar` (5 MiB, byte-sniff,
-      proxy, Idempotency-Key, 409 when not premium) + client upload helper.
-- [ ] T10 Propagation plumbing: `profile_changed` through events/main/preload/
-      bridge/useMembershipEvents; `PremiumUser.imageUrl`; `refreshProjectMembers`
-      premium-URL rewrite.
-- [ ] T11 `ProfilePictureCard` in account page (upload/preview/replace/remove,
-      busy/error states) + avatars in collaborators dialog.
-- [ ] T12 GLOSSARY entry; desktop contract mirror; short ADR
-      `docs/decisions/0008-profile-pictures.md`.
+- [ ] Findings, severities and phase assignment reviewed and approved (user gates
+      brand-sensitive decisions here).
 
-### Checkpoint: profile UI — end-to-end verified in dev
+### Phase 2: Design-system foundations (systemic fixes — refined per approved findings)
 
-### Phase 4: verify & review
+- [ ] T9 Typography scale: consolidate the ~356 arbitrary `text-[Npx]` values
+      into a small token-based type scale (extended `@theme` utilities); normalise
+      fractional sizes; audit `font-display` usage.
+  - Verify: grep count of `text-[` drops; e2e green; before/after screenshots.
+- [ ] T10 Chip/count primitives: extract duplicated task-count chip, date chip,
+      label chip patterns into shared components/utilities; unify chip radii
+      (pending brand decision at findings review).
+  - Verify: component tests (TDD); e2e green; screenshots.
+- [ ] T11 Surface discipline: consistent card/popover/dialog radius, border and
+      shadow usage; reduce flagged nested-card noise; no new decorations.
+  - Verify: e2e green; before/after screenshots at 3 viewports.
+- [ ] T12 Systemic a11y fixes: focus visibility, labels, contrast and touch
+      targets flagged across shared components.
+  - Verify: keyboard-only pass; e2e green; screenshots.
 
-- [ ] T13 `npm run verify` + `npm run test:e2e` in masar; full suite in
-      masar-api; code-review pass; spec status -> implemented.
+### Checkpoint: foundations
+
+- [ ] `npm run verify` + `npm run test:e2e` green; visual before/after reviewed;
+      detector re-run shows improvement.
+
+### Phase 3: Route-level fixes (per approved findings)
+
+- [ ] T13–T16 One task per route group (overview; board+task surfaces; calendar+
+      conflicts; account+project/notes/whiteboards) implementing approved
+      findings, each ≤5 files, with acceptance criteria copied from the approved
+      report and verified via screenshots + e2e.
+  - Verify: per-task focused tests + screenshots; e2e green after each.
+
+### Checkpoint: routes
+
+- [ ] All approved route findings implemented; suites green; responsive + both
+      themes re-verified.
+
+### Phase 4: Verification & report
+
+- [ ] T17 Full verification: `npm run verify`, `npm run test:e2e`, before/after
+      screenshot comparison archived to `docs/assets/ui-audit/`, responsive +
+      interaction re-testing, impeccable re-detection (counts down vs baseline),
+      hook sanity note.
+  - Verify: all commands green; evidence archived.
+- [ ] T18 Finalise `docs/ui-audit.md` (per-finding status: Fixed / Partially
+      fixed / Deferred / Not reproducible; tests + verification results;
+      outstanding concerns; prevention guidelines); permanent design-system/
+      engineering guideline recommendations (incl. optional CI detector job);
+      update AGENTS.md pointer; spec status → implemented; archive the completed
+      profile-pictures tasks to `tasks/archive/` and write the new
+      `tasks/{plan,todo}.md`.
+
+### Checkpoint: complete
+
+- [ ] All success criteria met; final review with user.
 
 ## Risks and Mitigations
 
-| Risk                                                             | Impact | Mitigation                                               |
-| ---------------------------------------------------------------- | ------ | -------------------------------------------------------- |
-| Circular FK users<->images (SET NULL side)                       | Med    | Migration test asserts behaviour                         |
-| Animated input flattening                                        | Low    | Processing tests cover it                                |
-| Own-avatar staleness in cached `me()`                            | Low    | Avatar ops refresh premium status                        |
-| `profile_changed` fan-out cost                                   | Low    | Bounded to project members; rare event                   |
-| Browser cache retains deleted users' avatar bytes until eviction | Low    | Same property as task images; source deleted server-side |
-| No live premium backend in Playwright e2e                        | Med    | Vitest integration tests + manual dev verification       |
+| Risk                                              | Impact | Mitigation                                                          |
+| ------------------------------------------------- | ------ | ------------------------------------------------------------------- |
+| Shared-component changes cause visual regressions | High   | e2e suite + before/after screenshots per phase; small tasks         |
+| e2e selectors break from markup changes           | Med    | Prefer class/text-level changes; run e2e after each task            |
+| Impeccable URL-detect can't find a Chrome binary  | Low    | `CHROME_PATH` attempt; Playwright screenshots + DOM checks fallback |
+| OpenCode skill not hot-discoverable mid-session   | Low    | Read SKILL.md directly; note restart; CLI detector always available |
+| Brand-sensitive tokens changed without approval   | Med    | Findings-review checkpoint gates palette/radius/font decisions      |
+| BlockNote/Excalidraw theme CSS fragile            | Med    | Token-mapping-only changes; e2e covers note/whiteboard flows        |
+| Hook noise in future Claude Code sessions         | Low    | Official config; no-op guard when skill absent; documented          |
 
 ## Open Questions
 
-None — all product decisions settled in grilling; engineering details resolved
-during implementation with tests.
+- Phase 3 task contents depend on approved findings (structure fixed, tasks filled
+  at the findings checkpoint).
+- CI detector job: recommend as prevention guideline; needs explicit approval.
+- `tasks/plan.md` + `tasks/todo.md` currently hold the completed profile-pictures
+  plan → proposed: archive to `tasks/archive/` before writing this plan's tasks.

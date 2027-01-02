@@ -136,9 +136,12 @@ test.describe("notification navigation", () => {
       await page.goto(`/boards/${board.id}`);
 
       await page.getByRole("button", { name: /Notifications/ }).click();
-      await page.getByText(/replied to your comment in/).click();
+      await page.getByText(/replied in a thread you’re part of in/).click();
 
-      await expect(page.getByRole("dialog").getByText(task.title)).toBeVisible();
+      await expect(
+        page.getByRole("dialog", { name: "Task details" }).getByText(task.title),
+      ).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Thread" })).toBeVisible();
       const replyRow = page.locator(`[data-comment-id="${reply}"]`);
       await expect(replyRow.getByText("A reply to root")).toBeVisible();
       await expect(replyRow.locator(".comment-target-highlight")).toBeVisible();

@@ -64,6 +64,18 @@ export function currentSharedProjectIds(): Set<string> {
   return current.sharedProjectIds;
 }
 
+/** Subscribe to collaboration availability without triggering a fetch. */
+export function useCollaborationEnabled(): boolean {
+  return React.useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => current.enabled,
+    () => false,
+  );
+}
+
 export function refreshSharedProjects(): Promise<void> {
   return coalesceLatest("shared-projects", async () => {
     try {

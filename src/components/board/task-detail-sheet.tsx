@@ -7,6 +7,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Circle,
   Copy,
@@ -40,6 +41,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CommentThreadPanel } from "@/components/shared/comment-thread-panel";
 import { CommentThreads } from "@/components/shared/comment-threads";
 import { LabelManagerPopover } from "@/components/shared/label-manager-popover";
 import { PrioritySelect } from "@/components/shared/priority-select";
@@ -47,6 +49,7 @@ import { SizeSelect } from "@/components/shared/size-select";
 import { TaskAssigneeField, TaskOwnerField } from "@/components/shared/task-assignee";
 import { LabelChip } from "@/components/shared/task-meta";
 import { api, errorMessage } from "@/lib/client-api";
+import { findThreadRootId } from "@/lib/comment-threads";
 import { formatDateTime } from "@/lib/dates";
 import type { Priority } from "@/lib/constants";
 import { createLabelForBoard, createProjectLabel, type LabelDraft } from "@/lib/labels";
@@ -62,6 +65,7 @@ import type {
   TaskImage,
 } from "@/lib/types";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
+import { useThreadUnreadNotifications } from "@/lib/use-thread-unread";
 import { cn } from "@/lib/utils";
 import { readOnlyExplanation, type ReadOnlyReason } from "@/lib/viewer-readonly";
 
@@ -113,6 +117,16 @@ export function TaskDetailSheet({
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
   const bodyRef = React.useRef<HTMLDivElement | null>(null);
+  const [activeThread, setActiveThread] = React.useState<{
+    rootId: string;
+    focusComposer: boolean;
+  } | null>(null);
+  const handledTargetRef = React.useRef<string | null>(null);
+  const { unreadRootIds, markThreadRead } = useThreadUnreadNotifications(detail?.comments ?? null);
+  const markThreadReadRef = React.useRef(markThreadRead);
+  React.useEffect(() => {
+    markThreadReadRef.current = markThreadRead;
+  });
   const [subtaskTitle, setSubtaskTitle] = React.useState("");
   const [subtaskEdit, setSubtaskEdit] = React.useState<{
     id: string;
@@ -163,6 +177,8 @@ export function TaskDetailSheet({
   const loadTask = React.useCallback(async (id: string) => {
     const token = ++loadTokenRef.current;
     detailRef.current = null;
+    handledTargetRef.current = null;
+    setActiveThread(null);
     setDetail(null);
     setAssignment(null);
     setDeleteOpen(false);
@@ -227,6 +243,21 @@ export function TaskDetailSheet({
   // navigation never re-scrolls to an old comment.
   React.useEffect(() => {
     if (!targetCommentId || !detail || detail.id !== taskId) return;
+    if (handledTargetRef.current === targetCommentId) return;
+    const rootId = findThreadRootId(detail.comments, targetCommentId);
+    if (!rootId) {
+      handledTargetRef.current = targetCommentId;
+      return;
+    }
+    if (rootId !== targetCommentId) {
+      const timeout = window.setTimeout(() => {
+        handledTargetRef.current = targetCommentId;
+        markThreadReadRef.current(rootId);
+        setActiveThread({ rootId, focusComposer: false });
+      }, 0);
+      return () => window.clearTimeout(timeout);
+    }
+    handledTargetRef.current = targetCommentId;
     const container = bodyRef.current;
     if (!container) return;
     const target = Array.from(container.querySelectorAll<HTMLElement>("[data-comment-id]")).find(
@@ -591,6 +622,13 @@ export function TaskDetailSheet({
           className="gap-0 p-0"
           aria-describedby={undefined}
           onEscapeKeyDown={(event) => {
+            if (activeThread) {
+              event.preventDefault();
+              const target = event.target as HTMLElement | null;
+              if (target?.matches?.("textarea, input")) return;
+              setActiveThread(null);
+              return;
+            }
             if (!subtaskEdit) return;
             event.preventDefault();
             stopEditingSubtask(subtaskEdit.id);
@@ -1057,6 +1095,11 @@ export function TaskDetailSheet({
                       canComment={canComment}
                       targetCommentId={targetCommentId}
                       identities={assignment?.identities}
+                      unreadThreadIds={unreadRootIds}
+                      onOpenThread={(rootId, options) => {
+                        markThreadReadRef.current(rootId);
+                        setActiveThread({ rootId, focusComposer: options.focusComposer });
+                      }}
                       onCommentsChange={(next) => {
                         const latest = detailRef.current;
                         if (!latest || latest.id !== detail.id) return;
@@ -1066,6 +1109,51 @@ export function TaskDetailSheet({
                   </div>
                 </section>
               </div>
+            </div>
+          ) : null}
+
+          {activeThread && detail && detail.id === taskId ? (
+            <div
+              className="absolute inset-y-0 right-0 z-30 flex w-full flex-col border-l border-border/70 bg-background shadow-float sm:w-[22rem]"
+              role="dialog"
+              aria-label="Thread"
+            >
+              <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border/70 px-3">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="-ml-1 size-7"
+                  aria-label="Back to comments"
+                  onClick={() => setActiveThread(null)}
+                >
+                  <ChevronLeft className="size-4" />
+                </Button>
+                <span className="text-xs font-medium">Thread</span>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="ml-auto size-7"
+                  aria-label="Close thread"
+                  onClick={() => setActiveThread(null)}
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+              <CommentThreadPanel
+                comments={detail.comments}
+                rootId={activeThread.rootId}
+                createCommentPath={`/api/tasks/${detail.id}/comments`}
+                canComment={canComment ?? !readOnly}
+                identities={assignment?.identities}
+                targetCommentId={targetCommentId}
+                autoFocusComposer={activeThread.focusComposer}
+                onClose={() => setActiveThread(null)}
+                onCommentsChange={(next) => {
+                  const latest = detailRef.current;
+                  if (!latest || latest.id !== detail.id) return;
+                  commitDetail({ ...latest, comments: next, commentCount: next.length });
+                }}
+              />
             </div>
           ) : null}
         </SheetContent>

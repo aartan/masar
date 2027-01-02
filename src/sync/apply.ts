@@ -2,6 +2,7 @@ import type { Transaction } from "@libsql/client";
 
 import { exportRemovedProject } from "@/backup/removed-project-export";
 import { getClient } from "@/db";
+import { resolveCommentThreadRoot } from "@/lib/comment-threads";
 import {
   canonicalTaskCodes,
   deriveTaskCode,
@@ -939,6 +940,25 @@ export async function applyUpsert(
       if (noteId && !(await exists(tx, "notes", noteId, "board_id"))) {
         return "Parent note no longer exists";
       }
+      const rawParentId = asNullableString(data.parent_id);
+      let parentId = rawParentId;
+      if (rawParentId) {
+        const root = await resolveCommentThreadRoot(rawParentId, async (commentId) => {
+          const result = await tx.execute({
+            sql: "select id, parent_id, created_at from comments where id = ?",
+            args: [commentId],
+          });
+          const row = result.rows[0];
+          if (!row) return undefined;
+          return {
+            id: String(row.id),
+            parentId:
+              row.parent_id === null || row.parent_id === undefined ? null : String(row.parent_id),
+            createdAt: Number(row.created_at ?? 0),
+          };
+        });
+        if (root) parentId = root.id;
+      }
       await tx.execute({
         sql: `insert into comments (id, task_id, whiteboard_id, note_id, author, author_id, parent_id, body, deleted, edited, created_at, updated_at)
               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -954,7 +974,7 @@ export async function applyUpsert(
           noteId,
           asString(data.author, "You"),
           asNullableString(data.author_id),
-          asNullableString(data.parent_id),
+          parentId,
           asString(data.body, ""),
           asBoolean(data.deleted) ? 1 : 0,
           asBoolean(data.edited) ? 1 : 0,

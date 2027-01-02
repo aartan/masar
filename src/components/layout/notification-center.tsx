@@ -32,6 +32,11 @@ import {
 import { planNotificationRoute } from "@/lib/notification-navigation";
 import { resolveWithRetry } from "@/lib/resolve-with-retry";
 import { refreshMembershipForNotification } from "@/lib/use-membership-refresh";
+import {
+  NOTIFICATION_FEED_CHANGED_EVENT,
+  notifyNotificationFeedChanged,
+  type NotificationFeedChangeDetail,
+} from "@/lib/use-thread-unread";
 import { useSharedProjects } from "@/lib/use-shared-projects";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import { cn } from "@/lib/utils";
@@ -49,7 +54,7 @@ function notificationCopy(notification: NotificationRow): string {
       const board = notification.boardName ? ` in “${notification.boardName}”` : "";
       const project = notification.projectName ?? "a shared project";
       const preview = notification.commentPreview ? `: “${notification.commentPreview}”` : "";
-      return `${notification.actorName ?? "Someone"} replied to your comment${board} in ${project}${preview}`;
+      return `${notification.actorName ?? "Someone"} replied in a thread you’re part of${board} in ${project}${preview}`;
     }
     case "task_assignee_assigned": {
       const board = notification.boardName ? ` in “${notification.boardName}”` : "";
@@ -121,6 +126,10 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     inviterName: string;
   } | null>(null);
   const [promptBusy, setPromptBusy] = React.useState(false);
+  const notificationsRef = React.useRef(notifications);
+  React.useEffect(() => {
+    notificationsRef.current = notifications;
+  }, [notifications]);
 
   // Event-driven refreshes can overlap (SSE broadcast + sync completion
   // arrive within milliseconds of each other). Coalesce them into one
@@ -174,6 +183,32 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
     return bridge.onNotification(() => load());
   }, [load]);
 
+  // Thread views mark only their related reply notifications read through the
+  // synced notification-state API. Mirror that optimistic change here so the
+  // bell badge stays consistent without another round-trip.
+  React.useEffect(() => {
+    const onChange = (event: Event) => {
+      const detail = (event as CustomEvent<NotificationFeedChangeDetail>).detail;
+      if (detail?.source === "center") return;
+      if (detail?.readIds && detail.readIds.length > 0) {
+        const changed = new Set(detail.readIds);
+        const unreadChanged = notificationsRef.current.filter(
+          (notification) => changed.has(notification.id) && !notification.read,
+        ).length;
+        if (unreadChanged > 0) setUnread((value) => Math.max(0, value - unreadChanged));
+        setNotifications((current) =>
+          current.map((notification) =>
+            changed.has(notification.id) ? { ...notification, read: true } : notification,
+          ),
+        );
+        return;
+      }
+      void load();
+    };
+    window.addEventListener(NOTIFICATION_FEED_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(NOTIFICATION_FEED_CHANGED_EVENT, onChange);
+  }, [load]);
+
   // Informational notifications carry no destination: the recipient is not a
   // member anymore (removed), or the event concerns membership/ownership
   // itself. Clicking marks them read — never navigate, never resolve a
@@ -208,6 +243,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
       current.map((entry) => (entry.id === notification.id ? { ...entry, read: true } : entry)),
     );
     setUnread((value) => Math.max(0, value - 1));
+    notifyNotificationFeedChanged({ source: "center", readIds: [notification.id] });
 
     if (INFORMATIONAL_TYPES.has(notification.type)) {
       return;
@@ -322,6 +358,10 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
       });
       setNotifications((current) => current.map((entry) => ({ ...entry, read: true })));
       setUnread(0);
+      notifyNotificationFeedChanged({
+        source: "center",
+        readIds: notifications.map((notification) => notification.id),
+      });
     } catch (error) {
       // Local-only failure mode: nothing to surface beyond the console.
       void errorMessage(error);
@@ -357,6 +397,7 @@ export function NotificationCenter({ collapsed }: { collapsed: boolean }) {
       if (!notification.read && !notification.synthetic) {
         setUnread((value) => Math.max(0, value - 1));
       }
+      notifyNotificationFeedChanged({ source: "center" });
     } catch (error) {
       toast.error("Could not dismiss the notification", {
         description: errorMessage(error),

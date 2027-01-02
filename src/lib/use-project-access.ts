@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { useWorkspace } from "@/components/layout/workspace-provider";
 import { api } from "@/lib/client-api";
+import { notifyAssignmentDirectoryChanged } from "@/lib/use-membership-refresh";
 import { useOnSyncComplete } from "@/lib/use-sync-refresh";
 import { useRevokedAccess } from "@/lib/use-revoked-access";
 import { useSharedProjects } from "@/lib/use-shared-projects";
@@ -83,6 +84,9 @@ export function useProjectAccess(projectId: string | null | undefined): ProjectA
         if (!cancelled) {
           setViewerRole((result.role as CollaboratorRole | null) ?? null);
           setRoleResolved(result.resolved);
+          if (result.resolved && result.role) {
+            notifyAssignmentDirectoryChanged(projectId);
+          }
         }
       })
       .catch(() => {

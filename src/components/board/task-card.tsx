@@ -239,15 +239,18 @@ export function TaskCard({
               {task.commentCount}
             </span>
           )}
-          {task.assignee && (
-            <UserAvatar
-              name={task.assignee.name}
-              imageUrl={task.assignee.imageUrl}
-              deleted={task.assignee.status === "deleted"}
-              userId={task.assignee.id}
-              className="size-5"
-            />
-          )}
+          {task.assignee &&
+            (task.assignee.status === "unknown" ? (
+              <span data-slot="avatar-pending" aria-hidden="true" className="size-5 shrink-0" />
+            ) : (
+              <UserAvatar
+                name={task.assignee.name}
+                imageUrl={task.assignee.imageUrl}
+                deleted={task.assignee.status === "deleted"}
+                userId={task.assignee.id}
+                className="size-5"
+              />
+            ))}
         </div>
       </div>
     </article>

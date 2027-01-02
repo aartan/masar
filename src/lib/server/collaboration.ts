@@ -146,6 +146,16 @@ export async function cachedSharedProjectIds(database: AppDatabase): Promise<str
   return rows.map((row) => row.projectId);
 }
 
+/** Whether a project has at least one active non-owner member (cached). */
+export async function isProjectShared(database: AppDatabase, projectId: string): Promise<boolean> {
+  const [row] = await database
+    .select({ userId: projectMemberships.userId })
+    .from(projectMemberships)
+    .where(and(eq(projectMemberships.projectId, projectId), ne(projectMemberships.role, "owner")))
+    .limit(1);
+  return Boolean(row);
+}
+
 /** Project ids with at least one active non-owner member (cached). */
 export async function cachedCollaboratorProjectIds(database: AppDatabase): Promise<string[]> {
   const rows = await database

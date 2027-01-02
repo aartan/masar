@@ -840,6 +840,7 @@ export function TaskDetailSheet({
                         selectedIds={detail.labelIds}
                         onToggle={(label) => void toggleLabel(label)}
                         onCreate={createLabelForTask}
+                        allowImportFromGlobal
                       />
                     )}
                   </div>

@@ -7,7 +7,6 @@ import { labels, type LabelRow } from "@/db/schema";
 import { ApiError } from "@/lib/api";
 import type { Label } from "@/lib/types";
 import type { LabelCreateInput, LabelUpdateInput } from "@/lib/validation";
-import { assertProjectManagementAllowed } from "./collaboration";
 import {
   assertBoardWritable,
   assertProjectEditableByMember,
@@ -46,7 +45,6 @@ async function resolveScope(
   if (input.scope === "project") {
     const project = await requireProject(database, input.projectId, ownerId);
     await assertProjectEditableByMember(database, project);
-    await assertProjectManagementAllowed(database, project.id);
     return { boardId: null, projectId: project.id };
   }
   if (input.scope === "board") {
@@ -126,15 +124,13 @@ export async function listGlobalLabels(
 /** Labels scoped to one project, in creation order. */
 export async function listProjectLabels(
   projectId: string,
-  ownerId: string,
+  _ownerId: string,
   database: AppDatabase = getDb(),
 ): Promise<Label[]> {
   const rows = await database
     .select()
     .from(labels)
-    .where(
-      and(eq(labels.ownerId, ownerId), isNull(labels.boardId), eq(labels.projectId, projectId)),
-    )
+    .where(and(isNull(labels.boardId), eq(labels.projectId, projectId)))
     .orderBy(asc(labels.createdAt));
   return rows.map(serializeLabel);
 }

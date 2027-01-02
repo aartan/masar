@@ -20,7 +20,7 @@ import {
   type TaskRow,
 } from "@/db/schema";
 import { ApiError } from "@/lib/api";
-import { assertMemberWritable } from "@/lib/server/collaboration";
+import { assertMemberWritable, isProjectShared } from "@/lib/server/collaboration";
 import type {
   BoardColumn,
   BoardSummary,
@@ -334,22 +334,29 @@ export async function fetchAvailableLabels(
   board: { id: string; projectId: string | null },
   ownerId: string,
 ): Promise<Label[]> {
-  const projectCondition = board.projectId
-    ? and(isNull(labels.boardId), eq(labels.projectId, board.projectId))
-    : undefined;
+  const shared = board.projectId ? await isProjectShared(database, board.projectId) : false;
+  const conditions = [];
+  if (!shared) {
+    conditions.push(
+      and(eq(labels.ownerId, ownerId), isNull(labels.boardId), isNull(labels.projectId)),
+    );
+  }
+  if (board.projectId) {
+    conditions.push(
+      and(
+        ...(shared ? [] : [eq(labels.ownerId, ownerId)]),
+        isNull(labels.boardId),
+        eq(labels.projectId, board.projectId),
+      ),
+    );
+  }
+  conditions.push(
+    and(...(shared ? [] : [eq(labels.ownerId, ownerId)]), eq(labels.boardId, board.id)),
+  );
   const rows = await database
     .select()
     .from(labels)
-    .where(
-      and(
-        eq(labels.ownerId, ownerId),
-        or(
-          and(isNull(labels.boardId), isNull(labels.projectId)),
-          ...(projectCondition ? [projectCondition] : []),
-          eq(labels.boardId, board.id),
-        ),
-      ),
-    )
+    .where(or(...conditions))
     .orderBy(
       sql`case when ${labels.boardId} is null and ${labels.projectId} is null then 0 when ${labels.projectId} is not null then 1 else 2 end`,
       asc(labels.createdAt),
@@ -704,10 +711,20 @@ export async function requireLabel(database: AppDatabase, labelId: string, owner
   const [row] = await database
     .select({ label: labels })
     .from(labels)
-    .where(and(eq(labels.id, labelId), eq(labels.ownerId, ownerId)))
+    .where(eq(labels.id, labelId))
     .limit(1);
   if (!row) throw new ApiError("Label not found.", 404);
-  return row.label;
+  const label = row.label;
+  if (label.ownerId === ownerId) return label;
+  if (label.projectId) {
+    await requireProject(database, label.projectId, ownerId);
+    return label;
+  }
+  if (label.boardId) {
+    await requireBoard(database, label.boardId, ownerId);
+    return label;
+  }
+  throw new ApiError("Label not found.", 404);
 }
 
 export async function requireSubtask(database: AppDatabase, subtaskId: string, ownerId: string) {
@@ -827,23 +844,29 @@ export async function availableLabelIds(
 ): Promise<string[]> {
   const unique = Array.from(new Set(candidateIds));
   if (unique.length === 0) return [];
-  const projectCondition = board.projectId
-    ? and(isNull(labels.boardId), eq(labels.projectId, board.projectId))
-    : undefined;
+  const shared = board.projectId ? await isProjectShared(database, board.projectId) : false;
+  const conditions = [];
+  if (!shared) {
+    conditions.push(
+      and(eq(labels.ownerId, ownerId), isNull(labels.boardId), isNull(labels.projectId)),
+    );
+  }
+  if (board.projectId) {
+    conditions.push(
+      and(
+        ...(shared ? [] : [eq(labels.ownerId, ownerId)]),
+        isNull(labels.boardId),
+        eq(labels.projectId, board.projectId),
+      ),
+    );
+  }
+  conditions.push(
+    and(...(shared ? [] : [eq(labels.ownerId, ownerId)]), eq(labels.boardId, board.id)),
+  );
   const rows = await database
     .select({ id: labels.id })
     .from(labels)
-    .where(
-      and(
-        eq(labels.ownerId, ownerId),
-        inArray(labels.id, unique),
-        or(
-          and(isNull(labels.boardId), isNull(labels.projectId)),
-          ...(projectCondition ? [projectCondition] : []),
-          eq(labels.boardId, board.id),
-        ),
-      ),
-    );
+    .where(and(inArray(labels.id, unique), or(...conditions)));
   const available = new Set(rows.map((row) => row.id));
   return unique.filter((id) => available.has(id));
 }

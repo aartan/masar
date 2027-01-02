@@ -94,13 +94,13 @@ export interface PushResponse {
   }>;
   /**
    * Changes the server refused because the workspace lost access to the
-   * project (revoked membership or role). Newer servers always send the
-   * field; older servers omit it.
+   * project, or because a shared-project task used a label outside that
+   * project. Newer servers always send the field; older servers omit it.
    */
   rejectedChanges?: Array<{
     entityType: string;
     entityId: string;
-    code: "access_revoked";
+    code: "access_revoked" | "label_not_in_project";
   }>;
   /**
    * Person fields refused while the rest of a task change was accepted. The

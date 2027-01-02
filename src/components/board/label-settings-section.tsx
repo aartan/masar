@@ -22,6 +22,7 @@ export function LabelSettingsSection({
   onUpdated,
   onDeleted,
   createHint,
+  allowImportFromGlobal = false,
 }: {
   labels: Label[];
   onCreate: (draft: LabelDraft) => Promise<Label>;
@@ -29,6 +30,7 @@ export function LabelSettingsSection({
   onUpdated: (label: Label) => void;
   onDeleted: (labelId: string) => void;
   createHint?: string;
+  allowImportFromGlobal?: boolean;
 }) {
   const [deleteTarget, setDeleteTarget] = React.useState<Label | null>(null);
   const [deleting, setDeleting] = React.useState(false);
@@ -72,6 +74,7 @@ export function LabelSettingsSection({
           onCreate={handleCreate}
           onUpdate={handleUpdate}
           onDelete={setDeleteTarget}
+          allowImportFromGlobal={allowImportFromGlobal}
           modal
         />
       </div>

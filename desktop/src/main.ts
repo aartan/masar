@@ -719,6 +719,13 @@ function startRealtimeEvents(): void {
         broadcastMembershipChanged(event.projectId ?? null);
       }
       if (event.type === "profile_changed" && event.userId) {
+        // Keep the stored session snapshot in step with the authoritative
+        // profile so Settings and future sessions do not depend on a later
+        // status refresh to learn about the change.
+        const client = premiumClient;
+        if (client && session?.user.id === event.userId) {
+          void refreshSessionUser(client);
+        }
         broadcastProfileChanged(event.userId);
       }
       broadcastNotification();

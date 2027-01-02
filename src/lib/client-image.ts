@@ -100,12 +100,15 @@ export function sendImageUpload(
   form: FormData,
   onProgress?: (progress: ImageUploadProgress) => void,
   path = "/api/images",
+  idempotencyKey?: string,
 ): Promise<UploadTransportResult> {
+  const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
   if (typeof XMLHttpRequest === "undefined") {
     return fetch(path, {
       method: "POST",
       body: form,
       cache: "no-store",
+      ...(headers ? { headers } : {}),
     })
       .then(async (response) => ({
         ok: response.ok,
@@ -120,6 +123,7 @@ export function sendImageUpload(
   return new Promise<UploadTransportResult>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", path);
+    if (idempotencyKey) xhr.setRequestHeader("Idempotency-Key", idempotencyKey);
     xhr.timeout = UPLOAD_TIMEOUT_MS;
     let lastFraction = -1;
 

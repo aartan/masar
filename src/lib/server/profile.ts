@@ -27,11 +27,14 @@ export interface ProfileClientConfig {
 
 export interface ProfileClient {
   getProfile(options?: { timeoutMs?: number }): Promise<ProfileView>;
-  uploadAvatar(input: {
-    bytes: Uint8Array;
-    contentType: string;
-    filename?: string;
-  }): Promise<ProfileView>;
+  uploadAvatar(
+    input: {
+      bytes: Uint8Array;
+      contentType: string;
+      filename?: string;
+    },
+    options?: { idempotencyKey?: string },
+  ): Promise<ProfileView>;
   removeAvatar(): Promise<ProfileView>;
 }
 
@@ -93,7 +96,7 @@ export function createProfileClient(config: ProfileClientConfig): ProfileClient 
       return payload.user;
     },
 
-    async uploadAvatar(input) {
+    async uploadAvatar(input, options = {}) {
       const check = checkImageBytes(input.bytes, input.contentType);
       if (!check.ok) {
         throw new ApiError(check.message, check.status);
@@ -106,13 +109,15 @@ export function createProfileClient(config: ProfileClientConfig): ProfileClient 
         input.filename ?? "avatar",
       );
 
-      // Content-addressed idempotency key: an identical retry after a lost
-      // response replays the original upload instead of creating a second
-      // avatar (the API requires the header and fingerprints the bytes).
-      const idempotencyKey = createHash("sha256")
-        .update("kind=avatar\n")
-        .update(input.bytes as Uint8Array)
-        .digest("hex");
+      // Prefer the caller's attempt-scoped key. Older callers omit it, so the
+      // byte-derived fallback keeps the API contract and lets the Premium API
+      // invalidate stale responses when the avatar changes.
+      const idempotencyKey =
+        options.idempotencyKey?.trim() ||
+        createHash("sha256")
+          .update("kind=avatar\n")
+          .update(input.bytes as Uint8Array)
+          .digest("hex");
 
       const response = await send(
         "/v1/profile/avatar",

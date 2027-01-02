@@ -52,6 +52,19 @@ function ProfileProbe() {
             id: "premium-user-1",
             name: "Premium Person",
             email: "premium@example.test",
+            imageUrl: null,
+          })
+        }
+      >
+        remove profile picture
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          applyProfile({
+            id: "premium-user-1",
+            name: "Premium Person",
+            email: "premium@example.test",
             imageUrl: "/v1/images/newer-avatar",
           })
         }
@@ -119,6 +132,31 @@ describe("WorkspaceProvider current profile identity", () => {
 
     renderProvider();
     await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+    fireEvent.click(screen.getByRole("button", { name: "apply newer profile" }));
+    expect(screen.getByTestId("identity").textContent).toBe(
+      "premium-user-1|Premium Person|/v1/images/newer-avatar",
+    );
+  });
+
+  it("propagates removal and a subsequent replacement to workspace consumers", async () => {
+    apiMock.mockImplementation(
+      workspaceApi(async () => ({
+        user: {
+          id: "premium-user-1",
+          name: "Premium Person",
+          email: "premium@example.test",
+          imageUrl: "/api/images/avatar-1",
+          imageStorage: true,
+        },
+      })),
+    );
+
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+    fireEvent.click(screen.getByRole("button", { name: "remove profile picture" }));
+    expect(screen.getByTestId("identity").textContent).toBe("premium-user-1|Premium Person|none");
 
     fireEvent.click(screen.getByRole("button", { name: "apply newer profile" }));
     expect(screen.getByTestId("identity").textContent).toBe(

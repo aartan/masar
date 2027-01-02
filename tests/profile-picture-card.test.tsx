@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -48,6 +49,19 @@ afterEach(() => {
 
 function renderCard(user: PremiumUser = USER) {
   return render(<ProfilePictureCard user={user} onProfileChanged={onProfileChanged} />);
+}
+
+function StatefulProfileCard({ initial = USER }: { initial?: PremiumUser }) {
+  const [user, setUser] = React.useState(initial);
+  return (
+    <ProfilePictureCard
+      user={user}
+      onProfileChanged={(profile) => {
+        setUser((current) => ({ ...current, ...profile }));
+        onProfileChanged(profile);
+      }}
+    />
+  );
 }
 
 async function chooseFile(file: File) {
@@ -267,6 +281,107 @@ describe("ProfilePictureCard", () => {
     expect(onProfileChanged).not.toHaveBeenCalled();
     // The pending selection survives so the user can retry or cancel.
     expect(screen.getByRole("button", { name: "Save picture" })).toBeTruthy();
+  });
+
+  it("reuses the upload key when retrying a failed attempt and rotates it for a new selection", async () => {
+    uploadMock
+      .mockRejectedValueOnce(new Error("Network unavailable"))
+      .mockResolvedValueOnce({ ...USER, imageUrl: "/v1/images/avatar-2" })
+      .mockResolvedValueOnce({ ...USER, imageUrl: "/v1/images/avatar-3" });
+    renderCard();
+    const file = new File(["png-bytes"], "photo.png", { type: "image/png" });
+
+    await chooseFile(file);
+    await screen.findByRole("button", { name: "Save picture" });
+    fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
+    await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(1));
+    const firstKey = uploadMock.mock.calls[0]?.[1]?.idempotencyKey;
+    expect(typeof firstKey).toBe("string");
+
+    // The failed attempt keeps the pending selection so Retry uses the same key.
+    expect(screen.getByRole("button", { name: "Save picture" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
+    await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(2));
+    expect(uploadMock.mock.calls[1]?.[1]).toMatchObject({ idempotencyKey: firstKey });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save picture" })).toBeNull());
+
+    await chooseFile(file);
+    await screen.findByRole("button", { name: "Save picture" });
+    fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
+    await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(3));
+    const thirdKey = uploadMock.mock.calls[2]?.[1]?.idempotencyKey;
+    expect(typeof thirdKey).toBe("string");
+    expect(thirdKey).not.toBe(firstKey);
+  });
+
+  it("rotates the upload key after cancellation", async () => {
+    uploadMock
+      .mockRejectedValueOnce(new Error("Network unavailable"))
+      .mockResolvedValueOnce({ ...USER, imageUrl: "/v1/images/avatar-2" });
+    renderCard();
+    const file = new File(["png-bytes"], "photo.png", { type: "image/png" });
+
+    await chooseFile(file);
+    await screen.findByRole("button", { name: "Save picture" });
+    fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
+    await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(1));
+    const firstKey = uploadMock.mock.calls[0]?.[1]?.idempotencyKey;
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await chooseFile(file);
+    await screen.findByRole("button", { name: "Save picture" });
+    fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
+    await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(2));
+    const secondKey = uploadMock.mock.calls[1]?.[1]?.idempotencyKey;
+    expect(typeof secondKey).toBe("string");
+    expect(secondKey).not.toBe(firstKey);
+  });
+
+  it("removes a picture then uploads a replacement with a fresh key and updates the image", async () => {
+    class LoadedImage {
+      complete = true;
+      naturalWidth = 1;
+      src = "";
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("Image", LoadedImage);
+    uploadMock
+      .mockResolvedValueOnce({ ...USER, imageUrl: "/v1/images/avatar-2" })
+      .mockResolvedValueOnce({ ...USER, imageUrl: "/v1/images/avatar-3" });
+    removeMock.mockResolvedValueOnce({ ...USER, imageUrl: null });
+
+    const { container } = render(
+      <StatefulProfileCard initial={{ ...USER, imageUrl: "/v1/images/avatar-1" }} />,
+    );
+    await chooseFile(new File(["png-bytes"], "first.png", { type: "image/png" }));
+    await screen.findByRole("button", { name: "Save picture" });
+    fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
+    await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/images/avatar-2"),
+    );
+    const firstKey = uploadMock.mock.calls[0]?.[1]?.idempotencyKey;
+
+    fireEvent.click(screen.getByRole("button", { name: /remove/i }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove picture" }));
+    await waitFor(() => expect(removeMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.getByRole("button", { name: "Upload profile picture" })).toBeTruthy();
+    });
+
+    await chooseFile(new File(["png-bytes"], "second.png", { type: "image/png" }));
+    await screen.findByRole("button", { name: "Save picture" });
+    fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
+    await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(2));
+    const secondKey = uploadMock.mock.calls[1]?.[1]?.idempotencyKey;
+    expect(typeof secondKey).toBe("string");
+    expect(secondKey).not.toBe(firstKey);
+    await waitFor(() =>
+      expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/images/avatar-3"),
+    );
   });
 
   it("removes the picture after confirmation", async () => {

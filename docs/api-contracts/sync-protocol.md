@@ -331,6 +331,10 @@ Uploads require an `Idempotency-Key` header (≤200 chars): an identical retry
 after a lost response replays the stored result and returns the same image id
 instead of creating a second image. The desktop derives the key from the
 uploaded bytes and kind, so automatic retries are naturally idempotent.
+Completed upload replays are invalidated in the same transaction as
+`DELETE /v1/images/:imageId` when their stored response references that image;
+re-uploading identical bytes after deletion therefore creates a fresh image
+id, while retries for images that still exist continue to replay.
 
 `masar://<imageId>` references inside whiteboard scenes are a desktop renderer
 convention only; they never appear in this wire format.
@@ -345,11 +349,20 @@ convention only; they never appear in this wire format.
 `profile` is `{ id, name, email, imageUrl }` with `imageUrl` a relative
 `/v1/images/<imageId>` path or `null`. Both endpoints require a session and
 the image-storage entitlement; uploads additionally require an
-`Idempotency-Key` (bytes-fingerprinted like images) and are capped at
+`Idempotency-Key` (one key per logical upload attempt: the desktop rotates it
+for each new selection and reuses it only for retries of that attempt; older
+clients may keep using a bytes-derived key) and are capped at
 `MAX_AVATAR_BYTES` (default 5 MiB). Avatars are stored as images of kind
 `avatar` under the same per-user R2 prefix, square centre-cropped to ≤512px
 and flattened to a static WebP; replacing or removing a picture deletes the
 previous image.
+
+Replacing or removing an avatar clears prior profile-upload idempotency rows
+in the same transaction as the `users.avatar_image_id` update (preserving the
+current upload's own row), so a retry cannot replay a deleted `imageUrl` and
+re-uploading identical bytes after removal or replacement creates a fresh
+avatar image. Retries while the uploaded avatar is still current continue to
+replay.
 
 `GET /v1/images/:imageId` serves `avatar`-kind images to **any authenticated
 user** (profile data shared with collaborators); every other kind stays

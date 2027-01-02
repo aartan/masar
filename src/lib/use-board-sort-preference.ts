@@ -16,6 +16,22 @@ const STORAGE_KEY = "masar:board-sorts";
 
 const DEFAULT_PREFERENCE: BoardSortPreference = { sort: "manual", sortDirection: "asc" };
 
+/**
+ * Latest preferences written through the desktop bridge in this document.
+ * `initialBoardSorts` is a startup snapshot from preload, so it cannot serve
+ * as the live value after a board view unmounts and remounts.
+ */
+const desktopPreferenceCache = new WeakMap<object, Map<string, BoardSortPreference>>();
+
+function desktopCacheFor(bridge: object): Map<string, BoardSortPreference> {
+  let cache = desktopPreferenceCache.get(bridge);
+  if (!cache) {
+    cache = new Map();
+    desktopPreferenceCache.set(bridge, cache);
+  }
+  return cache;
+}
+
 function parsePreference(value: unknown): BoardSortPreference | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
@@ -48,7 +64,12 @@ function readPreference(boardId: string): BoardSortPreference {
   try {
     const bridge = window.masarDesktop;
     if (bridge) {
-      return parsePreference(bridge.initialBoardSorts?.[boardId]) ?? DEFAULT_PREFERENCE;
+      const cached = desktopPreferenceCache.get(bridge)?.get(boardId);
+      if (cached) return cached;
+      const initial = parsePreference(bridge.initialBoardSorts?.[boardId]);
+      if (initial) return initial;
+      // A write-through localStorage entry can exist while the bridge is still
+      // catching up (or when the board predates the desktop preference store).
     }
     const map = readStoredMap();
     return (map ? parsePreference(map[boardId]) : null) ?? DEFAULT_PREFERENCE;
@@ -58,6 +79,10 @@ function readPreference(boardId: string): BoardSortPreference {
 }
 
 function writePreference(boardId: string, preference: BoardSortPreference) {
+  const bridge = window.masarDesktop;
+  if (bridge) {
+    desktopCacheFor(bridge).set(boardId, preference);
+  }
   try {
     const next = readStoredMap() ?? {};
     next[boardId] = preference;
@@ -65,7 +90,6 @@ function writePreference(boardId: string, preference: BoardSortPreference) {
   } catch {
     /* localStorage can be unavailable in restricted contexts. */
   }
-  const bridge = window.masarDesktop;
   if (bridge) {
     void bridge.setBoardSort(boardId, preference).catch(() => undefined);
   }

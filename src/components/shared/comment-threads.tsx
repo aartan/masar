@@ -1,57 +1,32 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, Pencil, Trash2, X } from "lucide-react";
+import { Loader2, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 
-import { UserAvatar } from "@/components/shared/user-avatar";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CommentRow } from "@/components/shared/comment-row";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client-api";
+import { buildCommentThreads, buildImageByAuthor, summarizeThread } from "@/lib/comment-threads";
 import { formatRelative } from "@/lib/dates";
 import type { AssigneeIdentity, Comment } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
-interface ThreadNode {
-  comment: Comment;
-  children: ThreadNode[];
+const PREVIEW_PARTICIPANT_LIMIT = 3;
+const PREVIEW_SNIPPET_LENGTH = 90;
+
+function snippet(body: string): string {
+  const singleLine = body.replace(/\s+/g, " ").trim();
+  if (singleLine.length <= PREVIEW_SNIPPET_LENGTH) return singleLine;
+  return `${singleLine.slice(0, PREVIEW_SNIPPET_LENGTH - 1)}…`;
 }
 
 /**
- * Build the comment tree. Replies nest under their parent at any depth;
- * replies whose parent is missing from the loaded window (deleted elsewhere
- * mid-session) render as roots instead of vanishing.
- */
-function buildTree(comments: Comment[]): ThreadNode[] {
-  const byId = new Map<string, ThreadNode>();
-  for (const comment of comments) byId.set(comment.id, { comment, children: [] });
-  const roots: ThreadNode[] = [];
-  for (const comment of comments) {
-    const node = byId.get(comment.id)!;
-    const parent = comment.parentId ? byId.get(comment.parentId) : undefined;
-    if (parent) parent.children.push(node);
-    else roots.push(node);
-  }
-  return roots;
-}
-
-/**
- * Indentation for a reply list whose parent sits at `parentDepth`. Threads
- * nest freely in the data model; the visual indent flattens after three
- * levels of nesting so deep conversations stay readable.
- */
-function replyListClass(parentDepth: number): string {
-  if (parentDepth === 0) return "mt-3 ml-[18px] space-y-3 border-l border-border/40 pl-3";
-  if (parentDepth < 3) return "mt-2 ml-2.5 space-y-2 border-l border-border/30 pl-2.5";
-  return "mt-2 space-y-2 pl-1";
-}
-
-/**
- * Threaded comment list with reply, edit and delete controls, shared by task
- * details, whiteboards and notes. The owning surface provides the comments
- * (from its task detail or comments endpoint) and receives every mutation
- * result back through `onCommentsChange`.
+ * Main comment conversation: only root comments appear here. Roots with
+ * replies show a compact thread preview (count, participants, latest reply)
+ * and open the dedicated thread panel instead of expanding inline.
  */
 export function CommentThreads({
   comments,
@@ -61,52 +36,47 @@ export function CommentThreads({
   onCommentsChange,
   targetCommentId = null,
   identities,
+  unreadThreadIds,
+  onOpenThread,
 }: {
   comments: Comment[];
-  /** POST endpoint that creates a top-level comment or a reply. */
+  /** POST endpoint that creates a top-level comment. */
   createCommentPath: string;
   readOnly?: boolean;
   /** Whether the current user may post comments (viewers can). Defaults to !readOnly. */
   canComment?: boolean;
   onCommentsChange: (next: Comment[]) => void;
-  /**
-   * The comment (or reply) a notification pointed at. Its row gets a brief
-   * highlight; the owning surface scrolls it into view once rendered.
-   */
+  /** The root comment a notification pointed at; highlighted in the main list. */
   targetCommentId?: string | null;
-  /**
-   * Assignment-directory identities, used to resolve comment authors' profile
-   * pictures. Surfaces without a directory (or legacy comments without an
-   * author id) fall back to the initials avatar.
-   */
+  /** Assignment-directory identities, used to resolve comment authors' profiles. */
   identities?: ReadonlyArray<AssigneeIdentity>;
+  /** Thread roots that currently have unread reply notifications. */
+  unreadThreadIds?: ReadonlySet<string>;
+  /** Open the dedicated thread panel for a root comment. */
+  onOpenThread?: (rootId: string, options: { focusComposer: boolean }) => void;
 }) {
   const mayComment = canComment ?? !readOnly;
   const [commentBody, setCommentBody] = React.useState("");
-  const [replyBody, setReplyBody] = React.useState("");
-  const [replyTo, setReplyTo] = React.useState<{ id: string; author: string } | null>(null);
-  const [editingId, setEditingId] = React.useState<string | null>(null);
-  const [editBody, setEditBody] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [deleteTarget, setDeleteTarget] = React.useState<Comment | null>(null);
 
+  const threads = React.useMemo(() => buildCommentThreads(comments), [comments]);
+  const imageByAuthor = React.useMemo(() => buildImageByAuthor(identities), [identities]);
+
   async function addComment(event: React.FormEvent) {
     event.preventDefault();
-    const parent = replyTo;
-    const body = (parent ? replyBody : commentBody).trim();
+    const body = commentBody.trim();
     if (!body) return;
     setBusy(true);
     try {
       const { comment } = await api<{ comment: Comment }>(createCommentPath, {
         method: "POST",
-        body: JSON.stringify(parent ? { body, parentId: parent.id } : { body }),
+        body: JSON.stringify({ body }),
       });
       onCommentsChange(
         comments.some((item) => item.id === comment.id) ? comments : [...comments, comment],
       );
       setCommentBody("");
-      setReplyBody("");
-      setReplyTo(null);
     } catch (error) {
       toast.error("Could not add comment", { description: errorMessage(error) });
     } finally {
@@ -114,22 +84,17 @@ export function CommentThreads({
     }
   }
 
-  async function editComment(comment: Comment) {
-    const body = editBody.trim();
-    if (!body) return;
-    setBusy(true);
+  async function saveEdit(commentId: string, body: string): Promise<boolean> {
     try {
-      const { comment: updated } = await api<{ comment: Comment }>(`/api/comments/${comment.id}`, {
+      const { comment: updated } = await api<{ comment: Comment }>(`/api/comments/${commentId}`, {
         method: "PATCH",
         body: JSON.stringify({ body }),
       });
-      onCommentsChange(comments.map((item) => (item.id === comment.id ? updated : item)));
-      setEditingId(null);
-      setEditBody("");
+      onCommentsChange(comments.map((item) => (item.id === commentId ? updated : item)));
+      return true;
     } catch (error) {
       toast.error("Could not edit comment", { description: errorMessage(error) });
-    } finally {
-      setBusy(false);
+      return false;
     }
   }
 
@@ -155,222 +120,88 @@ export function CommentThreads({
     }
   }
 
-  const tree = React.useMemo(() => buildTree(comments), [comments]);
-
-  const imageByAuthor = React.useMemo(() => {
-    const map = new Map<string, string>();
-    for (const identity of identities ?? []) {
-      if (identity.imageUrl) map.set(identity.userId, identity.imageUrl);
-    }
-    return map;
-  }, [identities]);
-
-  function cancelReply() {
-    setReplyTo(null);
-    setReplyBody("");
-  }
-
-  function renderCommentRow(comment: Comment) {
-    return (
-      <>
-        <UserAvatar
-          name={comment.author}
-          userId={comment.authorId}
-          imageUrl={comment.authorId ? (imageByAuthor.get(comment.authorId) ?? null) : null}
-          className="mt-0.5 size-6 ring-2 ring-card"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium">{comment.author}</span>
-            <span className="text-2xs text-muted-foreground">
-              {formatRelative(comment.createdAt)}
-            </span>
-            {comment.edited && !comment.deleted && (
-              <span className="text-2xs text-muted-foreground italic">Edited</span>
-            )}
-            {comment.canEdit && !comment.deleted && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingId(comment.id);
-                  setEditBody(comment.body);
-                }}
-                className={cn(
-                  "text-muted-foreground/0 transition-colors hover:text-foreground",
-                  "group-hover/comment:text-muted-foreground",
-                )}
-                aria-label="Edit comment"
-              >
-                <Pencil className="size-3" />
-              </button>
-            )}
-            {comment.canDelete && !comment.deleted && (
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(comment)}
-                className={cn(
-                  "text-muted-foreground/0 transition-colors hover:text-destructive",
-                  "group-hover/comment:text-muted-foreground",
-                  !comment.canEdit && "ml-auto",
-                )}
-                aria-label="Delete comment"
-              >
-                <Trash2 className="size-3" />
-              </button>
-            )}
-          </div>
-          {editingId === comment.id ? (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void editComment(comment);
-              }}
-              className="mt-1"
-            >
-              <Textarea
-                value={editBody}
-                onChange={(event) => setEditBody(event.target.value)}
-                rows={2}
-                maxLength={2000}
-                className="min-h-[56px] text-xs"
-                autoFocus
-                aria-label="Edit comment body"
-                onKeyDown={(event) => {
-                  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                    event.preventDefault();
-                    event.currentTarget.form?.requestSubmit();
-                  } else if (event.key === "Escape") {
-                    setEditingId(null);
-                    setEditBody("");
-                  }
-                }}
-              />
-              <div className="mt-1.5 flex items-center justify-end gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 text-xs"
-                  onClick={() => {
-                    setEditingId(null);
-                    setEditBody("");
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  className="h-7 text-xs"
-                  disabled={!editBody.trim() || busy}
-                >
-                  {busy && <Loader2 className="size-3 animate-spin" />}
-                  Save
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <p
-              className={cn(
-                "mt-1 rounded-lg rounded-tl-sm bg-muted/45 px-2.5 py-2 text-xs leading-relaxed whitespace-pre-wrap",
-                comment.deleted ? "text-muted-foreground/70 italic" : "text-foreground/85",
-                targetCommentId === comment.id && "comment-target-highlight",
-              )}
-            >
-              {comment.body}
-            </p>
-          )}
-          {mayComment && !comment.deleted && (
-            <button
-              type="button"
-              onClick={() =>
-                setReplyTo(
-                  replyTo?.id === comment.id ? null : { id: comment.id, author: comment.author },
-                )
-              }
-              className="mt-1 text-2xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Reply
-            </button>
-          )}
-          {mayComment && !comment.deleted && replyTo?.id === comment.id && (
-            <form onSubmit={addComment} className="mt-2">
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate text-2xs text-muted-foreground">
-                  Replying to{" "}
-                  <span className="font-medium text-foreground/80">{replyTo.author}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={cancelReply}
-                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  aria-label="Cancel reply"
-                >
-                  <X className="size-3.5" />
-                </button>
-              </div>
-              <Textarea
-                value={replyBody}
-                onChange={(event) => setReplyBody(event.target.value)}
-                placeholder={`Reply to ${replyTo.author}…`}
-                rows={2}
-                maxLength={2000}
-                className="min-h-[56px] text-xs"
-                autoFocus
-                onKeyDown={(event) => {
-                  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                    event.preventDefault();
-                    event.currentTarget.form?.requestSubmit();
-                  } else if (event.key === "Escape") {
-                    cancelReply();
-                  }
-                }}
-              />
-              <div className="mt-1.5 flex items-center justify-end gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 text-xs"
-                  onClick={cancelReply}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  className="h-7 text-xs"
-                  disabled={!replyBody.trim() || busy}
-                >
-                  {busy && <Loader2 className="size-3 animate-spin" />}
-                  Post
-                </Button>
-              </div>
-            </form>
-          )}
-        </div>
-      </>
-    );
-  }
-
-  function renderNode(node: ThreadNode, depth: number): React.ReactNode {
-    return (
-      <li key={node.comment.id} data-comment-id={node.comment.id}>
-        <div className="group/comment flex gap-2.5">{renderCommentRow(node.comment)}</div>
-        {node.children.length > 0 && (
-          <ul className={replyListClass(depth)}>
-            {node.children.map((child) => renderNode(child, depth + 1))}
-          </ul>
-        )}
-      </li>
-    );
-  }
-
   return (
     <>
-      <ul className="space-y-4">{tree.map((node) => renderNode(node, 0))}</ul>
+      {threads.length > 0 && (
+        <ul className="space-y-5">
+          {threads.map((thread) => {
+            const summary = summarizeThread(thread);
+            const unread = unreadThreadIds?.has(thread.root.id) ?? false;
+            const latest = summary.latestReply;
+            const visibleParticipants = summary.participants.slice(0, PREVIEW_PARTICIPANT_LIMIT);
+            const extraParticipants = summary.participants.length - visibleParticipants.length;
+            return (
+              <li key={thread.root.id}>
+                <CommentRow
+                  comment={thread.root}
+                  imageByAuthor={imageByAuthor}
+                  highlight={targetCommentId === thread.root.id}
+                  onSaveEdit={saveEdit}
+                  onDelete={setDeleteTarget}
+                  onReply={
+                    mayComment
+                      ? () => onOpenThread?.(thread.root.id, { focusComposer: true })
+                      : undefined
+                  }
+                />
+                {summary.replyCount > 0 && latest && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenThread?.(thread.root.id, { focusComposer: false })}
+                    className="group/thread mt-2 ml-8 flex w-[calc(100%-2rem)] items-center gap-2 rounded-lg border border-border/60 bg-muted/25 px-2.5 py-2 text-left transition-colors hover:border-border hover:bg-muted/50"
+                    aria-label={`Open thread: ${summary.replyCount} ${summary.replyCount === 1 ? "reply" : "replies"}${unread ? ", unread" : ""}`}
+                  >
+                    <span className="flex shrink-0 -space-x-1.5">
+                      {visibleParticipants.map((participant) => (
+                        <UserAvatar
+                          key={participant.key}
+                          name={participant.name}
+                          userId={participant.authorId}
+                          imageUrl={
+                            participant.authorId
+                              ? (imageByAuthor.get(participant.authorId) ?? null)
+                              : null
+                          }
+                          className="size-5 ring-2 ring-background"
+                        />
+                      ))}
+                      {extraParticipants > 0 && (
+                        <span className="grid size-5 place-items-center rounded-full bg-muted text-[9px] font-medium text-muted-foreground ring-2 ring-background">
+                          +{extraParticipants}
+                        </span>
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 text-2xs">
+                        <MessageSquare className="size-3 shrink-0 text-muted-foreground" />
+                        <span className="font-medium text-foreground/80">
+                          {summary.replyCount} {summary.replyCount === 1 ? "reply" : "replies"}
+                        </span>
+                        {unread && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-1.5 py-px text-[10px] font-medium text-primary">
+                            <span className="size-1.5 rounded-full bg-primary" />
+                            New
+                          </span>
+                        )}
+                        <span className="ml-auto shrink-0 text-muted-foreground">
+                          {formatRelative(latest.createdAt)}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block truncate text-2xs text-muted-foreground">
+                        <span className="font-medium text-foreground/70">{latest.author}:</span>{" "}
+                        {snippet(latest.body)}
+                      </span>
+                    </span>
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       {mayComment && (
-        <form onSubmit={addComment} className="mt-3">
+        <form onSubmit={addComment} className={threads.length > 0 ? "mt-4" : "mt-3"}>
           <Textarea
             value={commentBody}
             onChange={(event) => setCommentBody(event.target.value)}
@@ -401,6 +232,7 @@ export function CommentThreads({
           </div>
         </form>
       )}
+
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => {

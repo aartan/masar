@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-import { CommentThreads } from "@/components/shared/comment-threads";
 import { CommentsPanel } from "@/components/shared/comments-panel";
 import { api } from "@/lib/client-api";
 import type { Comment } from "@/lib/types";
@@ -18,8 +17,8 @@ const mockedApi = vi.mocked(api);
 function comment(overrides: Partial<Comment> = {}): Comment {
   return {
     id: "comment-1",
-    taskId: "task-1",
-    whiteboardId: null,
+    taskId: null,
+    whiteboardId: "board-1",
     noteId: null,
     author: "Alice",
     authorId: "user-alice",
@@ -45,42 +44,15 @@ function installScrollSpy() {
   return scrollTo;
 }
 
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+});
+
 describe("comment targeting", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-    delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
-  });
-
-  it("marks every comment and reply row with its id and highlights the target", () => {
-    const reply = comment({ id: "reply-1", parentId: "comment-1", body: "Reply" });
-    render(
-      <CommentThreads
-        comments={[comment(), reply]}
-        createCommentPath="/api/tasks/task-1/comments"
-        onCommentsChange={() => {}}
-        targetCommentId="reply-1"
-      />,
-    );
-
-    const rows = document.querySelectorAll("[data-comment-id]");
-    expect(Array.from(rows).map((row) => row.getAttribute("data-comment-id"))).toEqual([
-      "comment-1",
-      "reply-1",
-    ]);
-
-    // The reply bubble carries the highlight; the parent's does not. (The
-    // reply list nests inside the parent row, so count globally rather than
-    // querying through the parent's subtree.)
-    const replyRow = document.querySelector('[data-comment-id="reply-1"]')!;
-    const highlighted = replyRow.querySelector(".comment-target-highlight");
-    expect(highlighted).not.toBeNull();
-    expect(highlighted?.textContent).toContain("Reply");
-    expect(document.querySelectorAll(".comment-target-highlight")).toHaveLength(1);
-  });
-
-  it("scrolls only the panel's own container to the target after the list loads", async () => {
+  it("highlights and scrolls to a root target inside the panel list", async () => {
     const scrollTo = installScrollSpy();
-
     mockedApi.mockResolvedValueOnce({
       comments: [
         comment({ id: "a", body: "First" }),
@@ -98,17 +70,45 @@ describe("comment targeting", () => {
       await Promise.resolve();
     });
 
-    expect(mockedApi).toHaveBeenCalledWith("/api/boards/board-1/comments");
     expect(
       container.querySelector('[data-comment-id="target"] .comment-target-highlight'),
     ).not.toBeNull();
-
-    // Exactly one scroll, and it is the panel's own list container — never
-    // the page or any other ancestor.
     const list = container.querySelector(".overflow-y-auto")!;
     expect(list).not.toBeNull();
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo.mock.instances[0]).toBe(list);
+  });
+
+  it("opens the thread panel directly for a reply target and highlights the reply", async () => {
+    const scrollTo = installScrollSpy();
+    mockedApi.mockResolvedValueOnce({
+      comments: [
+        comment({ id: "root", body: "Root comment" }),
+        comment({
+          id: "reply-1",
+          parentId: "root",
+          body: "Target reply",
+          author: "Bob",
+          authorId: "user-bob",
+          createdAt: "2026-06-01T12:01:00.000Z",
+        }),
+      ],
+    });
+
+    const { container } = render(
+      <CommentsPanel boardId="board-1" open onClose={() => {}} targetCommentId="reply-1" />,
+    );
+
+    await waitFor(() => expect(screen.getByText("Thread")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Back to comments" })).toBeTruthy();
+    expect(screen.getByText("Root comment")).toBeTruthy();
+    expect(
+      container.querySelector('[data-comment-id="reply-1"] .comment-target-highlight'),
+    ).not.toBeNull();
+
+    const repliesScroller = container.querySelector(".overflow-y-auto")!;
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.instances[0]).toBe(repliesScroller);
   });
 
   it("never scrolls when the target comment no longer exists", async () => {
@@ -127,5 +127,29 @@ describe("comment targeting", () => {
 
     expect(container.querySelector('[data-comment-id="gone"]')).toBeNull();
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("returns to the main list from a thread and restores its scroll position", async () => {
+    mockedApi.mockResolvedValueOnce({
+      comments: [
+        comment({ id: "root", body: "Root comment" }),
+        comment({ id: "reply-1", parentId: "root", body: "Reply" }),
+        comment({ id: "second", body: "Second root" }),
+      ],
+    });
+    const { container } = render(
+      <CommentsPanel boardId="board-1" open onClose={() => {}} targetCommentId={null} />,
+    );
+    await waitFor(() => expect(screen.getByText("Root comment")).toBeTruthy());
+
+    const list = container.querySelector(".overflow-y-auto") as HTMLElement;
+    list.scrollTop = 140;
+    fireEvent.click(screen.getByRole("button", { name: /Open thread: 1 reply/ }));
+    expect(screen.getByText("Thread")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to comments" }));
+    await waitFor(() => expect(screen.getByText("Second root")).toBeTruthy());
+    const restored = container.querySelector(".overflow-y-auto") as HTMLElement;
+    expect(restored.scrollTop).toBe(140);
   });
 });

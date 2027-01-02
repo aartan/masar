@@ -34,12 +34,22 @@ function comment(id: string, overrides: Partial<Comment> = {}): Comment {
   };
 }
 
-function renderThreads(comments: Comment[]) {
-  render(
+function renderThreads(
+  comments: Comment[],
+  options: {
+    targetCommentId?: string | null;
+    unreadThreadIds?: ReadonlySet<string>;
+    onOpenThread?: (rootId: string, options: { focusComposer: boolean }) => void;
+  } = {},
+) {
+  return render(
     <CommentThreads
       comments={comments}
       createCommentPath="/api/tasks/task-1/comments"
       onCommentsChange={() => {}}
+      onOpenThread={options.onOpenThread}
+      targetCommentId={options.targetCommentId}
+      unreadThreadIds={options.unreadThreadIds}
     />,
   );
 }
@@ -49,48 +59,68 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("nested comment threads", () => {
-  it("renders replies to replies (arbitrary depth)", () => {
+describe("one-level comment threads", () => {
+  it("shows only roots with a preview and flattens nested legacy replies", () => {
     renderThreads([
       comment("root"),
-      comment("reply-1", { parentId: "root", author: "Bob" }),
-      comment("reply-2", { parentId: "reply-1", author: "Carol" }),
-      comment("reply-3", { parentId: "reply-2", author: "Dave" }),
+      comment("reply-1", {
+        parentId: "root",
+        author: "Bob",
+        authorId: "user-bob",
+        createdAt: "2026-06-01T12:01:00.000Z",
+      }),
+      comment("reply-2", {
+        parentId: "reply-1",
+        author: "Carol",
+        authorId: "user-carol",
+        body: "Latest legacy reply",
+        createdAt: "2026-06-01T12:02:00.000Z",
+      }),
     ]);
 
     expect(screen.getByText("Body of root")).toBeTruthy();
-    expect(screen.getByText("Body of reply-1")).toBeTruthy();
-    expect(screen.getByText("Body of reply-2")).toBeTruthy();
-    expect(screen.getByText("Body of reply-3")).toBeTruthy();
-
-    // Every row carries its id so notification deep-links can reach any depth.
-    for (const id of ["root", "reply-1", "reply-2", "reply-3"]) {
-      expect(document.querySelector(`[data-comment-id="${id}"]`)).not.toBeNull();
-    }
+    expect(document.querySelector('[data-comment-id="reply-1"]')).toBeNull();
+    expect(document.querySelector('[data-comment-id="reply-2"]')).toBeNull();
+    expect(screen.getByText("2 replies")).toBeTruthy();
+    expect(screen.getByText(/Latest legacy reply/)).toBeTruthy();
   });
 
-  it("keeps orphaned replies visible when their parent row is missing", () => {
-    // A reply whose parent is not in the loaded window must not vanish.
-    renderThreads([comment("reply-1", { parentId: "missing-parent" })]);
-    expect(screen.getByText("Body of reply-1")).toBeTruthy();
+  it("keeps orphaned comments visible as roots", () => {
+    renderThreads([comment("orphan", { parentId: "missing-parent" })]);
+    expect(screen.getByText("Body of orphan")).toBeTruthy();
   });
 
-  it("allows replying to a reply", () => {
-    renderThreads([comment("root"), comment("reply-1", { parentId: "root", author: "Bob" })]);
-
-    const replyRow = document.querySelector('[data-comment-id="reply-1"]')!;
-    fireEvent.click(within(replyRow as HTMLElement).getByRole("button", { name: "Reply" }));
-
-    expect(screen.getByPlaceholderText("Reply to Bob…")).toBeTruthy();
-  });
-
-  it("escape cancels a pending reply", () => {
-    renderThreads([comment("root", { author: "Bob" })]);
+  it("opens the thread panel from Reply, requesting composer focus", () => {
+    const onOpenThread = vi.fn();
+    renderThreads([comment("root", { author: "Bob" })], { onOpenThread });
 
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
-    const textarea = screen.getByPlaceholderText("Reply to Bob…");
-    fireEvent.keyDown(textarea, { key: "Escape" });
-    expect(screen.queryByPlaceholderText("Reply to Bob…")).toBeNull();
+    expect(onOpenThread).toHaveBeenCalledWith("root", { focusComposer: true });
+  });
+
+  it("opens the thread panel from the preview without stealing focus", () => {
+    const onOpenThread = vi.fn();
+    renderThreads([comment("root"), comment("reply-1", { parentId: "root", author: "Bob" })], {
+      onOpenThread,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Open thread: 1 reply/ }));
+    expect(onOpenThread).toHaveBeenCalledWith("root", { focusComposer: false });
+  });
+
+  it("shows an unread marker only for threads with unread reply notifications", () => {
+    renderThreads(
+      [
+        comment("root"),
+        comment("reply-1", { parentId: "root", author: "Bob" }),
+        comment("other-root"),
+        comment("reply-2", { parentId: "other-root", author: "Carol" }),
+      ],
+      { unreadThreadIds: new Set(["root"]) },
+    );
+
+    expect(screen.getAllByText("New")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Open thread: 1 reply, unread/ })).toBeTruthy();
   });
 });
 

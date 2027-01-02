@@ -133,6 +133,26 @@ describe("restoreWorkspace", () => {
     expect(legacy?.edited).toBe(false);
   });
 
+  it("flattens nested comment replies from older backups onto their root", async () => {
+    const backup = makeBackup();
+    const template = backup.workspace.comments[0]!;
+    backup.workspace.comments = [
+      { ...template, id: "root-comment", body: "Root" },
+      { ...template, id: "reply-1", parent_id: "root-comment", body: "Reply" },
+      { ...template, id: "reply-2", parent_id: "reply-1", body: "Nested", edited: true },
+    ];
+    await restoreWorkspace(parseBackup(backup));
+
+    const rows = await test.db.select().from(comments);
+    const parentOf = new Map(rows.map((row) => [row.id, row.parentId]));
+    expect(parentOf.get("root-comment")).toBeNull();
+    expect(parentOf.get("reply-1")).toBe("root-comment");
+    expect(parentOf.get("reply-2")).toBe("root-comment");
+    const nested = rows.find((row) => row.id === "reply-2");
+    expect(nested?.body).toBe("Nested");
+    expect(nested?.edited).toBe(true);
+  });
+
   it("restores old backups without owner_id as unowned", async () => {
     const legacy = makeBackup();
     const legacyWorkspace = {

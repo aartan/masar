@@ -25,6 +25,8 @@ export function SpaceSidePanel({
   closeLabel,
   open,
   onClose,
+  onEscape,
+  leading = null,
   trailing = null,
   children,
   className,
@@ -38,6 +40,10 @@ export function SpaceSidePanel({
   closeLabel: string;
   open: boolean;
   onClose: () => void;
+  /** Escape handler; defaults to closing the panel. */
+  onEscape?: () => void;
+  /** Optional header control rendered before the icon (e.g. Back in a thread). */
+  leading?: React.ReactNode;
   /** Trailing header element, e.g. the comment count. */
   trailing?: React.ReactNode;
   children: React.ReactNode;
@@ -57,10 +63,11 @@ export function SpaceSidePanel({
         if (event.key !== "Escape") return;
         const target = event.target as HTMLElement | null;
         if (target?.matches?.("textarea, input")) return;
-        onClose();
+        (onEscape ?? onClose)();
       }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
+        {leading}
         <span className="shrink-0 text-muted-foreground [&>svg]:size-3.5">{icon}</span>
         <span className="min-w-0 truncate text-xs font-medium">{title}</span>
         {trailing}

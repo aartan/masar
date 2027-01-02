@@ -5,6 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { getDb, type AppDatabase } from "@/db";
 import { comments } from "@/db/schema";
 import { ApiError } from "@/lib/api";
+import { resolveCommentRoots, resolveCommentThreadRoot } from "@/lib/comment-threads";
 import {
   DELETED_COMMENT_BODY,
   commentPermissionContext,
@@ -75,6 +76,7 @@ export async function createComment(
   database: AppDatabase = getDb(),
 ): Promise<Comment> {
   await assertTargetWritable(database, target, ownerId);
+  let parentId: string | null = null;
   if (input.parentId) {
     const [parent] = await database
       .select()
@@ -89,6 +91,35 @@ export async function createComment(
     if (!sameTarget) {
       throw new ApiError("Replies must target the same content as their parent.", 400);
     }
+
+    const loadNode = async (commentId: string) => {
+      const [row] = await database
+        .select({
+          id: comments.id,
+          parentId: comments.parentId,
+          createdAt: comments.createdAt,
+          deleted: comments.deleted,
+        })
+        .from(comments)
+        .where(eq(comments.id, commentId))
+        .limit(1);
+      return row
+        ? {
+            id: row.id,
+            parentId: row.parentId,
+            createdAt: row.createdAt.getTime(),
+            deleted: row.deleted,
+          }
+        : undefined;
+    };
+    const rootNode = await resolveCommentThreadRoot(parent.id, loadNode);
+    const rootId = rootNode?.id ?? parent.id;
+    const root =
+      rootId === parent.id ? { ...parent, deleted: parent.deleted } : await loadNode(rootId);
+    if (root?.deleted) {
+      throw new ApiError("Replies cannot be added to a deleted comment.", 400);
+    }
+    parentId = rootId;
   }
 
   // Author identity is never taken from the request: sync mirrors stamp the
@@ -104,7 +135,7 @@ export async function createComment(
     ...fields,
     author,
     authorId,
-    parentId: input.parentId ?? null,
+    parentId,
     body: input.body,
     deleted: false,
     edited: false,
@@ -117,7 +148,7 @@ export async function createComment(
       ...fields,
       author,
       authorId,
-      parentId: input.parentId ?? null,
+      parentId,
       body: input.body,
       deleted: false,
       edited: false,
@@ -213,12 +244,28 @@ export async function deleteComment(
   if (!canDelete) {
     throw new ApiError("Only the author can delete this comment.", 403);
   }
-  const [reply] = await database
-    .select({ id: comments.id })
-    .from(comments)
-    .where(eq(comments.parentId, commentId))
-    .limit(1);
-  if (reply) {
+  const targetColumn = comment.taskId
+    ? comments.taskId
+    : comment.whiteboardId
+      ? comments.whiteboardId
+      : comments.noteId;
+  const targetId = comment.taskId ?? comment.whiteboardId ?? comment.noteId;
+  let hasReply = false;
+  if (targetId) {
+    const rows = await database
+      .select({ id: comments.id, parentId: comments.parentId, createdAt: comments.createdAt })
+      .from(comments)
+      .where(eq(targetColumn, targetId));
+    const roots = resolveCommentRoots(
+      rows.map((row) => ({
+        id: row.id,
+        parentId: row.parentId,
+        createdAt: row.createdAt.getTime(),
+      })),
+    );
+    hasReply = rows.some((row) => row.id !== commentId && roots.get(row.id) === commentId);
+  }
+  if (hasReply) {
     // Preserve the thread: replace the body with a placeholder and keep the
     // row, its author identity and its timestamp.
     const now = new Date();

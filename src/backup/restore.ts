@@ -1,6 +1,7 @@
 import type { Client, Transaction } from "@libsql/client";
 
 import { getClient } from "@/db";
+import { resolveCommentRoots } from "@/lib/comment-threads";
 import { getLocalUser, LOCAL_USER_ID } from "@/lib/server/desktop";
 import { availableTaskCode } from "@/lib/server/task-codes";
 import { exportWorkspaceFrom, type BackupQueryable } from "./export";
@@ -215,8 +216,32 @@ function withDerivedTaskCodes(workspace: BackupWorkspace): BackupWorkspace {
   };
 }
 
+/**
+ * One-level comment threads: older backups may carry nested reply chains.
+ * Canonicalize only parent_id in the expected/restored snapshot; every other
+ * field (author, timestamps, body, edited/deleted flags) is preserved.
+ */
+function withCanonicalCommentThreads(workspace: BackupWorkspace): BackupWorkspace {
+  const roots = resolveCommentRoots(
+    workspace.comments.map((row) => ({
+      id: row.id,
+      parentId: row.parent_id ?? null,
+      createdAt: toMs(row.created_at),
+    })),
+  );
+  return {
+    ...workspace,
+    comments: workspace.comments.map((row) => {
+      if (!row.parent_id) return row;
+      const rootId = roots.get(row.id) ?? row.id;
+      const parentId = rootId === row.id ? null : rootId;
+      return parentId === row.parent_id ? row : { ...row, parent_id: parentId };
+    }),
+  };
+}
+
 async function insertWorkspaceRows(tx: Transaction, backup: BackupFile): Promise<void> {
-  const workspace = backup.workspace;
+  const workspace = withCanonicalCommentThreads(backup.workspace);
 
   for (const row of workspace.projects) {
     await insertRow(
@@ -755,7 +780,7 @@ export async function verifyRestoredState(
   });
   if (
     canonicalWorkspaceJson(exported.workspace) !==
-    canonicalWorkspaceJson(withDerivedTaskCodes(backup.workspace))
+    canonicalWorkspaceJson(withCanonicalCommentThreads(withDerivedTaskCodes(backup.workspace)))
   ) {
     throw new RestoreVerificationError(
       "The restored workspace does not match the backup contents.",

@@ -108,7 +108,7 @@ describe("comment author identity", () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
-  it("stores replies to replies (unbounded thread depth)", async () => {
+  it("normalizes replies to replies onto the canonical root", async () => {
     process.env.MASAR_SYNC_USER_ID = PREMIUM_USER_ID;
     process.env.MASAR_SYNC_USER_NAME = PREMIUM_USER_NAME;
     const task = await seedTask();
@@ -135,7 +135,8 @@ describe("comment author identity", () => {
 
     const listed = await listComments(task.id, owner.id, test.db);
     expect(listed).toHaveLength(4);
-    expect(listed.find((row) => row.id === second.id)).toMatchObject({ parentId: first.id });
-    expect(listed.find((row) => row.id === third.id)).toMatchObject({ parentId: second.id });
+    expect(listed.find((row) => row.id === first.id)).toMatchObject({ parentId: root.id });
+    expect(listed.find((row) => row.id === second.id)).toMatchObject({ parentId: root.id });
+    expect(listed.find((row) => row.id === third.id)).toMatchObject({ parentId: root.id });
   });
 });

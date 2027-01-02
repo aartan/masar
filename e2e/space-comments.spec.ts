@@ -26,6 +26,19 @@ test.describe("space comments", () => {
       await whiteboardPanel.getByRole("button", { name: "Comment", exact: true }).click();
       await expect(whiteboardPanel.getByText("On the canvas", { exact: true })).toBeVisible();
 
+      // One-level thread view lives in the same panel slot.
+      await whiteboardPanel.getByRole("button", { name: "Reply" }).click();
+      const threadPanel = page.getByRole("complementary", { name: "Thread" });
+      await expect(threadPanel).toBeVisible();
+      await expect(threadPanel.getByText("On the canvas", { exact: true })).toBeVisible();
+      await threadPanel.getByRole("textbox", { name: "Reply in thread" }).fill("Canvas reply");
+      await threadPanel.getByRole("button", { name: "Post" }).click();
+      await expect(threadPanel.getByText("Canvas reply", { exact: true })).toBeVisible();
+      await threadPanel.getByRole("button", { name: "Back to comments" }).click();
+      await expect(
+        whiteboardPanel.getByRole("button", { name: /Open thread: 1 reply/ }),
+      ).toBeVisible();
+
       // Reopening the panel loads the persisted comment.
       await whiteboardPanel.getByRole("button", { name: "Close comments" }).click();
       await expect(whiteboardPanel).toHaveCount(0);

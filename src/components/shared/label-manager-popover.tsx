@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { errorMessage } from "@/lib/client-api";
+import { listGlobalLabels } from "@/lib/labels";
 import type { LabelColor } from "@/lib/constants";
 import type { LabelDraft } from "@/lib/labels";
 import type { Label } from "@/lib/types";
@@ -30,6 +31,7 @@ export function LabelManagerPopover({
   onUpdate,
   onDelete,
   modal = false,
+  allowImportFromGlobal = false,
 }: {
   labels: Label[];
   selectedIds?: string[];
@@ -38,6 +40,7 @@ export function LabelManagerPopover({
   onUpdate?: (label: Label, draft: LabelDraft) => Promise<void>;
   onDelete?: (label: Label) => void;
   modal?: boolean;
+  allowImportFromGlobal?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
@@ -47,7 +50,17 @@ export function LabelManagerPopover({
   const [editName, setEditName] = React.useState("");
   const [editColor, setEditColor] = React.useState<LabelColor>("sage");
   const [saving, setSaving] = React.useState(false);
+  const [globalLabels, setGlobalLabels] = React.useState<Label[] | null>(null);
+  const [importing, setImporting] = React.useState(false);
   const selectable = Boolean(selectedIds && onToggle);
+  const importCandidates = React.useMemo(
+    () =>
+      (globalLabels ?? []).filter(
+        (global) =>
+          !labels.some((label) => !label.boardId && label.projectId && label.name === global.name),
+      ),
+    [globalLabels, labels],
+  );
 
   const groups = React.useMemo(() => {
     const byScope: Array<{ key: string; title: string; items: Label[] }> = [
@@ -81,6 +94,29 @@ export function LabelManagerPopover({
   function handleOpenChange(next: boolean) {
     setOpen(next);
     if (!next) cancelEditing();
+    if (next && allowImportFromGlobal && globalLabels === null) {
+      void listGlobalLabels()
+        .then(setGlobalLabels)
+        .catch(() => setGlobalLabels([]));
+    }
+  }
+
+  async function handleImport(globalId: string) {
+    const source = importCandidates.find((label) => label.id === globalId);
+    if (!source || importing) return;
+    setImporting(true);
+    try {
+      await onCreate({ name: source.name, color: source.color });
+      toast.success("Global label imported", {
+        description: `${source.name} is now a project label`,
+      });
+    } catch (error) {
+      toast.error("Could not import global label", {
+        description: errorMessage(error),
+      });
+    } finally {
+      setImporting(false);
+    }
   }
 
   async function handleCreate(event: React.FormEvent) {
@@ -317,6 +353,26 @@ export function LabelManagerPopover({
             </Button>
           </div>
         </form>
+        {allowImportFromGlobal && importCandidates.length > 0 && (
+          <select
+            aria-label="Import from my global labels"
+            value=""
+            disabled={creating || importing}
+            onChange={(event) => {
+              const id = event.target.value;
+              event.target.value = "";
+              void handleImport(id);
+            }}
+            className="mt-2 h-7 w-full rounded-md border border-border bg-background px-2 text-xs text-muted-foreground"
+          >
+            <option value="">Import from my global labels…</option>
+            {importCandidates.map((global) => (
+              <option key={global.id} value={global.id}>
+                {global.name}
+              </option>
+            ))}
+          </select>
+        )}
       </PopoverContent>
     </Popover>
   );

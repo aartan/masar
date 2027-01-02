@@ -138,7 +138,8 @@ export function RenameProjectDialog({
             onDeleted={(labelId) =>
               setLabels((current) => current.filter((label) => label.id !== labelId))
             }
-            createHint="These labels are shared by every Kanban space in this project. Global labels are managed from the workspace labels menu."
+            allowImportFromGlobal
+            createHint="These labels are shared across every Kanban space in this project. Import a global label to create an independent project copy."
           />
         )}
       </DialogContent>

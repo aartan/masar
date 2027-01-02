@@ -87,8 +87,10 @@ rejectedChanges?[], assignmentRejections?[] }`.
 ignores); the engine records these before acknowledging so an ambiguous retry
 cannot leave local causality stale. Older servers omit `acceptedChanges`.
 `rejectedChanges` lists changes the server refused because the workspace lost
-access to the entity's project (`{ entityType, entityId, code:
-"access_revoked" }`); the desktop must not retry them. `assignmentRejections`
+access to the entity's project (`code: "access_revoked"`) or because a shared
+project task tried to use a label that is not scoped to that project (`code:
+"label_not_in_project"`); the desktop acknowledges and drops them from its
+outbox rather than retrying them. `assignmentRejections`
 lists newly changed assignees or owners that are not active project members
 (`{ entityType: "task", entityId, code: "assignee_not_active" | "owner_not_active" }`):
 the rest of that task snapshot is accepted, only the rejected person field

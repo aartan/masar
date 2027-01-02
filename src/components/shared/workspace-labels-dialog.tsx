@@ -16,9 +16,9 @@ import { createGlobalLabel, listGlobalLabels } from "@/lib/labels";
 import type { Label } from "@/lib/types";
 
 /**
- * Centrally manages the workspace's global labels. These are available in
- * every project and every Kanban space, and editing one here updates it
- * everywhere it is used.
+ * Centrally manages the user's personal global labels. They are available in
+ * unshared projects and as import templates for project labels; shared project
+ * labels are independent copies.
  */
 export function WorkspaceLabelsDialog({
   open,
@@ -68,8 +68,8 @@ export function WorkspaceLabelsDialog({
         <DialogHeader>
           <DialogTitle>Workspace labels</DialogTitle>
           <DialogDescription>
-            Global labels are available in every project and space. Changes apply wherever a label
-            is used.
+            Global labels are your personal templates. They work in unshared projects and can be
+            imported into any project as an independent copy.
           </DialogDescription>
         </DialogHeader>
         {loading ? (

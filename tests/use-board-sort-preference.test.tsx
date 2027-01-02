@@ -84,6 +84,34 @@ describe("useBoardSortPreference", () => {
     expect(result.current[0]).toEqual({ sort: "newest", sortDirection: "desc" });
   });
 
+  it("returns the latest desktop preference when the board view remounts", () => {
+    setBridge({ [BOARD_ID]: { sort: "due", sortDirection: "asc" } });
+    const first = renderHook(() => useBoardSortPreference(BOARD_ID));
+
+    act(() => {
+      first.result.current[1]({ sort: "manual", sortDirection: "asc" });
+    });
+    first.unmount();
+
+    const second = renderHook(() => useBoardSortPreference(BOARD_ID));
+    expect(second.result.current[0]).toEqual({ sort: "manual", sortDirection: "asc" });
+  });
+
+  it("keeps the last of rapid desktop changes across remounts", () => {
+    setBridge({ [BOARD_ID]: { sort: "manual", sortDirection: "asc" } });
+    const first = renderHook(() => useBoardSortPreference(BOARD_ID));
+
+    act(() => {
+      first.result.current[1]({ sort: "priority", sortDirection: "asc" });
+      first.result.current[1]({ sort: "effort", sortDirection: "desc" });
+      first.result.current[1]({ sort: "newest", sortDirection: "desc" });
+    });
+    first.unmount();
+
+    const second = renderHook(() => useBoardSortPreference(BOARD_ID));
+    expect(second.result.current[0]).toEqual({ sort: "newest", sortDirection: "desc" });
+  });
+
   it("persists updates to localStorage and forwards them to the desktop bridge", () => {
     const bridge = setBridge();
     const { result } = renderHook(() => useBoardSortPreference(BOARD_ID));

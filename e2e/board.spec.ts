@@ -578,6 +578,134 @@ test.describe("board workflows", () => {
     }
   });
 
+  test("keeps a reordered board's sort preference across navigation and reloads", async ({
+    page,
+  }) => {
+    const errors = collectPageErrors(page);
+    const boardName = uniqueName("E2E Reorder navigation");
+    let boardId: string | undefined;
+
+    try {
+      const board = await createBoard(page.request, boardName);
+      boardId = board.id;
+      const detail = await getBoardDetail(page.request, boardId);
+      const todo = columnByName(detail.columns, "To Do");
+      const alpha = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Alpha task",
+        dueDate: "2026-01-01",
+      });
+      const beta = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Beta task",
+        dueDate: "2026-02-01",
+      });
+      const gamma = await createTask(page.request, boardId, {
+        columnId: todo.id,
+        title: "Gamma task",
+        dueDate: "2026-03-01",
+      });
+
+      // Model Electron main persistence: userData survives a reload, while the
+      // renderer's initialBoardSorts snapshot stays fixed until that reload.
+      await installDesktopBridge(page);
+      await page.addInitScript(
+        ({ id }) => {
+          const key = "__masarE2EBoardSorts";
+          let stored: Record<string, unknown> = {};
+          try {
+            stored = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown>;
+          } catch {
+            stored = {};
+          }
+          if (!stored[id]) stored[id] = { sort: "due", sortDirection: "asc" };
+          localStorage.setItem(key, JSON.stringify(stored));
+          const bridge = (
+            window as unknown as {
+              masarDesktop: {
+                initialBoardSorts: Record<string, unknown>;
+                setBoardSort: (boardId: string, preference: unknown) => Promise<void>;
+              };
+            }
+          ).masarDesktop;
+          bridge.initialBoardSorts = stored;
+          bridge.setBoardSort = async (changedBoardId, preference) => {
+            const current = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<
+              string,
+              unknown
+            >;
+            current[changedBoardId] = preference;
+            localStorage.setItem(key, JSON.stringify(current));
+          };
+        },
+        { id: boardId },
+      );
+
+      await page.goto(`/boards/${boardId}`);
+      const todoRegion = page.getByRole("region", { name: "To Do column" });
+      const sortButton = page.getByRole("button", { name: "Sort tasks" });
+      const cardOrder = () =>
+        todoRegion
+          .locator("[data-task-id]")
+          .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id")));
+
+      await expect(sortButton).toContainText("Due date");
+      await expect.poll(cardOrder).toEqual([alpha.id, beta.id, gamma.id]);
+
+      await sortButton.click();
+      await page.getByRole("menuitemradio", { name: "Manual" }).click();
+      await expect(sortButton).toContainText("Manual");
+
+      const dragCard = async (sourceTitle: string, targetTitle: string) => {
+        const sourceBox = await page
+          .getByRole("button", { name: `Open task: ${sourceTitle}` })
+          .boundingBox();
+        const targetBox = await page
+          .getByRole("button", { name: `Open task: ${targetTitle}` })
+          .boundingBox();
+        if (!sourceBox || !targetBox) throw new Error("Missing drag geometry");
+        const saved = page.waitForResponse(
+          (response) =>
+            response.url().includes("/tasks/reorder") && response.request().method() === "POST",
+        );
+        await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + 24);
+        await page.mouse.down();
+        await page.mouse.move(sourceBox.x + sourceBox.width / 2 + 10, sourceBox.y + 34, {
+          steps: 4,
+        });
+        await page.mouse.move(
+          targetBox.x + targetBox.width / 2,
+          targetBox.y + targetBox.height / 2,
+          { steps: 20 },
+        );
+        await page.mouse.up();
+        expect((await saved).ok()).toBeTruthy();
+      };
+
+      await dragCard("Gamma task", "Alpha task");
+      await expect.poll(cardOrder).toEqual([gamma.id, alpha.id, beta.id]);
+      await dragCard("Alpha task", "Beta task");
+      await expect.poll(cardOrder).toEqual([gamma.id, beta.id, alpha.id]);
+
+      await page.getByRole("link", { name: "Workspace" }).click();
+      await expect(page).toHaveURL(/\/$/);
+      await page
+        .locator("aside#workspace-sidebar")
+        .getByRole("link", { name: new RegExp(boardName) })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`/boards/${boardId}$`));
+      await expect(sortButton).toContainText("Manual");
+      await expect.poll(cardOrder).toEqual([gamma.id, beta.id, alpha.id]);
+
+      await page.reload();
+      await expect(sortButton).toContainText("Manual");
+      await expect.poll(cardOrder).toEqual([gamma.id, beta.id, alpha.id]);
+      expect(errors).toEqual([]);
+    } finally {
+      if (boardId) await deleteBoard(page.request, boardId);
+    }
+  });
+
   test("moves cards between columns under every sort order", async ({ page }) => {
     const errors = collectPageErrors(page);
     const boardName = uniqueName("E2E Sorted drag");

@@ -78,9 +78,8 @@ describe("UserAvatar", () => {
   });
 
   it("falls back to initials when no image exists", () => {
-    const { container } = render(<UserAvatar name="Alice Smith" imageUrl={null} />);
+    render(<UserAvatar name="Alice Smith" imageUrl={null} />);
     expect(screen.getByText("AS")).toBeTruthy();
-    expect(container.querySelector('[data-slot="avatar-placeholder"]')).toBeNull();
   });
 
   it("normalises premium image paths to the local image proxy", () => {
@@ -121,24 +120,26 @@ describe("UserAvatar", () => {
   it("treats a blank image URL as absent", () => {
     const { container } = render(<UserAvatar name="Alice Smith" imageUrl="   " />);
     expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelector('[data-slot="avatar-placeholder"]')).toBeNull();
     expect(screen.getByText("AS")).toBeTruthy();
   });
 
-  it("shows a neutral placeholder instead of initials while an existing image loads", () => {
+  it("shows initials immediately while an existing image loads and replaces them on load", () => {
     stubControllableImages();
     const { container } = render(
       <UserAvatar name="Alice Smith" userId="user-alice" imageUrl="/api/images/avatar-1" />,
     );
 
-    expect(container.querySelector('[data-slot="avatar-placeholder"]')).not.toBeNull();
+    const fallback = container.querySelector('[data-slot="avatar-fallback"]');
+    expect(fallback?.textContent).toBe("AS");
+    expect(fallback?.getAttribute("class")).toContain(
+      avatarColorForUserId("user-alice").background,
+    );
     expect(container.querySelector("img")).toBeNull();
-    expect(screen.queryByText("AS")).toBeNull();
 
     act(() => latestImage().emitLoad());
 
-    expect(container.querySelector('[data-slot="avatar-placeholder"]')).toBeNull();
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/images/avatar-1");
+    expect(container.querySelector('[data-slot="avatar-fallback"]')).toBeNull();
     expect(screen.queryByText("AS")).toBeNull();
   });
 
@@ -151,7 +152,6 @@ describe("UserAvatar", () => {
     act(() => latestImage().emitError());
 
     const fallback = container.querySelector('[data-slot="avatar-fallback"]');
-    expect(container.querySelector('[data-slot="avatar-placeholder"]')).toBeNull();
     expect(container.querySelector("img")).toBeNull();
     expect(fallback?.textContent).toBe("AS");
     expect(fallback?.getAttribute("class")).toContain(
@@ -159,7 +159,7 @@ describe("UserAvatar", () => {
     );
   });
 
-  it("replaces an image without showing the old picture or initials", () => {
+  it("shows initials while a replacement image loads without exposing the old picture", () => {
     stubControllableImages();
     const { container, rerender } = render(
       <UserAvatar name="Alice Smith" userId="user-alice" imageUrl="/api/images/avatar-1" />,
@@ -169,12 +169,11 @@ describe("UserAvatar", () => {
     rerender(<UserAvatar name="Alice Smith" userId="user-alice" imageUrl="/api/images/avatar-2" />);
 
     expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelector('[data-slot="avatar-placeholder"]')).not.toBeNull();
-    expect(screen.queryByText("AS")).toBeNull();
+    expect(container.querySelector('[data-slot="avatar-fallback"]')?.textContent).toBe("AS");
 
     act(() => latestImage().emitLoad());
 
-    expect(container.querySelector('[data-slot="avatar-placeholder"]')).toBeNull();
+    expect(container.querySelector('[data-slot="avatar-fallback"]')).toBeNull();
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/images/avatar-2");
   });
 
@@ -188,7 +187,6 @@ describe("UserAvatar", () => {
     rerender(<UserAvatar name="Alice Smith" userId="user-alice" imageUrl={null} />);
 
     expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelector('[data-slot="avatar-placeholder"]')).toBeNull();
     expect(screen.getByText("AS")).toBeTruthy();
   });
 

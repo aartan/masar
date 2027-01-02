@@ -86,6 +86,35 @@ describe("useProjectAccess", () => {
     expect(result.current.isViewer).toBe(false);
   });
 
+  it("announces assignment directory hydration when a shared role resolves", async () => {
+    apiMock.mockResolvedValue({ role: "owner", resolved: true });
+    const listener = vi.fn();
+    window.addEventListener("masar:assignees-changed", listener);
+    try {
+      const { result } = renderHook(() => useProjectAccess("p1"));
+
+      await waitFor(() => expect(result.current.resolved).toBe(true));
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect((listener.mock.calls[0]?.[0] as CustomEvent).detail).toEqual({ projectId: "p1" });
+    } finally {
+      window.removeEventListener("masar:assignees-changed", listener);
+    }
+  });
+
+  it("does not announce a directory change when an unshared role resolves", async () => {
+    apiMock.mockResolvedValue({ role: null, resolved: true });
+    const listener = vi.fn();
+    window.addEventListener("masar:assignees-changed", listener);
+    try {
+      const { result } = renderHook(() => useProjectAccess("p1"));
+
+      await waitFor(() => expect(result.current.resolved).toBe(true));
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("masar:assignees-changed", listener);
+    }
+  });
+
   it("gates a shared project read-only while its store role is still loading", () => {
     store.sharedProjectIds.add("p1");
     const { result } = renderHook(() => useProjectAccess("p1"));

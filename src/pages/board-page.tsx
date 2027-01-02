@@ -54,12 +54,24 @@ export function BoardPage() {
   const revoked = access.revoked;
   const [revokedNoticed, setRevokedNoticed] = React.useState(false);
 
-  useOnSyncComplete(() => {
+  const refreshBoard = React.useCallback(() => {
     void refresh().then((result) => {
       // A background refresh should not replace a usable board with an error.
       if (result) setRefreshToken((value) => value + 1);
     });
-  });
+  }, [refresh]);
+
+  useOnSyncComplete(refreshBoard);
+
+  React.useEffect(() => {
+    if (!projectId) return;
+    const onDirectoryChanged = (event: Event) => {
+      const changedProject = (event as CustomEvent<{ projectId?: string }>).detail?.projectId;
+      if (!changedProject || changedProject === projectId) refreshBoard();
+    };
+    window.addEventListener("masar:assignees-changed", onDirectoryChanged);
+    return () => window.removeEventListener("masar:assignees-changed", onDirectoryChanged);
+  }, [projectId, refreshBoard]);
 
   let content: React.ReactNode;
   if (loading) {

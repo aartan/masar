@@ -109,13 +109,12 @@ describe("sidebar profile picture", () => {
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/images/avatar-1");
   });
 
-  it("shows a neutral placeholder instead of initials while the sidebar picture loads", () => {
+  it("shows initials while the sidebar picture loads", () => {
     installLoadingImageStub();
     const { container } = renderSidebar({ imageUrl: "/api/images/avatar-1" });
 
-    expect(container.querySelector('[data-slot="avatar-placeholder"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="avatar-fallback"]')?.textContent).toBe("AS");
     expect(container.querySelector("img")).toBeNull();
-    expect(screen.queryByText("AS")).toBeNull();
     expect(screen.getByRole("img", { name: "Alice Smith" })).toBeTruthy();
   });
 

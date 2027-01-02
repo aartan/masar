@@ -1,14 +1,11 @@
 "use client";
 
-import * as React from "react";
 import { UserX } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { avatarColorForUserId } from "@/lib/avatar-colors";
 import { localAvatarUrl } from "@/lib/avatar-url";
 import { cn, initials } from "@/lib/utils";
-
-type ImageStatus = "loading" | "loaded" | "error" | "none";
 
 interface AvatarFrameProps {
   label: string;
@@ -27,53 +24,32 @@ function AvatarFrame({
   className,
   fallbackClassName,
 }: AvatarFrameProps) {
-  const [imageStatus, setImageStatus] = React.useState<ImageStatus>(src ? "loading" : "none");
-
   return (
     <Avatar role="img" aria-label={label} title={label} className={cn("size-5", className)}>
-      {src ? (
-        <AvatarImage
-          src={src}
-          alt=""
-          onLoadingStatusChange={(status) => {
-            if (status === "loading" || status === "loaded" || status === "error") {
-              setImageStatus(status);
-            }
-          }}
-        />
-      ) : null}
-      {imageStatus === "loading" ? (
-        <span
-          data-slot="avatar-placeholder"
-          aria-hidden="true"
-          className="shimmer size-full rounded-full bg-foreground/[0.06]"
-        />
-      ) : null}
-      {imageStatus === "none" || imageStatus === "error" ? (
-        <AvatarFallback
-          className={cn(
-            color
-              ? `${color.background} text-2xs font-semibold ${color.text}`
-              : "bg-muted text-2xs font-semibold text-muted-foreground",
-            fallbackClassName,
-          )}
-        >
-          {deleted ? <UserX className="size-3" aria-hidden="true" /> : initials(label)}
-        </AvatarFallback>
-      ) : null}
+      {src ? <AvatarImage src={src} alt="" /> : null}
+      <AvatarFallback
+        className={cn(
+          color
+            ? `${color.background} text-2xs font-semibold ${color.text}`
+            : "bg-muted text-2xs font-semibold text-muted-foreground",
+          fallbackClassName,
+        )}
+      >
+        {deleted ? <UserX className="size-3" aria-hidden="true" /> : initials(label)}
+      </AvatarFallback>
     </Avatar>
   );
 }
 
 /**
  * Resolve a user's profile image or initials fallback. While an existing
- * picture loads, a neutral placeholder is shown instead of initials; the
- * picture appears only after a successful load, and failures reveal the
- * deterministic fallback. The fallback colour is derived from the user's
- * stable id — never from names or initials — so the same account renders the
- * same colour everywhere and identical initials can still be told apart.
- * Deleted accounts are a privacy tombstone: they always use the generic icon,
- * never initials, never a picture and never a palette colour.
+ * picture loads, the initials fallback is shown; the picture replaces it
+ * only after a successful load, and failures keep the deterministic fallback.
+ * The fallback colour is derived from the user's stable id — never from names
+ * or initials — so the same account renders the same colour everywhere and
+ * identical initials can still be told apart. Deleted accounts are a privacy
+ * tombstone: they always use the generic icon, never initials, never a picture
+ * and never a palette colour.
  */
 export function UserAvatar({
   name,
@@ -101,8 +77,9 @@ export function UserAvatar({
 
   return (
     <AvatarFrame
-      // A new source gets a fresh loading state, so replacements never expose
-      // the previous picture and removals immediately reveal the fallback.
+      // A new source gets fresh image-loading state, so replacements show
+      // initials rather than the previous picture and removals reveal the
+      // fallback immediately.
       key={src ?? (deleted ? "deleted" : "fallback")}
       label={label}
       src={src}

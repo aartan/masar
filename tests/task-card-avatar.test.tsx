@@ -79,6 +79,26 @@ describe("TaskCard assignee avatar", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("reserves the avatar slot without rendering placeholder initials for an unknown assignee", () => {
+    renderCard(
+      task({
+        assigneeId: "u1",
+        assignee: {
+          id: "u1",
+          name: "Unknown user",
+          status: "unknown",
+          imageUrl: null,
+        },
+      }),
+    );
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByText("UU")).toBeNull();
+    const pending = document.querySelector('[data-slot="avatar-pending"]');
+    expect(pending).not.toBeNull();
+    expect(pending?.getAttribute("class")).toContain("size-5");
+    expect(pending?.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("renders an avatar-only indicator for an assigned task", () => {
     renderCard(
       task({
